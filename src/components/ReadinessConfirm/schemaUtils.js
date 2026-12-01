@@ -292,6 +292,82 @@ export const withForcedShowIndex = schema => {
   return { ...schema, blocks: forceBlocksShowIndex(schema.blocks) };
 };
 
+/** 员工卷常见的合成 block 标题（如 block_e0 / block_e1_intro），预览时当空标题，与经理卷一致 */
+export const isSyntheticBlockTitle = title => {
+  const text = resolveText(title).trim();
+  if (!text) {
+    return false;
+  }
+  return /^block[_-]?[a-z0-9_-]*$/i.test(text);
+};
+
+/**
+ * 预览态对齐经理卷观感：清掉合成标题；外层空 list 且仅包一层空标题 formInfo 时上提字段；去掉无内容的空 formInfo 壳。
+ */
+export const sanitizePreviewBlocks = blocks =>
+  asArray(blocks)
+    .map(block => {
+      if (!block || typeof block !== 'object') {
+        return block;
+      }
+      let next = { ...block };
+      if (block.kind === 'formInfo' && isSyntheticBlockTitle(block.title)) {
+        next = { ...next, title: '' };
+      }
+      const children = asArray(next.blocks);
+      if (next.kind === 'formInfo' && asArray(next.list).length === 0 && children.length === 1 && children[0]?.kind === 'formInfo') {
+        const child = children[0];
+        const childTitle = resolveText(child.title).trim();
+        if (!childTitle || isSyntheticBlockTitle(child.title)) {
+          next = {
+            ...next,
+            list: asArray(child.list),
+            column: child.column || next.column,
+            gap: child.gap != null ? child.gap : next.gap,
+            blocks: asArray(child.blocks)
+          };
+        }
+      }
+      if (next.blocks) {
+        next = { ...next, blocks: sanitizePreviewBlocks(next.blocks) };
+      }
+      if (next.itemBlocks) {
+        next = { ...next, itemBlocks: sanitizePreviewBlocks(next.itemBlocks) };
+      }
+      if (next.items) {
+        next = {
+          ...next,
+          items: asArray(next.items).map(step => {
+            if (!step || typeof step !== 'object') {
+              return step;
+            }
+            return {
+              ...step,
+              blocks: step.blocks ? sanitizePreviewBlocks(step.blocks) : step.blocks
+            };
+          })
+        };
+      }
+      if (next.options) {
+        next = {
+          ...next,
+          options: asArray(next.options).map(option => {
+            if (!option || typeof option !== 'object' || !option.blocks) {
+              return option;
+            }
+            return { ...option, blocks: sanitizePreviewBlocks(option.blocks) };
+          })
+        };
+      }
+      return next;
+    })
+    .filter(block => {
+      if (!block || block.kind !== 'formInfo') {
+        return true;
+      }
+      return asArray(block.list).length > 0 || asArray(block.blocks).length > 0;
+    });
+
 /**
  * 预览：steps 模块拆成多个 formInfo 平铺（保留步骤标题），正式填写仍按分步。
  * 返回 { blocks, flattenedSteps }
@@ -355,15 +431,16 @@ export const flattenStepsBlocksForPreview = (blocks, locale = 'zh-CN') => {
 };
 
 /**
- * 预览态：steps 平铺 + 条件字段全部展开，并把 visibleWhen 写成 description；强制 showIndex。
- * 返回 { schema, flattenedSteps }
+ * 预览态：保留 steps（含 stepsStyle=focus 等特殊样式），只清合成标题 / 空壳；
+ * 条件字段全部展开并把 visibleWhen 写成 description；强制 showIndex。
+ * 返回 { schema, flattenedSteps }（flattenedSteps 恒为 false，平铺函数仅保留兼容）。
  */
 export const prepareSchemaForPreview = (schema, locale = 'zh-CN') => {
   if (!isFormCreatorSchema(schema)) {
     return { schema, flattenedSteps: false };
   }
-  const flat = flattenStepsBlocksForPreview(schema.blocks, locale);
-  const base = withForcedShowIndex({ ...schema, blocks: flat.blocks });
+  const sanitized = sanitizePreviewBlocks(schema.blocks);
+  const base = withForcedShowIndex({ ...schema, blocks: sanitized });
   const fieldLookup = buildFieldConditionLookup(base);
   const annotateField = field => {
     if (!field || !Array.isArray(field.visibleWhen?.conditions) || !field.visibleWhen.conditions.length) {
@@ -377,7 +454,7 @@ export const prepareSchemaForPreview = (schema, locale = 'zh-CN') => {
   };
   return {
     schema: { ...base, blocks: mapBlocks(base.blocks, annotateField) },
-    flattenedSteps: flat.flattenedSteps
+    flattenedSteps: false
   };
 };
 

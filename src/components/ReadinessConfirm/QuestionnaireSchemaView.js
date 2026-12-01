@@ -1,5 +1,4 @@
 import { useMemo } from 'react';
-import { Alert } from 'antd';
 import classnames from 'classnames';
 import { createWithRemoteLoader } from '@kne/remote-loader';
 import { InterviewList } from './Questionnaire';
@@ -8,7 +7,7 @@ import style from './style.module.scss';
 
 /**
  * 问卷预览 / 答卷展示：FormCreator SchemaRenderer 或 SchemaContent。
- * 预览：steps 平铺为分组 + 条件题展开并标注「满足条件时显示」；展示一律强制 showIndex。
+ * 预览：保留 steps（focus 等特殊样式）+ 条件题展开并标注「满足条件时显示」；展示一律强制 showIndex。
  * 有 answers 时用 SchemaContent 只读展示答卷（保留 visibleWhen，按答案隐藏未触发题）。
  * 矩阵 / 分步 / 嵌套样式走 form-creator 组件自身，宿主不再覆盖。
  */
@@ -19,10 +18,10 @@ const QuestionnaireSchemaView = createWithRemoteLoader({
   const withAnswers = answers != null && typeof answers === 'object';
   const prepared = useMemo(() => {
     if (!isFormCreatorSchema(schema)) {
-      return { schema: null, flattenedSteps: false };
+      return { schema: null };
     }
     if (withAnswers) {
-      return { schema: withForcedShowIndex(schema), flattenedSteps: false };
+      return { schema: withForcedShowIndex(schema) };
     }
     return prepareSchemaForPreview(schema, locale);
   }, [schema, withAnswers, locale]);
@@ -45,7 +44,6 @@ const QuestionnaireSchemaView = createWithRemoteLoader({
               <span className={style['section-hint']}>{t('questionHint', { count: fieldCount })}</span>
             </div>
           ) : null}
-          {!withAnswers && prepared.flattenedSteps ? <Alert className={style['preview-steps-tip']} type="info" showIcon message={t('stepsFlattenedTip')} /> : null}
           {withAnswers ? <SchemaContent schema={previewSchema} data={answers} /> : <SchemaRenderer schema={previewSchema} preview showActions={false} />}
         </div>
       ) : null}
