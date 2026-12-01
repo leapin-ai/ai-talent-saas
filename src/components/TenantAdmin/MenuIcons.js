@@ -103,6 +103,18 @@ export const AppCenterMenuIcon = props => (
   </NavIcon>
 );
 
+/** 劳动力战略 · 总览：仪表盘外框 + 概览块（实心，与就绪度柱状同重量） */
+export const WorkforceOverviewMenuIcon = props => (
+  <span className="anticon" style={iconStyle} {...props}>
+    <svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" style={svgStyle}>
+      <path
+        fill="currentColor"
+        d="M4.076 2.424h11.667c.458 0 .85.164 1.177.49.326.327.49.72.49 1.178v11.667c0 .458-.164.85-.49 1.177-.327.327-.719.49-1.177.49H4.076c-.458 0-.85-.163-1.177-.49A1.603 1.603 0 0 1 2.41 15.759V4.092c0-.458.163-.851.49-1.178.326-.326.719-.49 1.177-.49Zm0 1.667v11.666h11.667V4.091H4.076Zm1.667 2.083h8.333v1.25H5.743V6.174Zm0 2.917h3.75v5.416H5.743V9.091Zm5.417 0h2.916v5.416h-2.916V9.091Z"
+      />
+    </svg>
+  </span>
+);
+
 /** Figma Talent Review nav icons（Projects / Participants / AI Models） */
 export const TalentReviewProjectsMenuIcon = props => (
   <NavIcon {...props}>

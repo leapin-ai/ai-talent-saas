@@ -6,17 +6,34 @@
   gap: 16px;
 }
 
-/* Figma 973:5293 — Role Insights Overview 整卡（渐变底，含研判 / 指标 / 底栏） */
-.overview-shell {
-  display: flex;
-  flex-direction: column;
-  gap: 24px;
-  padding: 24px;
+.metric-row {
+  padding: 14px 24px;
   border: 1px solid rgba(91, 84, 232, 0.16);
   border-radius: 12px;
   background: linear-gradient(163.16deg, #f3f1fe 0%, #fbf7fb 100%);
   box-sizing: border-box;
-  overflow: hidden;
+}
+
+.insight-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(260px, 0.9fr);
+  gap: 16px;
+  align-items: stretch;
+
+  > .card {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  @include resp.mobile-container {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.ai-mix-foot {
+  margin-top: auto;
+  padding-top: 16px;
 }
 
 .card {
@@ -25,6 +42,7 @@
   border: 1px solid rgba(15, 23, 42, 0.06);
   border-radius: 12px;
   background: #fff;
+  box-sizing: border-box;
 }
 
 .section-title {
@@ -49,14 +67,16 @@
   }
 }
 
+.task-title {
+  margin-bottom: 0;
+}
+
 .impact {
   display: flex;
   align-items: stretch;
   justify-content: space-between;
   gap: 24px;
   margin: 0;
-  padding-top: 16px;
-  border-top: 1px solid #e2e8f0;
 }
 
 .impact-item {
@@ -156,9 +176,8 @@
 }
 
 @include resp.mobile-container {
-  .overview-shell {
-    padding: 16px;
-    gap: 16px;
+  .metric-row {
+    padding: 14px 16px;
   }
 
   .strategies {

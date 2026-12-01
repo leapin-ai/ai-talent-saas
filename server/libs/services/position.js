@@ -29,14 +29,6 @@ module.exports = fp(async (fastify, options) => {
       throw new Error('名称不能为空');
     }
 
-    if (!language) {
-      throw new Error('语言要求不能为空');
-    }
-
-    if (!locationType) {
-      throw new Error('工作地点类型不能为空');
-    }
-
     const resolvedTenantOrgId = await resolveTenantOrgId(authenticatePayload, tenantOrgId);
     if (!resolvedTenantOrgId) {
       throw new Error('组织部门不能为空');
@@ -51,8 +43,8 @@ module.exports = fp(async (fastify, options) => {
         tenantId,
         tenantOrgId: resolvedTenantOrgId,
         name,
-        language,
-        locationType,
+        language: language || 'zh-CN',
+        locationType: locationType || 'on-site',
         status: data.status || 'draft',
         capacity: data.capacity || '',
         salary: data.salary || {},
@@ -301,10 +293,12 @@ module.exports = fp(async (fastify, options) => {
     const pageData = rows.map(row => {
       const plain = row.toJSON ? row.toJSON() : row;
       const tenantOrgId = plain.tenantOrgId != null && plain.tenantOrgId !== '' && validOrgIdSet.has(String(plain.tenantOrgId)) ? plain.tenantOrgId : null;
+      const hasResults = plain.assessmentStatus === 'completed';
       return Object.assign({}, plain, {
         tenantOrgId,
         employeeCount: employeeCountMap.get(String(plain.id)) || 0,
-        changeMagnitude: CHANGE_MAGNITUDE_VALUES.includes(plain.changeMagnitude) ? plain.changeMagnitude : deriveChangeMagnitude(plain.skill)
+        changeMagnitude: CHANGE_MAGNITUDE_VALUES.includes(plain.changeMagnitude) ? plain.changeMagnitude : deriveChangeMagnitude(plain.skill),
+        aiMix: hasResults ? deriveAiMix(plain.skill) : null
       });
     });
 
@@ -822,6 +816,36 @@ module.exports = fp(async (fastify, options) => {
       return 'medium';
     }
     return 'low';
+  };
+
+  /** 列表用 AI 构成：skill.aiExposure → automated / augmented / humanLed 占比 */
+  const deriveAiMix = skill => {
+    const list = normalizePositionSkills(skill);
+    if (!list.length) {
+      return null;
+    }
+    const counts = { automated: 0, augmented: 0, humanLed: 0 };
+    list.forEach(item => {
+      const level = item.aiExposure || 'medium';
+      if (level === 'high') {
+        counts.automated += 1;
+      } else if (level === 'low') {
+        counts.humanLed += 1;
+      } else {
+        counts.augmented += 1;
+      }
+    });
+    const total = counts.automated + counts.augmented + counts.humanLed;
+    if (!total) {
+      return null;
+    }
+    const percent = count => Math.round((count / total) * 1000) / 10;
+    return {
+      automated: percent(counts.automated),
+      augmented: percent(counts.augmented),
+      humanLed: percent(counts.humanLed),
+      total
+    };
   };
 
   const normalizeAiEfficiencyGain = value => {

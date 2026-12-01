@@ -965,26 +965,14 @@ const ProfileReadiness = createWithRemoteLoader({
           hover={false}
           padding={0}
           title={
-            <span className={style['section-title']}>
-              <span className={style['section-icon']}>
-                <img src={iconClipboard} alt="" />
+            <span className={style['future-task-title']}>
+              <span className={style['section-title']}>
+                <span className={style['section-icon']}>
+                  <img src={iconClipboard} alt="" />
+                </span>
+                {formatMessage({ id: 'talentProfile.futureTaskReadiness' })}
               </span>
-              {formatMessage({ id: 'talentProfile.futureTaskReadiness' })}
-            </span>
-          }
-          extra={
-            canEditFutureTasks ? (
-              <Button type="text" className={style['edit-btn']} icon={<MdOutlineEdit />} onClick={openEditFutureTasks}>
-                {formatMessage({ id: 'talentProfile.editFutureTasks' })}
-              </Button>
-            ) : null
-          }
-        >
-          {(displayRows || []).length === 0 ? (
-            <Empty description={formatMessage({ id: 'talentProfile.readinessEmpty' })} />
-          ) : (
-            <div className={style['future-task-body']}>
-              <div className={style['future-task-main']}>
+              {(displayRows || []).length ? (
                 <div className={style['status-filters']}>
                   {[{ key: 'all', label: formatMessage({ id: 'talentProfile.statusFilterAll' }), count: (displayRows || []).length }]
                     .concat(STATUS_FILTER_KEYS.map(key => ({ key, label: formatMessage({ id: STATUS_META[key].labelKey }), count: statusCounts[key], tone: STATUS_META[key].tone })))
@@ -1003,6 +991,22 @@ const ProfileReadiness = createWithRemoteLoader({
                       );
                     })}
                 </div>
+              ) : null}
+            </span>
+          }
+          extra={
+            canEditFutureTasks ? (
+              <Button type="text" className={style['edit-btn']} icon={<MdOutlineEdit />} onClick={openEditFutureTasks}>
+                {formatMessage({ id: 'talentProfile.editFutureTasks' })}
+              </Button>
+            ) : null
+          }
+        >
+          {(displayRows || []).length === 0 ? (
+            <Empty description={formatMessage({ id: 'talentProfile.readinessEmpty' })} />
+          ) : (
+            <div className={style['future-task-body']}>
+              <div className={style['future-task-main']}>
                 <ActivityTaskTable
                   maxBodyHeight={PINNED_SCROLL_MAX_HEIGHT}
                   groups={groups}

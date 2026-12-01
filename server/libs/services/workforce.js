@@ -71,6 +71,246 @@ module.exports = fp(async (fastify, options) => {
     };
   };
 
+  const resolveEmployeePositionId = position => {
+    if (position == null || position === '') {
+      return null;
+    }
+    if (typeof position === 'string' || typeof position === 'number') {
+      return String(position);
+    }
+    if (typeof position === 'object' && position.id != null && position.id !== '') {
+      return String(position.id);
+    }
+    return null;
+  };
+
+  const normalizePeopleReadiness = value => {
+    if (value == null || value === '') {
+      return null;
+    }
+    const num = Number(value);
+    if (!Number.isFinite(num)) {
+      return null;
+    }
+    return Math.min(100, Math.max(0, Math.round(num)));
+  };
+
+  const resolvePeopleAssessmentStatus = (assessment, now = Date.now()) => {
+    if (!assessment) {
+      return 'never';
+    }
+    const status = assessment.status || '';
+    const interviewStatus = assessment.interviewData?.interviewStatus;
+    const interviewDone = ['completed', 'ended', 'done', 'submitted'].includes(String(interviewStatus || '').toLowerCase());
+    const assessmentDone = ['submitted', 'approved', 'generating', 'closed'].includes(status);
+    if (!assessmentDone && !interviewDone && ['pending', 'interviewing'].includes(status)) {
+      return 'inProgress';
+    }
+    if (assessmentDone || interviewDone) {
+      return 'assessed';
+    }
+    const updatedAt = assessment.updatedAt ? new Date(assessment.updatedAt).getTime() : NaN;
+    if (Number.isFinite(updatedAt) || assessment.id) {
+      return 'assessed';
+    }
+    return 'never';
+  };
+
+  const resolvePeopleInviteStatus = (inviteStatus, optionsStatus) => {
+    if (inviteStatus === 'done' || optionsStatus === 'done') {
+      return 'assessed';
+    }
+    if (['opened', 'filling', 'interviewing'].includes(inviteStatus) || optionsStatus === 'inProgress') {
+      return 'inProgress';
+    }
+    return null;
+  };
+
+  /** 人员就绪度：对齐构成（0–59 / 60–79 / 80–100）+ 按进度（已评估 / 进行中 / 未开始） */
+  const workforcePeopleSummary = async authenticatePayload => {
+    const { tenantId } = authenticatePayload;
+    const employees = await models.employee.findAll({
+      where: {
+        tenantId,
+        status: { [Op.ne]: 'RESIGN' }
+      },
+      attributes: ['id', 'tenantUserId', 'options', 'status']
+    });
+
+    const employeeIds = employees.map(item => item.id).filter(Boolean);
+    const tenantUserIds = [...new Set(employees.map(item => item.tenantUserId).filter(Boolean))];
+
+    const assessmentMap = new Map();
+    if (tenantUserIds.length) {
+      const assessments = await models.assessment.findAll({
+        where: {
+          tenantId,
+          tenantUserId: { [Op.in]: tenantUserIds }
+        }
+      });
+      assessments.forEach(row => {
+        assessmentMap.set(row.tenantUserId, row);
+      });
+    }
+
+    const analysisReadinessMap = new Map();
+    if (employeeIds.length && models.positionEmployeeSkillAnalysis) {
+      const analyses = await models.positionEmployeeSkillAnalysis.findAll({
+        where: {
+          tenantId,
+          employeeId: { [Op.in]: employeeIds }
+        },
+        attributes: ['employeeId', 'readiness', 'updatedAt'],
+        order: [
+          ['updatedAt', 'DESC'],
+          ['id', 'DESC']
+        ]
+      });
+      analyses.forEach(row => {
+        const key = String(row.employeeId);
+        if (!analysisReadinessMap.has(key)) {
+          analysisReadinessMap.set(key, row.readiness);
+        }
+      });
+    }
+
+    const inviteStatusMap = new Map();
+    if (employeeIds.length && models.talentCollectInvite) {
+      const invites = await models.talentCollectInvite.findAll({
+        where: {
+          tenantId,
+          employeeId: { [Op.in]: employeeIds },
+          inviteType: 'employee'
+        },
+        attributes: ['employeeId', 'status', 'updatedAt'],
+        order: [
+          ['updatedAt', 'DESC'],
+          ['id', 'DESC']
+        ]
+      });
+      invites.forEach(invite => {
+        const key = String(invite.employeeId);
+        if (!inviteStatusMap.has(key)) {
+          inviteStatusMap.set(key, invite.status);
+        }
+      });
+    }
+
+    const positionIds = [
+      ...new Set(
+        employees
+          .map(item => {
+            const plain = item.toJSON ? item.toJSON() : item;
+            const options = plain.options && typeof plain.options === 'object' ? plain.options : {};
+            return resolveEmployeePositionId(options.position);
+          })
+          .filter(Boolean)
+      )
+    ];
+    const positionStatusMap = new Map();
+    if (positionIds.length) {
+      const positions = await models.position.findAll({
+        where: {
+          tenantId,
+          id: { [Op.in]: positionIds }
+        },
+        attributes: ['id', 'status']
+      });
+      positions.forEach(position => {
+        positionStatusMap.set(String(position.id), position.status);
+      });
+    }
+
+    const now = Date.now();
+    const alignmentBuckets = {
+      priority: { key: 'priority', min: 0, max: 59, n: 0 },
+      building: { key: 'building', min: 60, max: 79, n: 0 },
+      strong: { key: 'strong', min: 80, max: 100, n: 0 }
+    };
+    const progressCounts = { assessed: 0, in_progress: 0, not_started: 0 };
+    let readinessSum = 0;
+    let readinessCount = 0;
+
+    employees.forEach(item => {
+      const plain = item.toJSON ? item.toJSON() : item;
+      const options = plain.options && typeof plain.options === 'object' ? plain.options : {};
+      const positionId = resolveEmployeePositionId(options.position);
+      const published = positionId ? positionStatusMap.get(String(positionId)) === 'published' : false;
+
+      let lastAssessment = resolvePeopleAssessmentStatus(plain.tenantUserId ? assessmentMap.get(plain.tenantUserId) : null, now);
+      if (lastAssessment === 'never') {
+        const fromInvite = resolvePeopleInviteStatus(inviteStatusMap.get(String(plain.id)), options.talentCollectAssessment?.status);
+        if (fromInvite) {
+          lastAssessment = fromInvite;
+        }
+      }
+
+      const fromAnalysis = analysisReadinessMap.has(String(plain.id)) ? normalizePeopleReadiness(analysisReadinessMap.get(String(plain.id))) : null;
+      if ((lastAssessment === 'never' || lastAssessment === 'inProgress') && fromAnalysis != null) {
+        lastAssessment = 'assessed';
+      }
+      const fromOptions = lastAssessment === 'never' || lastAssessment === 'inProgress' ? null : normalizePeopleReadiness(options.readiness);
+      const readiness = fromAnalysis != null ? fromAnalysis : fromOptions;
+      const showAlignment = published && (lastAssessment === 'assessed' || lastAssessment === 'outdated') && readiness != null;
+
+      if (showAlignment) {
+        progressCounts.assessed += 1;
+        readinessSum += readiness;
+        readinessCount += 1;
+        if (readiness >= 80) {
+          alignmentBuckets.strong.n += 1;
+        } else if (readiness >= 60) {
+          alignmentBuckets.building.n += 1;
+        } else {
+          alignmentBuckets.priority.n += 1;
+        }
+      } else if (lastAssessment === 'inProgress') {
+        progressCounts.in_progress += 1;
+      } else {
+        progressCounts.not_started += 1;
+      }
+    });
+
+    const scoredTotal = readinessCount;
+    const total = employees.length;
+    const progressTotal = Math.max(total, 1);
+    const alignment = ['priority', 'building', 'strong'].map(key => {
+      const bucket = alignmentBuckets[key];
+      return {
+        key: bucket.key,
+        min: bucket.min,
+        max: bucket.max,
+        n: bucket.n,
+        pct: scoredTotal ? Math.round((bucket.n / scoredTotal) * 100) : 0
+      };
+    });
+    const progress = [
+      {
+        key: 'assessed',
+        n: progressCounts.assessed,
+        pct: Math.round((progressCounts.assessed / progressTotal) * 100)
+      },
+      {
+        key: 'in_progress',
+        n: progressCounts.in_progress,
+        pct: Math.round((progressCounts.in_progress / progressTotal) * 100)
+      },
+      {
+        key: 'not_started',
+        n: progressCounts.not_started,
+        pct: Math.round((progressCounts.not_started / progressTotal) * 100)
+      }
+    ];
+
+    return {
+      total,
+      scored: scoredTotal,
+      avgAlignment: scoredTotal ? Math.round(readinessSum / scoredTotal) : null,
+      alignment,
+      progress
+    };
+  };
+
   const toIdList = value => (Array.isArray(value) ? value : value == null || value === '' ? [] : String(value).split(',')).map(item => String(item).trim()).filter(Boolean);
 
   const expandOrgSubtree = async (tenantId, orgIds) => {
@@ -1226,6 +1466,7 @@ module.exports = fp(async (fastify, options) => {
   Object.assign(services, {
     workforce: {
       workforceSummary,
+      workforcePeopleSummary,
       workforceAiMix,
       markInterviewsInProgress,
       markAnalysisCompleted,

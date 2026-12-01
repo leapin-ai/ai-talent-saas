@@ -1,3 +1,5 @@
+@use '~@kne/responsive-utils/scss' as resp;
+
 /* Position form field skin — 控件背景透明，保留边框圆角 */
 .position-form-info {
   width: 100%;
@@ -195,6 +197,74 @@
     .ant-input-number-group-addon {
       border-color: var(--ant-color-primary-border, color-mix(in srgb, var(--primary-color) 18%, transparent)) !important;
     }
+
+    /* 币种 Select：覆盖表单皮肤 width:100%，保持窄下拉 */
+    .ant-select.ant-select-single {
+      width: auto !important;
+      min-width: 100px;
+      flex: none;
+    }
+  }
+
+  /*
+   * Space.Compact（薪资 min~max）：
+   * 表单皮肤的 width:100% / border-radius:12px 会拆开拼接，这里收回来。
+   */
+  .ant-space-compact {
+    width: 100%;
+    display: flex;
+    align-items: stretch;
+
+    > .ant-input-number,
+    > .ant-input,
+    > .ant-input-affix-wrapper,
+    > .ant-select {
+      width: auto !important;
+      min-width: 0;
+      box-shadow: none !important;
+    }
+
+    > .ant-input-number,
+    > .ant-input-affix-wrapper,
+    > .ant-input {
+      flex: 1 1 auto;
+      border-radius: 0 !important;
+    }
+
+    > .ant-input-number:first-child,
+    > .ant-input-affix-wrapper:first-child,
+    > .ant-input:first-child {
+      border-start-start-radius: 12px !important;
+      border-end-start-radius: 12px !important;
+    }
+
+    > .ant-input-number:last-child,
+    > .ant-input-affix-wrapper:last-child,
+    > .ant-input:last-child {
+      border-start-end-radius: 12px !important;
+      border-end-end-radius: 12px !important;
+    }
+
+    /* 中间 ~ 分隔输入：固定窄宽，不要被 flex:1 拉宽 */
+    > .ant-input[disabled],
+    > .ant-input-disabled {
+      flex: none !important;
+      width: 30px !important;
+      min-width: 30px !important;
+      max-width: 30px !important;
+      padding-inline: 0 !important;
+      text-align: center;
+    }
+
+    > .ant-input-number:hover,
+    > .ant-input-number-focused,
+    > .ant-input:hover,
+    > .ant-input-focused,
+    > .ant-input-affix-wrapper:hover,
+    > .ant-input-affix-wrapper-focused {
+      box-shadow: none !important;
+      z-index: 1;
+    }
   }
 
   /* RoleContentField：三字段统一 plain textarea 容器 */
@@ -240,6 +310,32 @@
     .ant-form-item-control-input,
     .ant-form-item-control-input-content {
       overflow: visible !important;
+    }
+  }
+
+  @include resp.mobile-container {
+    .ant-form-item {
+      margin-bottom: 16px;
+    }
+
+    .ant-form-item-label {
+      padding-bottom: 6px;
+
+      > label {
+        font-size: 12.5px;
+      }
+    }
+
+    .ant-input,
+    .ant-input-affix-wrapper,
+    .ant-input-number,
+    .ant-picker {
+      border-radius: 10px !important;
+      font-size: 14px;
+    }
+
+    .ant-select .ant-select-selector {
+      border-radius: 10px !important;
     }
   }
 }

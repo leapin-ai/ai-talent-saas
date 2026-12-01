@@ -45,9 +45,9 @@ export const pickCreateManagers = formData => {
 /** 员工：组织选择 + 手动添加合并 */
 export const pickCreateEmployees = formData => [...pickTenantMembers(formData?.employees), ...pickManualRecipients(formData?.manualEmployees)];
 
-/** 岗位 description + requirement → 流程 JD */
+/** 岗位 description + requirement + developmentGoal → 流程 JD */
 export const buildJdFromPosition = position =>
-  [position?.description, position?.requirement]
+  [position?.description, position?.requirement, position?.developmentGoal]
     .map(text => (text == null ? '' : String(text).trim()))
     .filter(Boolean)
     .join('\n\n');
@@ -77,6 +77,26 @@ const CreateFormInner = createWithRemoteLoader({
     const isNewRole = !locked && formData?.sourceType === 'new';
     const managerPicked = hasManagerPicked(formData?.managers);
     const showManagerManual = !managerPicked;
+
+    // 锁定岗位时回填名称 / JD，保证只读区有值
+    useEffect(() => {
+      if (!locked || !fixedPosition || !openApi) {
+        return;
+      }
+      const nextName = fixedPosition.name || formData?.roleName || '';
+      const nextJd = buildJdFromPosition(fixedPosition) || formData?.jd || '';
+      const patches = [];
+      if (String(formData?.roleName || '') !== String(nextName)) {
+        patches.push({ name: 'roleName', value: nextName });
+      }
+      if (String(formData?.jd || '') !== String(nextJd)) {
+        patches.push({ name: 'jd', value: nextJd });
+      }
+      if (patches.length) {
+        openApi.setFields(patches, { runValidate: false });
+      }
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [locked, fixedPosition?.id, fixedPosition?.name, fixedPosition?.description, fixedPosition?.requirement, fixedPosition?.developmentGoal]);
 
     // 已从组织选中经理时清空手动行，避免隐藏后仍带进提交
     useEffect(() => {
@@ -145,11 +165,12 @@ const CreateFormInner = createWithRemoteLoader({
               />
             ),
             locked || isNewRole ? null : <Select name="positionId" label={t('position')} rule="REQ" options={positions.map(item => ({ label: item.name, value: String(item.id) }))} onChange={onPositionChange} />,
-            <Input name="roleName" label={t('roleName')} rule="REQ" placeholder={t('roleNamePlaceholder')} />,
-            <TextArea name="jd" label={t('jd')} rule="REQ" placeholder={t('jdPlaceholder')} autoSize={{ minRows: 4, maxRows: 12 }} />,
+            <Input name="roleName" label={t('roleName')} rule={locked ? undefined : 'REQ'} placeholder={t('roleNamePlaceholder')} disabled={locked} />,
+            <TextArea name="jd" label={t('jd')} rule={locked ? undefined : 'REQ'} placeholder={t('jdPlaceholder')} autoSize={{ minRows: 4, maxRows: 12 }} disabled={locked} />,
             <RadioGroup
               name="language"
               label={t('language')}
+              disabled={locked}
               options={[
                 { label: '中文', value: 'zh-CN' },
                 { label: 'English', value: 'en-US' }
