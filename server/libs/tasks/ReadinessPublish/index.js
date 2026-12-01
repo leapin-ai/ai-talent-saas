@@ -66,7 +66,14 @@ const runner = async (fastify, options, { task, log }) => {
   for (const item of questions) {
     const created = await services.aiInterview.adminCreateQuestion({ tenantId, body: item.body });
     questionMap.push({ no: item.no, questionId: String(created.id), existed: !!created.existed });
-    await step('添加问题', { no: item.no, questionId: String(created.id), existed: !!created.existed, title: item.body.title });
+    await step('添加问题', {
+      no: item.no,
+      questionId: String(created.id),
+      existed: !!created.existed,
+      title: item.body.title,
+      preparationTime: item.body.preparationTime,
+      answerMaxTime: item.body.answerMaxTime
+    });
   }
   const questionIds = questionMap.map(item => item.questionId);
 
@@ -115,6 +122,16 @@ const runner = async (fastify, options, { task, log }) => {
   }
 
   const name = buildProjectName(roleName);
+  // 项目级覆盖准备/作答时长：已存在题库题不会改题干，但配进本项目时按本次发布秒数生效
+  const timingByNo = new Map(questions.map(item => [item.no, { preparationTime: item.body.preparationTime, answerMaxTime: item.body.answerMaxTime }]));
+  const questionTimings = Object.fromEntries(
+    questionMap
+      .map(item => {
+        const timing = timingByNo.get(item.no);
+        return timing ? [item.questionId, timing] : null;
+      })
+      .filter(Boolean)
+  );
   const body = {
     name,
     clientId: String(clientId),
@@ -123,13 +140,20 @@ const runner = async (fastify, options, { task, log }) => {
     language,
     status: 'open',
     questionIds,
+    questionTimings,
     startTime: new Date().toISOString(),
     endTime: deadlineEndTime(deadline),
     maxCount: PROJECT_MAX_COUNT,
     description: `Readiness / ${kind} / ${roleName}`,
     setting: { questionnaire: { enabled: true, timing: 'before', schema: questionnaireSchema } }
   };
-  await step('创建项目', { name, deadline, questionCount: questionIds.length, questionnaireCount: questionnaireFieldCount });
+  await step('创建项目', {
+    name,
+    deadline,
+    questionCount: questionIds.length,
+    questionnaireCount: questionnaireFieldCount,
+    questionTimings
+  });
   const project = await services.aiInterview.adminCreateProject({ tenantId, body });
   if (!project?.id) {
     await fail('AI 面试创建项目未返回项目 ID');

@@ -37,13 +37,14 @@ test('buildPersonAnalysis 用 forecast 任务 + assess 等级生成 skills，并
     analysis.skills.map(item => ({ name: item.name, current: item.current, required: item.required, status: item.status })),
     [
       { name: 'Develop HR strategy', current: 1, required: 3, status: 'critical' },
-      { name: 'Lead HR planning', current: 0, required: 2, status: 'unknown' }
+      // assess=unknown → current=0，仍按等级差记 critical（两边都有目标等级）
+      { name: 'Lead HR planning', current: 0, required: 2, status: 'critical' }
     ]
   );
-  assert.equal(analysis.priorityGaps.length, 1);
+  assert.equal(analysis.priorityGaps.length, 2);
   assert.equal(analysis.priorityGaps[0].title, 'Develop HR strategy');
   assert.equal(analysis.metrics.monthsToClose, 2);
-  assert.equal(analysis.metrics.criticalGaps, 1);
+  assert.equal(analysis.metrics.criticalGaps, 2);
 });
 
 test('buildRolePreview 把 forecast 与 role_report 转成 RoleInsights 结构', () => {
