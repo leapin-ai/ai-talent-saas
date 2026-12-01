@@ -221,6 +221,14 @@ const buildQuestionnaireSchema = ({ questionnaire }) => {
   return { ...questionnaire, blocks: forceBlocksShowIndex(questionnaire.blocks) };
 };
 
+/** 秒数：优先读上游字段，非法/缺省时用默认值；AI 面试建题字段为 preparationTime / answerMaxTime */
+const DEFAULT_PREPARE_SECONDS = 0;
+const DEFAULT_ANSWER_SECONDS = 240;
+const toSeconds = (value, fallback) => {
+  const n = Number(value);
+  return Number.isFinite(n) && n >= 0 ? Math.floor(n) : fallback;
+};
+
 /** 访谈题 → 题库问题入参（视频作答、数据采集场景）；评分设计与追问方向写入判定规则供模型使用 */
 const buildInterviewQuestions = ({ interview, language }) =>
   asArray(interview)
@@ -230,9 +238,22 @@ const buildInterviewQuestions = ({ interview, language }) =>
         .map(option => text(option?.label))
         .filter(Boolean);
       const determinant = [text(item.design), follow.length ? `${language === 'en-US' ? 'Follow-up directions' : '追问方向'}：\n${follow.join('\n')}` : ''].filter(Boolean).join('\n\n');
+      const preparationTime = toSeconds(item.prepare_seconds ?? item.prepareSeconds ?? item.preparationTime, DEFAULT_PREPARE_SECONDS);
+      const answerMaxTime = toSeconds(item.answer_seconds ?? item.answerSeconds ?? item.answerMaxTime, DEFAULT_ANSWER_SECONDS);
       return {
         no: text(item.no),
-        body: Object.assign({ title: text(item.question), type: 'main', language, answerType: 'video', enableDataCollection: true }, determinant ? { determinant } : {})
+        body: Object.assign(
+          {
+            title: text(item.question),
+            type: 'main',
+            language,
+            answerType: 'video',
+            enableDataCollection: true,
+            preparationTime,
+            answerMaxTime
+          },
+          determinant ? { determinant } : {}
+        )
       };
     });
 
