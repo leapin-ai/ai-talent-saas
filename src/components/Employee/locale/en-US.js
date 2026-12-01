@@ -78,6 +78,23 @@ const enUS = {
   'employee.unlinkFailed': 'Unlink Failed',
   'employee.viewEmployee': 'View Employee',
   'employee.viewUser': 'View User',
+  'employee.peopleReadiness.alignmentTitle': 'Alignment mix',
+  'employee.peopleReadiness.alignmentMeta': '{n} assessed',
+  'employee.peopleReadiness.alignmentEmpty': 'No assessed people yet',
+  'employee.peopleReadiness.band.priority': 'Priority develop',
+  'employee.peopleReadiness.band.building': 'Building',
+  'employee.peopleReadiness.band.strong': 'Aligned',
+  'employee.peopleReadiness.bandRange.priority': '0–59%',
+  'employee.peopleReadiness.bandRange.building': '60–79%',
+  'employee.peopleReadiness.bandRange.strong': '80–100%',
+  'employee.peopleReadiness.avgAlignment': 'Avg alignment',
+  'employee.peopleReadiness.progressTitle': 'By progress',
+  'employee.peopleReadiness.progressMeta': '{n} people',
+  'employee.peopleReadiness.progressEmpty': 'No people yet',
+  'employee.peopleReadiness.completionRate': 'Assessment completion',
+  'employee.peopleReadiness.progress.assessed': 'Assessed',
+  'employee.peopleReadiness.progress.in_progress': 'In progress',
+  'employee.peopleReadiness.progress.not_started': 'Not started',
   inputPlaceholder: 'Please enter'
 };
 

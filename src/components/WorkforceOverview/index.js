@@ -1,0 +1,139 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Button, Flex, Spin } from 'antd';
+import { PlusOutlined } from '@ant-design/icons';
+import { Page } from '@kne/system-layout';
+import { createWithRemoteLoader } from '@kne/remote-loader';
+import { useIntl } from '@kne/react-intl';
+import { useNavigate } from 'react-router-dom';
+import WorkforceAiMix, { WorkforceAiMixTopStrip } from '@components/Position/WorkforceAiMix';
+import { TENANT_ADMIN_PERMISSIONS } from '@components/TenantAdmin/constants';
+import { WorkforceMenuIcon, TalentsMenuIcon } from '@components/TenantAdmin/MenuIcons';
+import withLocale from './withLocale';
+import RoleImpactOverview from './RoleImpactOverview';
+import PriorityActions from './PriorityActions';
+import style from './style.module.scss';
+
+const resolveDepartment = (item, orgEnums) => {
+  if (item.departmentName) {
+    return item.departmentName;
+  }
+  const org = (orgEnums || []).find(target => String(target.value) === String(item.tenantOrgId));
+  return org?.description || item.orgName || '-';
+};
+
+const WorkforceOverview = createWithRemoteLoader({
+  modules: ['components-core:Global@usePreset', 'components-core:Permissions']
+})(
+  withLocale(({ remoteModules, baseUrl = '', apis }) => {
+    const { formatMessage } = useIntl();
+    const navigate = useNavigate();
+    const [usePreset, Permissions] = remoteModules;
+    const { ajax } = usePreset();
+    const [roles, setRoles] = useState([]);
+    const [loading, setLoading] = useState(true);
+
+    const loadRoles = useCallback(async () => {
+      if (!apis?.list || !apis?.workforceAiMix) {
+        setRoles([]);
+        setLoading(false);
+        return;
+      }
+      setLoading(true);
+      try {
+        const [listRes, mixRes] = await Promise.all([
+          ajax(
+            Object.assign({}, apis.list, {
+              params: {
+                currentPage: 1,
+                perPage: 200,
+                filter: { status: ['published'] }
+              }
+            })
+          ),
+          ajax(
+            Object.assign({}, apis.workforceAiMix, {
+              params: {
+                tenantOrgIds: '',
+                status: 'published'
+              }
+            })
+          )
+        ]);
+        const pageData = listRes?.data?.code === 0 ? listRes.data.data : null;
+        const pageList = Array.isArray(pageData?.pageData) ? pageData.pageData : Array.isArray(pageData?.list) ? pageData.list : Array.isArray(pageData) ? pageData : [];
+        const orgEnums = pageData?.orgEnums || [];
+        const mixRoles = mixRes?.data?.code === 0 ? mixRes.data.data?.roles || [] : [];
+        const mixById = new Map(mixRoles.map(item => [String(item.id), item]));
+
+        setRoles(
+          pageList.map(item => {
+            const mix = mixById.get(String(item.id)) || {};
+            const assessed = (mix.automated || 0) + (mix.augmented || 0) + (mix.humanLed || 0);
+            const pct = key => (assessed ? Math.round(((mix[key] || 0) / assessed) * 1000) / 10 : 0);
+            return {
+              id: item.id,
+              name: item.name,
+              status: item.status,
+              assessmentStatus: item.assessmentStatus,
+              changeMagnitude: item.changeMagnitude,
+              employeeCount: item.employeeCount ?? mix.employeeCount ?? 0,
+              departmentName: resolveDepartment(item, orgEnums),
+              capacityRelease: mix.aiEfficiencyGain == null ? null : Number(mix.aiEfficiencyGain),
+              readiness: item.readiness == null && item.avgAlignment == null ? null : Number(item.readiness ?? item.avgAlignment),
+              automatedPercent: pct('automated'),
+              aiMix: {
+                automated: pct('automated'),
+                augmented: pct('augmented'),
+                humanLed: pct('humanLed')
+              }
+            };
+          })
+        );
+      } catch (e) {
+        setRoles([]);
+      } finally {
+        setLoading(false);
+      }
+    }, [ajax, apis?.list, apis?.workforceAiMix]);
+
+    useEffect(() => {
+      loadRoles();
+    }, [loadRoles]);
+
+    const cta = useMemo(
+      () => (
+        <div className={style['cta-row']}>
+          <Permissions request={TENANT_ADMIN_PERMISSIONS.positionCreate}>
+            <Button type="primary" icon={<PlusOutlined />} onClick={() => navigate(`${baseUrl}/position/create`)}>
+              {formatMessage({ id: 'workforceOverview.cta.create' })}
+            </Button>
+          </Permissions>
+          <Button icon={<WorkforceMenuIcon />} onClick={() => navigate(`${baseUrl}/position`)}>
+            {formatMessage({ id: 'workforceOverview.cta.roles' })}
+          </Button>
+          <Button icon={<TalentsMenuIcon />} onClick={() => navigate(`${baseUrl}/employee`)}>
+            {formatMessage({ id: 'workforceOverview.cta.talents' })}
+          </Button>
+        </div>
+      ),
+      [Permissions, baseUrl, formatMessage, navigate]
+    );
+
+    return (
+      <Permissions request={TENANT_ADMIN_PERMISSIONS.positionManagement} type="error">
+        <Page title={formatMessage({ id: 'workforceOverview.title' })} extra={cta}>
+          <Spin spinning={loading}>
+            <Flex vertical gap={16} className={style.stack}>
+              <WorkforceAiMixTopStrip apis={apis} />
+              <RoleImpactOverview roles={roles} baseUrl={baseUrl} />
+              <WorkforceAiMix apis={apis} showTopStrip={false} />
+              <PriorityActions roles={roles} baseUrl={baseUrl} />
+            </Flex>
+          </Spin>
+        </Page>
+      </Permissions>
+    );
+  })
+);
+
+export default WorkforceOverview;

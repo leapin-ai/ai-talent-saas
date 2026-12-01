@@ -1,6 +1,9 @@
 import React from 'react';
 import ChangeMagnitude from './ChangeMagnitude';
+import AiMixCell from './AiMixCell';
 import AssessmentStatusTag from './AssessmentStatusTag';
+
+const hasAiResults = item => item?.assessmentStatus === 'completed';
 
 const getColumns = ({ onDetail, formatMessage }) => {
   return [
@@ -26,7 +29,14 @@ const getColumns = ({ onDetail, formatMessage }) => {
       name: 'changeMagnitude',
       title: formatMessage({ id: 'position.changeMagnitude' }),
       type: 'other',
-      getValueOf: item => <ChangeMagnitude value={item.changeMagnitude} />
+      getValueOf: item => (hasAiResults(item) ? <ChangeMagnitude value={item.changeMagnitude} /> : '—')
+    },
+    {
+      name: 'aiMix',
+      title: formatMessage({ id: 'position.roleAiMixTitle' }),
+      type: 'other',
+      width: 140,
+      getValueOf: item => <AiMixCell value={hasAiResults(item) ? item.aiMix : null} />
     },
     {
       name: 'employeeCount',
@@ -46,6 +56,7 @@ const getColumns = ({ onDetail, formatMessage }) => {
       title: formatMessage({ id: 'position.status' }),
       renderType: 'enum',
       moduleName: 'positionStatus',
+      hidden: true,
       getValueOf: item => item.status && { moduleName: 'positionStatus', name: item.status }
     },
     {
@@ -53,6 +64,7 @@ const getColumns = ({ onDetail, formatMessage }) => {
       title: formatMessage({ id: 'position.language' }),
       renderType: 'enum',
       moduleName: 'language',
+      hidden: true,
       getValueOf: item => item.language && { moduleName: 'language', name: item.language }
     },
     {
@@ -60,6 +72,7 @@ const getColumns = ({ onDetail, formatMessage }) => {
       title: formatMessage({ id: 'position.description' }),
       renderType: 'description',
       ellipsis: true,
+      hidden: true,
       getValueOf: target => {
         if (!target.description) {
           return '-';

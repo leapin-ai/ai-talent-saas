@@ -1,0 +1,41 @@
+import React from 'react';
+import { useIntl } from '@kne/react-intl';
+import style from './aiMixCell.module.scss';
+
+const SEGMENTS = [
+  { key: 'automated', color: '#4F46E5' },
+  { key: 'augmented', color: '#22d3ee' },
+  { key: 'humanLed', color: '#f59e0b' }
+];
+
+const AiMixCell = ({ value }) => {
+  const { formatMessage } = useIntl();
+  if (!value || !value.total) {
+    return <span className={style.empty}>—</span>;
+  }
+
+  const title = SEGMENTS.map(item => `${formatMessage({ id: `position.aiMix.${item.key}` })} ${value[item.key]}%`).join(' / ');
+
+  return (
+    <div className={style.root} title={title}>
+      <span className={style.bar}>
+        {SEGMENTS.map(item => {
+          const percent = value[item.key] || 0;
+          if (!percent) {
+            return null;
+          }
+          return <span key={item.key} className={style.seg} style={{ width: `${percent}%`, background: item.color }} />;
+        })}
+      </span>
+      <span className={style.nums} aria-hidden="true">
+        {SEGMENTS.map(item => (
+          <span key={item.key} style={{ color: item.color }}>
+            {Math.round(value[item.key] || 0)}%
+          </span>
+        ))}
+      </span>
+    </div>
+  );
+};
+
+export default AiMixCell;

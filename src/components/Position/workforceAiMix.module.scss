@@ -21,6 +21,10 @@ $track: rgba(79, 70, 229, 0.08);
   height: auto;
 }
 
+.top-strip {
+  margin-bottom: 16px;
+}
+
 .header {
   margin-bottom: 16px;
 }
@@ -43,14 +47,9 @@ $track: rgba(79, 70, 229, 0.08);
   width: 240px;
 }
 
-.filter-status {
-  width: 200px;
-}
-
 // SuperSelect 根节点 .select-input：去掉默认白底描边，改为无边框胶囊
 // 需高于 super-select `.select-input:not(.disabled):hover`
-.filter-org.filter-org:global(.select-input),
-.filter-status.filter-status:global(.select-input) {
+.filter-org.filter-org:global(.select-input) {
   min-width: 0;
   padding-inline: 12px 10px;
   border-color: transparent;
@@ -81,14 +80,6 @@ $track: rgba(79, 70, 229, 0.08);
   :global(.ant-tag-close-icon) {
     color: $muted;
   }
-}
-
-.filter-status-default.filter-status-default :global(.ant-tag) {
-  padding-inline-end: 10px;
-}
-
-.filter-status-default.filter-status-default :global(.ant-tag-close-icon) {
-  display: none;
 }
 
 .stats {
@@ -263,40 +254,114 @@ $track: rgba(79, 70, 229, 0.08);
   color: $muted;
 }
 
+.role-panel {
+  /* 滚动条贴面板右缘：水平 padding 交给行 */
+  padding: 16px 0 0;
+  overflow: hidden;
+}
+
+.role-panel-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 16px;
+  padding: 0 16px 8px;
+
+  .panel-title,
+  .legend {
+    margin-bottom: 0;
+  }
+}
+
 .role-list {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  max-height: 280px;
+  max-height: 320px;
+  overflow-x: hidden;
   overflow-y: auto;
-  padding-right: 4px;
-}
-
-.role-row,
-.capacity-row {
-  display: grid;
-  grid-template-columns: 120px minmax(0, 1fr) 40px;
-  align-items: center;
-  gap: 10px;
+  overscroll-behavior: contain;
 }
 
 .role-row {
-  grid-template-columns: 120px minmax(0, 1fr);
+  display: grid;
+  grid-template-columns: minmax(96px, 140px) minmax(0, 1fr) minmax(140px, 0.45fr);
+  align-items: center;
+  column-gap: 16px;
+  padding: 7px 16px;
+}
+
+.role-row-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding-top: 6px;
+  padding-bottom: 6px;
+  background: $item-bg;
+  border-bottom: 1px solid $item-border;
+  font-size: 12px;
+  line-height: 18px;
+  color: $muted;
+}
+
+.role-head-capacity {
+  text-align: left;
+}
+
+.role-row-muted {
+  .role-name {
+    color: $muted;
+  }
 }
 
 .role-name {
   overflow: hidden;
-  font-size: 12px;
-  line-height: 18px;
+  font-size: 13px;
+  line-height: 20px;
   color: $item-title;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
+.capacity-cell {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 40px;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
 .role-total {
   font-size: 12px;
-  color: $muted;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+  color: rgba(103, 101, 140, 0.6);
   text-align: right;
+}
+
+.role-total-value {
+  font-weight: 600;
+  color: $item-title;
+}
+
+.role-total-label {
+  display: none;
+  margin-right: 4px;
+  font-weight: 400;
+  color: $muted;
+}
+
+.legend-capacity {
+  display: none;
+  font-size: 12px;
+  color: $muted;
+}
+
+.legend-item i.legend-capacity-swatch {
+  width: 16px;
+  height: 6px;
+  border-radius: 3px;
+  background: linear-gradient(90deg, $glow 0%, $primary 100%);
 }
 
 .stack-bar {
@@ -305,6 +370,19 @@ $track: rgba(79, 70, 229, 0.08);
   overflow: hidden;
   border-radius: 4px;
   background: $track;
+}
+
+.stack-empty {
+  display: flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 8px;
+  border: 1px dashed rgba(79, 70, 229, 0.16);
+  border-radius: 4px;
+  font-size: 11px;
+  line-height: 1;
+  color: rgba(103, 101, 140, 0.7);
+  box-sizing: border-box;
 }
 
 .stack-seg {
@@ -318,15 +396,16 @@ $track: rgba(79, 70, 229, 0.08);
 }
 
 .capacity-track {
-  height: 12px;
+  height: 8px;
   overflow: hidden;
-  border-radius: 6px;
+  border-radius: 4px;
+  background: $track;
 }
 
 .capacity-bar {
   display: block;
   height: 100%;
-  border-radius: 6px;
+  border-radius: 4px;
   background: linear-gradient(90deg, $glow 0%, $primary 100%);
 }
 
@@ -340,8 +419,7 @@ $track: rgba(79, 70, 229, 0.08);
     flex-wrap: nowrap;
   }
 
-  .filter-org,
-  .filter-status {
+  .filter-org {
     flex: 1 1 0;
     min-width: 0;
     width: auto;
@@ -351,12 +429,49 @@ $track: rgba(79, 70, 229, 0.08);
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .role-row,
-  .capacity-row {
-    grid-template-columns: 96px minmax(0, 1fr) 36px;
+  /* 移动端：岗位名 + 短产能条 + 百分比一行，构成条整宽一行 */
+  .role-row-head {
+    display: none;
+  }
+
+  .role-list {
+    max-height: 360px;
   }
 
   .role-row {
-    grid-template-columns: 96px minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) 56px auto;
+    grid-template-areas:
+      'name cap total'
+      'mix mix mix';
+    column-gap: 8px;
+    row-gap: 6px;
+    padding: 10px 16px;
+  }
+
+  .role-name {
+    grid-area: name;
+  }
+
+  .stack-bar,
+  .stack-empty {
+    grid-area: mix;
+  }
+
+  .capacity-cell {
+    display: contents;
+  }
+
+  .capacity-track {
+    grid-area: cap;
+    height: 6px;
+  }
+
+  .role-total {
+    grid-area: total;
+    min-width: 32px;
+  }
+
+  .legend-capacity {
+    display: inline-flex;
   }
 }
