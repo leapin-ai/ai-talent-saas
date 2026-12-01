@@ -4,7 +4,7 @@
  *
  * input = { tenantId, jobs: [{ questionId, fileIds, probeIndex }] }（jobs 由 utils/video-asr 的 collectVideoJobs 生成）
  * 返回 { videoTranscripts: { [questionId]: { fileIds, sentences, text, probes? } }, errors }
- * 结果由发起方在 server.js 里该任务的 handler / errorHandler 中按 task.targetType 自行处理
+ * 结果由发起方在 libs/tasks/handlers.js 里该任务的 handler / errorHandler 中按 task.targetType 自行处理
  */
 const { getAsrConfigFromEnv, transcribeFileLink } = require('../../utils/ali-filetrans-asr');
 
