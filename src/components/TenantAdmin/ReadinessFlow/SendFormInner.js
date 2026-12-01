@@ -153,14 +153,14 @@ const RecipientBlock = ({ FormInfo, TenantUserSelect, TableList, Input, Checkbox
   );
 };
 
-/** 发送弹窗表单：选问卷类型（阶段入口已固定类型时不显示）、收件人、语言、截止日期，可先预览 */
+/** 发送弹窗表单：选问卷类型（阶段入口已固定类型时不显示）、收件人、语言、截止日期；预览随表单自动刷新 */
 const SendFormInner = createWithRemoteLoader({
   modules: ['components-core:FormInfo', 'components-core:TablePage@Table', 'components-core:Global@usePreset', 'components-admin:Tenant@TenantUserSelect']
 })(
   withLocale(({ remoteModules, runs, call, api, fixedKind }) => {
     const [FormInfo, Table, usePreset, TenantUserSelect] = remoteModules;
     const { apis } = usePreset();
-    const { useFormContext, FormApiButton, TableList } = FormInfo;
+    const { useFormContext, TableList } = FormInfo;
     const { RadioGroup, Input, DatePicker, CheckboxGroup } = FormInfo.fields;
     const { formData, openApi } = useFormContext();
     const { formatMessage } = useIntl();
@@ -224,13 +224,32 @@ const SendFormInner = createWithRemoteLoader({
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [personsByRun]);
 
-    const doPreview = async data => {
-      try {
-        setPreview(await call(api.sendPreview, buildSendBody(runs, data, fixedKind)));
-      } catch (e) {
-        notifyError(e);
+    // 经理 / 员工发送共用：去掉「预览」按钮，表单变化后自动刷新将发送名单（失败静默，避免填表时狂弹错）
+    useEffect(() => {
+      if (!kind) {
+        setPreview(null);
+        return undefined;
       }
-    };
+      let cancelled = false;
+      const timer = setTimeout(() => {
+        call(api.sendPreview, buildSendBody(runs, formData, fixedKind))
+          .then(res => {
+            if (!cancelled) {
+              setPreview(res);
+            }
+          })
+          .catch(() => {
+            if (!cancelled) {
+              setPreview(null);
+            }
+          });
+      }, 300);
+      return () => {
+        cancelled = true;
+        clearTimeout(timer);
+      };
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [kind, formData, runs, fixedKind]);
 
     const roleColumn = { name: 'roleName', title: t('role') };
     const reasonColumn = { name: 'reason', title: t('reason') };
@@ -333,11 +352,6 @@ const SendFormInner = createWithRemoteLoader({
             <DatePicker name="deadline" label={t('deadline')} disabledDate={current => current && current.isBefore(dayjs().startOf('day'))} />
           ]}
         />
-        <Flex>
-          <FormApiButton type="default" onClick={({ formData: data }) => doPreview(data)}>
-            {t('preview')}
-          </FormApiButton>
-        </Flex>
         {preview ? (
           <Flex vertical gap={8}>
             <Typography.Text strong>{t('willSend')}</Typography.Text>
@@ -346,7 +360,7 @@ const SendFormInner = createWithRemoteLoader({
               dataSource={preview.eligible}
               columns={[roleColumn, { name: 'targets', title: t('recipients'), getValueOf: item => item.targets.map(target => (target.name ? `${target.name} <${target.email}>` : target.email)).join('、') }]}
             />
-            {preview.skipped.length ? (
+            {preview.skipped?.length ? (
               <>
                 <Typography.Text strong type="warning">
                   {t('skipped')}

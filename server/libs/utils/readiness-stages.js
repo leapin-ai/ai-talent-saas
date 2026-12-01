@@ -63,11 +63,17 @@ const catalogOf = ({ run, get }) => {
   return Object.assign({ language: run.language }, unwrap(source));
 };
 
-/** 经理/员工问卷在 questionnaire 下；补充问卷（reassess）的题目在 reassess.rows 下 */
+/** form-creator schema：须含 blocks 数组（经理/员工/补充问卷统一落在 questionnaire） */
+const isFormCreatorSchema = value => value && typeof value === 'object' && !Array.isArray(value) && Array.isArray(value.blocks);
+
+/**
+ * 读取问卷阶段 output：questionnaire 为 form-creator schema（不再兼容旧题数组 / reassess.rows）。
+ * questionnaire 与 schema 同引用，便于既有解构 `{ questionnaire, interview }` 直接当 schema 用。
+ */
 const questionnaireOf = output => {
   const data = unwrap(output);
-  const questionnaire = asArray(data.questionnaire).length ? data.questionnaire : asArray(data.reassess?.rows);
-  return { questionnaire, interview: asArray(data.interview) };
+  const schema = isFormCreatorSchema(data.questionnaire) ? data.questionnaire : null;
+  return { schema, questionnaire: schema, interview: asArray(data.interview) };
 };
 
 /** 问卷中访谈题数量（须通过 AI 面试回收视频作答） */
@@ -356,7 +362,7 @@ const personDefs = {
       });
       // 人工跳过补充问卷：不带补卷题目与答卷
       if (isSupplementSkipped(ctx.get('reassess_confirm', ctx.person.id))) {
-        return Object.assign(base, { questionnaire: [], answers: {} });
+        return Object.assign(base, { questionnaire: { blocks: [] }, answers: {} });
       }
       const reassessQ = questionnaireOf(requireOutput(ctx.get('reassess', ctx.person.id), '缺少补问卷'));
       return Object.assign(base, {
@@ -496,6 +502,7 @@ module.exports = {
   PERSON_STAGES,
   QUESTIONNAIRE_KINDS,
   unwrap,
+  isFormCreatorSchema,
   questionnaireOf,
   expectedInterviewCountOf,
   answersCollectionReady,
