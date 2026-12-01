@@ -6,22 +6,175 @@ $title: #1f1d3f;
 $muted: #67658c;
 $line: rgba(79, 70, 229, 0.08);
 $future-bg: rgba(79, 70, 229, 0.04);
+$soft: rgba(79, 70, 229, 0.06);
+
+/* 高度只由左侧表格决定（上限同 PINNED_SCROLL_MAX_HEIGHT），右侧绝对定位不参与撑高，切换行时不跳动 */
+.layout {
+  display: flex;
+  gap: 16px;
+  align-items: stretch;
+  min-height: 360px;
+  max-height: min(70vh, 560px);
+}
+
+.main {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.rec {
+  position: relative;
+  flex: 0 0 300px;
+  min-width: 0;
+  border: 1px solid rgba(79, 70, 229, 0.12);
+  border-radius: 12px;
+  background: #fff;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.rec-inner {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  padding-top: 14px;
+  box-sizing: border-box;
+}
+
+.rec-title {
+  flex: none;
+  margin: 0 0 8px;
+  padding: 0 16px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+  color: $title;
+}
+
+.rec-empty {
+  margin: 0;
+  padding: 0 16px 14px;
+  color: $muted;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+/* 水平 padding 放在卡片上，滚动条贴面板右缘 */
+.rec-list {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  padding: 0 0 14px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.rec-card {
+  margin: 0 16px;
+  padding: 12px;
+  border: 1px solid rgba(79, 70, 229, 0.12);
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: none;
+
+  p {
+    margin: 0 0 10px;
+    color: #334155;
+    font-size: 12.5px;
+    line-height: 1.55;
+  }
+}
+
+.rec-card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+
+  strong {
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 1.35;
+    color: $title;
+  }
+}
+
+.rec-sep {
+  font-weight: 500;
+  color: $muted;
+}
+
+.rec-cta {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid color-mix(in srgb, $primary 25%, #fff);
+  border-radius: 999px;
+  background: $soft;
+  color: $primary;
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: none;
+  box-sizing: border-box;
+  cursor: default;
+
+  &:is(a) {
+    cursor: pointer;
+
+    &:hover {
+      background: color-mix(in srgb, $primary 12%, #fff);
+    }
+  }
+}
 
 .table {
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
+  min-height: 0;
   border: 1px solid rgba(79, 70, 229, 0.12);
   border-radius: 12px;
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .row {
   display: grid;
+  flex: 1 0 auto;
   grid-template-columns: minmax(0, 4fr) 132px minmax(0, 6fr);
   align-items: stretch;
+  transition: background 0.15s ease;
+
+  &.head {
+    flex: none;
+  }
 
   & + & {
     border-top: 1px solid $line;
+  }
+
+  &:not(.head) {
+    cursor: pointer;
+  }
+
+  &:not(.head):hover,
+  &.active {
+    background: $soft;
+  }
+
+  &.active .future {
+    background: $soft;
   }
 }
 
@@ -40,6 +193,11 @@ $future-bg: rgba(79, 70, 229, 0.04);
 }
 
 .head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #fff;
+
   .now,
   .future {
     padding-top: 10px;
@@ -50,8 +208,17 @@ $future-bg: rgba(79, 70, 229, 0.04);
     line-height: 18px;
   }
 
+  .now {
+    background: #fff;
+  }
+
   .future {
     color: $primary;
+    background: $future-bg;
+  }
+
+  .change {
+    background: #fff;
   }
 }
 
@@ -185,6 +352,21 @@ $future-bg: rgba(79, 70, 229, 0.04);
 }
 
 @include resp.mobile-container {
+  .layout {
+    flex-direction: column;
+    min-height: 0;
+    max-height: none;
+  }
+
+  .main {
+    max-height: min(50vh, 360px);
+  }
+
+  .rec {
+    flex: none;
+    height: min(50vh, 360px);
+  }
+
   .row {
     grid-template-columns: minmax(0, 4fr) 72px minmax(0, 6fr);
   }

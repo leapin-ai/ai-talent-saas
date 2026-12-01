@@ -11,6 +11,7 @@ import PositionDetail from '@components/Position/Detail';
 import Home from './Home';
 import SubAppPage from './SubAppPage';
 import TenantHomeRedirect from './TenantHomeRedirect';
+import WorkforceOverview from '@components/WorkforceOverview';
 import withLocale from './withLocale';
 import { useIntl } from '@kne/react-intl';
 import { TENANT_ADMIN_PERMISSIONS, TALENT_PROFILE_CARD_PERMISSIONS } from './constants';
@@ -116,8 +117,9 @@ const TenantAdmin = createWithRemoteLoader({
           },
           {
             path: 'employee',
-            title: formatMessage({ id: 'tenantAdmin.employeeProfile' }),
+            title: formatMessage({ id: 'tenantAdmin.peopleReadiness' }),
             elementProps: {
+              withPeopleReadiness: true,
               apis: Object.assign({}, apis.talentSaas.tenant.employee, {
                 positionList: apis.talentSaas.tenant.position.list,
                 parseResume: apis.talentSaas.tenant.resume.parseFileId,
@@ -134,15 +136,30 @@ const TenantAdmin = createWithRemoteLoader({
               onPositionDetail: ({ colItem }) => {
                 navigate(`${baseUrl}/position/${colItem.options?.position}`);
               },
-              children: renderProps => (
+              children: ({ peopleReadinessPortfolio, ...renderProps }) => (
                 <Permissions request={TENANT_ADMIN_PERMISSIONS.employeeProfile} type="error">
-                  <Page title={formatMessage({ id: 'tenantAdmin.employeeProfile' })}>
-                    <TablePageRender {...renderProps} withPage={false} />
+                  <Page title={formatMessage({ id: 'tenantAdmin.peopleReadiness' })}>
+                    <Flex vertical gap={16} style={{ width: '100%' }}>
+                      {peopleReadinessPortfolio}
+                      <TablePageRender {...renderProps} withPage={false} />
+                    </Flex>
                   </Page>
                 </Permissions>
               )
             },
             loader: () => import('@components/Employee')
+          },
+          {
+            path: 'workforce',
+            title: formatMessage({ id: 'tenantAdmin.workforceOverview' }),
+            element: (
+              <WorkforceOverview
+                baseUrl={baseUrl}
+                apis={Object.assign({}, apis.talentSaas.tenant.position, {
+                  orgList: apis.tenant.orgList
+                })}
+              />
+            )
           },
           {
             path: 'position',
@@ -167,12 +184,11 @@ const TenantAdmin = createWithRemoteLoader({
               onEdit: ({ data }) => {
                 navigate(`${baseUrl}/position/${data.id}/edit`);
               },
-              children: ({ insightBanner, workforceKpi, workforceAiMix, listKey, ...renderProps }) => (
+              children: ({ insightBanner, workforceKpi, listKey, ...renderProps }) => (
                 <Permissions request={TENANT_ADMIN_PERMISSIONS.positionManagement} type="error">
                   <Page title={formatMessage({ id: 'tenantAdmin.positionManagement' })}>
                     <Flex vertical gap={16} style={{ width: '100%' }}>
                       {workforceKpi}
-                      {workforceAiMix}
                       {insightBanner}
                       <TablePageRender key={listKey} {...renderProps} withPage={false} />
                     </Flex>
@@ -189,7 +205,12 @@ const TenantAdmin = createWithRemoteLoader({
               baseUrl,
               action: 'create',
               apis: Object.assign({}, apis.talentSaas.tenant.position, {
-                orgList: apis.tenant.orgList
+                orgList: apis.tenant.orgList,
+                userList: Object.assign({}, apis.talentSaas.tenant.userList, {
+                  params: {
+                    filter: { status: 'open' }
+                  }
+                })
               }),
               children: ({ title, children }) => (
                 <Permissions request={TENANT_ADMIN_PERMISSIONS.positionCreate} type="error">

@@ -1186,7 +1186,10 @@
 
   :global([data-slot='header']) {
     margin-bottom: 0 !important;
-    padding: 24px 24px 16px !important;
+    padding: 20px 24px 12px !important;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
   }
 
   :global([data-slot='title']) {
@@ -1207,34 +1210,40 @@
 }
 
 .future-task-body {
+  /* 高度由左侧表格决定（≤ PINNED_SCROLL_MAX_HEIGHT）；右侧绝对定位不参与撑高，底边对齐 */
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: stretch;
   gap: 16px;
   min-width: 0;
 }
 
 .future-task-main {
-  /* 放得下则占满剩余宽度；放不下则整表换行，证据落到下一行 */
   flex: 999 1 520px;
   min-width: min(100%, 360px);
+  min-height: 0;
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: 16px;
+  gap: 0;
+  overflow: hidden;
+}
+
+.future-task-title {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 12px;
+  min-width: 0;
 }
 
 .future-task-evidence {
+  position: relative;
   flex: 1 1 300px;
   width: auto;
   min-width: min(100%, 280px);
   max-width: 100%;
-  display: flex;
-  flex-direction: column;
   align-self: stretch;
-  /* 与 PinnedScrollPanel PINNED_SCROLL_MAX_HEIGHT 对齐；固定高度，切换任务时不随内容跳动 */
-  height: min(70vh, 560px);
-  max-height: min(70vh, 560px);
   overflow: hidden;
   background: #fbfaff;
   border: 1px solid rgba(91, 84, 232, 0.2);
@@ -1244,10 +1253,11 @@
 }
 
 .future-task-evidence-screen {
-  flex: 1 1 auto;
-  min-height: 0;
+  position: absolute;
+  inset: 0;
   display: flex;
   flex-direction: column;
+  min-height: 0;
   padding: 0;
   box-sizing: border-box;
 }
@@ -1331,10 +1341,11 @@
 }
 
 .status-filters {
-  display: flex;
+  display: inline-flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 6px;
   align-items: center;
+  min-width: 0;
 }
 
 .status-filter {
@@ -2065,6 +2076,7 @@
 
   .future-task-body {
     flex-direction: column;
+    flex-wrap: nowrap;
     align-items: stretch;
   }
 
@@ -2072,16 +2084,17 @@
     flex: 1 1 auto;
     min-width: 0;
     width: 100%;
+    max-height: min(50vh, 360px);
   }
 
   .future-task-evidence {
-    flex: 1 1 auto;
+    position: relative;
+    flex: none;
     width: 100%;
     min-width: 0;
     max-width: none;
-    height: min(70vh, 560px);
-    min-height: 0;
-    max-height: min(70vh, 560px);
+    height: min(50vh, 360px);
+    max-height: min(50vh, 360px);
   }
 }
 

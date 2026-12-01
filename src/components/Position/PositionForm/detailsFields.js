@@ -2,7 +2,8 @@ import PayDetails from '@kne/pay-details';
 
 export const buildDetailsFields = ({ FormInfo, apis, formatMessage, mobile, required = true, orgInterceptor = true }) => {
   const { Select, AddressSelect, FunctionSelect, SuperSelectTree } = FormInfo.fields;
-  const req = required ? 'REQ' : undefined;
+  // 仅组织部门必填；语言 / 地点 / 职能 / 薪资等均为选填
+  const orgRule = required ? 'REQ' : undefined;
 
   return [
     <SuperSelectTree
@@ -14,13 +15,12 @@ export const buildDetailsFields = ({ FormInfo, apis, formatMessage, mobile, requ
       labelKey="name"
       single
       {...(orgInterceptor ? { interceptor: 'object-output-value' } : {})}
-      rule={req}
+      rule={orgRule}
     />,
     <Select
       key="language"
       name="language"
       label={formatMessage({ id: 'position.language' })}
-      rule={req}
       options={[
         { label: formatMessage({ id: 'language.zh-CN' }), value: 'zh-CN' },
         { label: formatMessage({ id: 'language.en-US' }), value: 'en-US' }
@@ -30,7 +30,6 @@ export const buildDetailsFields = ({ FormInfo, apis, formatMessage, mobile, requ
       key="locationType"
       name="locationType"
       label={formatMessage({ id: 'position.locationType' })}
-      rule={req}
       options={[
         { label: formatMessage({ id: 'locationType.on-site' }), value: 'on-site' },
         { label: formatMessage({ id: 'locationType.remote' }), value: 'remote' }
@@ -40,7 +39,6 @@ export const buildDetailsFields = ({ FormInfo, apis, formatMessage, mobile, requ
       key="location"
       name="location"
       label={formatMessage({ id: 'position.city' })}
-      rule={req}
       display={context => {
         const { formData } = context;
         return formData.locationType === 'on-site';

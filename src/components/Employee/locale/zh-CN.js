@@ -78,6 +78,23 @@ const zhCN = {
   'employee.unlinkFailed': '取消关联失败',
   'employee.viewEmployee': '查看员工档案',
   'employee.viewUser': '查看用户',
+  'employee.peopleReadiness.alignmentTitle': '对齐构成',
+  'employee.peopleReadiness.alignmentMeta': '{n} 人已评估',
+  'employee.peopleReadiness.alignmentEmpty': '暂无已评估人员',
+  'employee.peopleReadiness.band.priority': '优先发展',
+  'employee.peopleReadiness.band.building': '建设中',
+  'employee.peopleReadiness.band.strong': '已对齐',
+  'employee.peopleReadiness.bandRange.priority': '0–59%',
+  'employee.peopleReadiness.bandRange.building': '60–79%',
+  'employee.peopleReadiness.bandRange.strong': '80–100%',
+  'employee.peopleReadiness.avgAlignment': '平均对齐率',
+  'employee.peopleReadiness.progressTitle': '按进度',
+  'employee.peopleReadiness.progressMeta': '共 {n} 人',
+  'employee.peopleReadiness.progressEmpty': '暂无人员',
+  'employee.peopleReadiness.completionRate': '评估完成率',
+  'employee.peopleReadiness.progress.assessed': '已评估',
+  'employee.peopleReadiness.progress.in_progress': '进行中',
+  'employee.peopleReadiness.progress.not_started': '未开始',
   inputPlaceholder: '请输入'
 };
 

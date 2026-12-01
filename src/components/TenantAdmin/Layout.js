@@ -25,7 +25,8 @@ import {
   LogoutMenuIcon,
   TalentReviewProjectsMenuIcon,
   TalentReviewParticipantsMenuIcon,
-  TalentReviewModelsMenuIcon
+  TalentReviewModelsMenuIcon,
+  WorkforceOverviewMenuIcon
 } from './MenuIcons';
 
 const Layout = createWithRemoteLoader({
@@ -94,6 +95,10 @@ const TenantAdminMenu = ({ baseUrl, appManagerEnabled, subApps, locale, talentRe
     group: 'talentIntelligence',
     groupLabel: formatMessage({ id: 'tenantAdmin.talentIntelligence' })
   };
+  const workforceStrategyGroup = {
+    group: 'workforceStrategy',
+    groupLabel: formatMessage({ id: 'tenantAdmin.workforceStrategy' })
+  };
   const allowCompanySetting = usePermissionsPass({ request: TENANT_ADMIN_PERMISSIONS.companySetting });
   const allowOrgSetting = usePermissionsPass({ request: TENANT_ADMIN_PERMISSIONS.orgSetting });
   const allowUserManagement = usePermissionsPass({ request: TENANT_ADMIN_PERMISSIONS.userManagement });
@@ -116,18 +121,26 @@ const TenantAdminMenu = ({ baseUrl, appManagerEnabled, subApps, locale, talentRe
         }
       : null,
     allowPositionManagement
-      ? {
+      ? Object.assign({}, workforceStrategyGroup, {
+          label: formatMessage({ id: 'tenantAdmin.workforceOverview' }),
+          path: '/workforce',
+          toolbar: true,
+          icon: <WorkforceOverviewMenuIcon />
+        })
+      : null,
+    allowPositionManagement
+      ? Object.assign({}, workforceStrategyGroup, {
           label: formatMessage({ id: 'tenantAdmin.workforceReadiness' }),
           path: '/position',
           icon: <WorkforceMenuIcon />
-        }
+        })
       : null,
     allowEmployeeProfile
-      ? {
-          label: formatMessage({ id: 'tenantAdmin.talents' }),
+      ? Object.assign({}, workforceStrategyGroup, {
+          label: formatMessage({ id: 'tenantAdmin.peopleReadiness' }),
           path: '/employee',
           icon: <TalentsMenuIcon />
-        }
+        })
       : null,
     appManagerEnabled && allowAppCenter
       ? {
