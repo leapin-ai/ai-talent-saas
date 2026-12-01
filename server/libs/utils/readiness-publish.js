@@ -18,6 +18,47 @@ const MULTIPLE_TYPES = ['multiple', 'multi', 'checkbox', '多选'];
 const asArray = value => (Array.isArray(value) ? value : []);
 const text = value => (value == null ? '' : String(value).trim());
 
+/** form-creator schema：须含 blocks 数组 */
+const isFormCreatorSchema = value => value && typeof value === 'object' && !Array.isArray(value) && Array.isArray(value.blocks);
+
+/** 递归统计 schema 内可填写字段数（含 steps / choice / 嵌套 blocks） */
+const walkSchemaFields = (blocks, visit) => {
+  asArray(blocks).forEach(block => {
+    asArray(block?.list).forEach(visit);
+    asArray(block?.items).forEach(step => {
+      asArray(step?.list).forEach(visit);
+      walkSchemaFields(step?.blocks, visit);
+    });
+    asArray(block?.options).forEach(option => {
+      asArray(option?.list).forEach(visit);
+      walkSchemaFields(option?.blocks, visit);
+    });
+    walkSchemaFields(block?.blocks, visit);
+    walkSchemaFields(block?.itemBlocks, visit);
+  });
+};
+
+const countSchemaFields = schema => {
+  let count = 0;
+  walkSchemaFields(schema?.blocks, field => {
+    if (text(field?.name)) {
+      count += 1;
+    }
+  });
+  return count;
+};
+
+const collectSchemaFieldNames = schema => {
+  const names = [];
+  walkSchemaFields(schema?.blocks, field => {
+    const name = text(field?.name);
+    if (name) {
+      names.push(name);
+    }
+  });
+  return names;
+};
+
 /** 项目名：roleName-YYYY-MM-DD-毫秒时间戳 */
 const buildProjectName = (roleName, now = Date.now()) => `${text(roleName)}-${dayjs(now).tz(DISPLAY_TZ).format('YYYY-MM-DD')}-${dayjs(now).valueOf()}`;
 
@@ -133,30 +174,51 @@ const buildField = (item, language, typeByNo) => {
   return Object.assign(base, required, description, condition, { type: 'TextArea', props: { rows: 3 } });
 };
 
-/**
- * 问卷题 → FormCreator schema：字段名 = 题号，提交的答卷即「题号 → 答」。
- * 保持上游题序：条件题（show_if 指向问卷里的前序题）紧跟在当前区块里；
- * 无条件的题 module 与当前区块不同时才另起区块（module 即区块标题）。
- * 不能按 module 全局归并：上游同一题组（Q01/Q02/Q03）的 module 各不相同，归并后条件题会被甩到别的区块、离触发题很远。
- */
-const buildQuestionnaireSchema = ({ questionnaire, language }) => {
-  const blocks = [];
-  const items = asArray(questionnaire).filter(item => text(item?.no) && text(item?.question));
-  // 条件题的前序题类型：决定用单选还是多选的比较运算符；只有「有选项的单选/多选」才可能成为触发题
-  const typeByNo = new Map(items.map(item => [text(item.no), parseOptions(item.options).length ? text(item.type).toLowerCase() : '']));
-  let current = null;
-  let currentModule = null;
-  items.forEach(item => {
-    const follows = current && item.show_if && typeByNo.has(text(item.show_if.no));
-    const module = text(item.module);
-    if (!follows && (!current || module !== currentModule)) {
-      current = { id: `block-${blocks.length + 1}`, kind: 'formInfo', title: moduleInfo(module, language).title, column: 1, list: [] };
-      currentModule = module;
-      blocks.push(current);
+/** 问卷展示强制开题号：formInfo / object / steps 及 steps.items */
+const forceBlocksShowIndex = blocks =>
+  asArray(blocks).map(block => {
+    if (!block || typeof block !== 'object') {
+      return block;
     }
-    current.list.push(buildField(item, language, typeByNo));
+    const next = { ...block, showIndex: true };
+    if (block.items) {
+      next.items = asArray(block.items).map(step => {
+        if (!step || typeof step !== 'object') {
+          return step;
+        }
+        return { ...step, showIndex: true, blocks: forceBlocksShowIndex(step.blocks) };
+      });
+    }
+    if (block.blocks) {
+      next.blocks = forceBlocksShowIndex(block.blocks);
+    }
+    if (block.itemBlocks) {
+      next.itemBlocks = forceBlocksShowIndex(block.itemBlocks);
+    }
+    if (block.options) {
+      next.options = asArray(block.options).map(option => {
+        if (!option || typeof option !== 'object') {
+          return option;
+        }
+        return { ...option, blocks: forceBlocksShowIndex(option.blocks) };
+      });
+    }
+    return next;
   });
-  return { blocks };
+
+/**
+ * 问卷 → FormCreator schema。
+ * 上游已直接产出 form-creator schema（含 title / actions / blocks，可含 steps）；
+ * 发布/保存时强制 showIndex，保证受访人填写与预览都能看到题号。
+ */
+const buildQuestionnaireSchema = ({ questionnaire }) => {
+  if (!questionnaire) {
+    return { blocks: [] };
+  }
+  if (!isFormCreatorSchema(questionnaire)) {
+    throw new Error('问卷须为 form-creator schema（含 blocks）');
+  }
+  return { ...questionnaire, blocks: forceBlocksShowIndex(questionnaire.blocks) };
 };
 
 /** 访谈题 → 题库问题入参（视频作答、数据采集场景）；评分设计与追问方向写入判定规则供模型使用 */
@@ -292,6 +354,9 @@ module.exports = {
   normalizeDeadline,
   deadlineEndTime,
   parseOptions,
+  isFormCreatorSchema,
+  countSchemaFields,
+  collectSchemaFieldNames,
   buildQuestionnaireSchema,
   schemaToQuestionnaire,
   buildInterviewQuestions,

@@ -146,12 +146,17 @@ test('person_reports 在 skills 为空数组时仍回退到 task_skills', () => 
   assert.deepEqual(params.skills, taskSkills);
 });
 
-test('questionnaireOf 读取补充问卷 reassess.rows', () => {
-  const rows = [{ no: 'Q01', type: 'single', question: 'q', options: [{ label: 'a', value: 'A' }] }];
-  const result = stages.questionnaireOf({ job_id: 'x', result: { reassess: { rows, meta: {} } } });
-  assert.deepStrictEqual(result.questionnaire, rows);
+test('questionnaireOf 读取 form-creator schema（不再兼容旧题数组 / reassess.rows）', () => {
+  const schema = {
+    title: '补充卷',
+    blocks: [{ id: 'b1', kind: 'formInfo', title: '补卷', column: 1, list: [{ name: 'Q01', label: 'Q01. q', type: 'RadioGroup' }] }]
+  };
+  const result = stages.questionnaireOf({ job_id: 'x', result: { questionnaire: schema } });
+  assert.equal(result.schema, schema);
+  assert.equal(result.questionnaire, schema);
   assert.deepStrictEqual(result.interview, []);
-  assert.strictEqual(stages.questionnaireOf({ result: { questionnaire: [{ no: 'Q02' }] } }).questionnaire[0].no, 'Q02');
+  assert.equal(stages.questionnaireOf({ result: { questionnaire: [{ no: 'Q02' }] } }).schema, null);
+  assert.equal(stages.questionnaireOf({ result: { reassess: { rows: [{ no: 'Q01' }] } } }).schema, null);
 });
 
 test('answersCollectionReady：有访谈题时须视频作答齐套', () => {

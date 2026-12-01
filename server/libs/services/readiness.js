@@ -17,7 +17,7 @@ const {
   isDraft423Error
 } = require('../utils/readiness-stages');
 const { summarizeStageOutput } = require('../utils/readiness-summary');
-const { normalizeDeadline, digitalsOf, buildQuestionnaireSchema, schemaToQuestionnaire } = require('../utils/readiness-publish');
+const { normalizeDeadline, digitalsOf, buildQuestionnaireSchema, countSchemaFields, isFormCreatorSchema } = require('../utils/readiness-publish');
 const { buildPersonAnalysis, buildRolePreview, buildPositionOutlook } = require('../utils/readiness-report-map');
 
 const TASK_TYPE = 'Readiness';
@@ -925,24 +925,19 @@ module.exports = fp(async (fastify, options) => {
     return {};
   };
 
-  /** 把新题列表写回问卷阶段 output，保留原有 result 包装与 interview 等字段 */
-  const patchQuestionnaireOutput = (original, kind, items) => {
+  /** 把 FormCreator schema 写回问卷阶段 output，保留原有 result 包装与 interview 等字段 */
+  const patchQuestionnaireOutput = (original, schema) => {
     const wrap = original?.result && typeof original.result === 'object' && !Array.isArray(original.result);
     const data = Object.assign({}, wrap ? original.result : original || {});
-    const useReassess = kind === 'reassess' || (Array.isArray(data.reassess?.rows) && !(Array.isArray(data.questionnaire) && data.questionnaire.length));
-    if (useReassess) {
-      data.reassess = Object.assign({}, data.reassess || {}, { rows: items });
-    } else {
-      data.questionnaire = items;
-    }
+    data.questionnaire = schema;
     return wrap ? Object.assign({}, original, { result: data }) : data;
   };
 
   /**
    * 确认阶段编辑问卷：仅当仍停在对应 confirm 阶段时可改；写入问卷阶段新版本（访谈题保持不变）。
-   * 入参 schema（FormCreator）或 questionnaire 二选一。
+   * 入参须为 FormCreator schema（不再接受旧题数组）。
    */
-  const updateQuestionnaire = async ({ tenantId, userId }, { runId, kind, personId, schema, questionnaire }) => {
+  const updateQuestionnaire = async ({ tenantId, userId }, { runId, kind, personId, schema }) => {
     const info = QUESTIONNAIRE_KINDS[kind];
     if (!info) {
       throw new Error('问卷类型不正确');
@@ -959,20 +954,14 @@ module.exports = fp(async (fastify, options) => {
     if (!row) {
       throw new Error('问卷尚未生成');
     }
-    const { questionnaire: originals, interview } = questionnaireOf(row.output);
-    let items;
-    if (schema && typeof schema === 'object') {
-      items = schemaToQuestionnaire(schema, { originals });
-    } else if (Array.isArray(questionnaire)) {
-      items = questionnaire;
-    } else {
-      throw new Error('请提交问卷 Schema 或题目列表');
+    if (!isFormCreatorSchema(schema)) {
+      throw new Error('请提交问卷 Schema');
     }
-    if (!items.length) {
+    if (!countSchemaFields(schema)) {
       throw new Error('问卷题目不能为空');
     }
-    const output = patchQuestionnaireOutput(row.output, kind, items);
-    // 确保 interview 不被误删
+    const { interview } = questionnaireOf(row.output);
+    const output = patchQuestionnaireOutput(row.output, buildQuestionnaireSchema({ questionnaire: schema }));
     if (interview.length) {
       const wrap = output?.result && typeof output.result === 'object' && !Array.isArray(output.result);
       if (wrap) {
@@ -982,7 +971,7 @@ module.exports = fp(async (fastify, options) => {
       }
     }
     const saved = await createManualData({ run, personId: person?.id, stage: info.questionnaireStage, output, operatorId: userId });
-    return { version: saved.version, questionCount: items.length };
+    return { version: saved.version, questionCount: countSchemaFields(schema) };
   };
 
   /** 确认阶段拉取 FormCreator 可编辑 schema（只读预览/编辑共用） */
@@ -1000,8 +989,10 @@ module.exports = fp(async (fastify, options) => {
     if (!row) {
       throw new Error('问卷尚未生成');
     }
-    const { questionnaire, interview } = questionnaireOf(row.output);
-    const schema = buildQuestionnaireSchema({ questionnaire, language: run.language });
+    const { schema, interview } = questionnaireOf(row.output);
+    if (!schema) {
+      throw new Error('问卷 Schema 无效');
+    }
     const rejectRow = await models.readinessStageData.findOne({
       where: { runId: String(run.id), stage: info.confirmStage, personId: idOrNull(info.scope === 'person' ? person?.id : null), isCurrent: true, status: 'succeeded' }
     });
@@ -1011,7 +1002,7 @@ module.exports = fp(async (fastify, options) => {
       stage,
       editable: stage === info.confirmStage,
       version: row.version,
-      schema,
+      schema: buildQuestionnaireSchema({ questionnaire: schema, language: run.language }),
       interview,
       rejected,
       rejectComment: rejected ? rejectRow.output?.comment || '' : '',

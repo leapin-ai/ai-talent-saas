@@ -10,7 +10,7 @@
  *      （仅问卷、无访谈题时依赖 AI 面试侧允许「空题库 + 有效问卷」开项目）
  * 返回值即阶段输出，发送阶段据此取 projectId 与截止日期。
  */
-const { buildProjectName, deadlineEndTime, buildInterviewQuestions, buildQuestionnaireSchema, digitalsOf } = require('../../utils/readiness-publish');
+const { buildProjectName, deadlineEndTime, buildInterviewQuestions, buildQuestionnaireSchema, countSchemaFields, collectSchemaFieldNames, digitalsOf } = require('../../utils/readiness-publish');
 
 const DEFAULT_POLL_INTERVAL = 8 * 1000;
 const DEFAULT_TIMEOUT = 20 * 60 * 1000;
@@ -57,7 +57,7 @@ const runner = async (fastify, options, { task, log }) => {
 
   const questions = buildInterviewQuestions({ interview, language });
   const questionnaireSchema = buildQuestionnaireSchema({ questionnaire, language });
-  const questionnaireFieldCount = (questionnaireSchema.blocks || []).reduce((sum, block) => sum + (block.list || []).length, 0);
+  const questionnaireFieldCount = countSchemaFields(questionnaireSchema);
   if (!questions.length && questionnaireFieldCount === 0) {
     await fail('问卷没有访谈题也没有问卷题，无法创建数据采集项目');
   }
@@ -145,7 +145,7 @@ const runner = async (fastify, options, { task, log }) => {
     deadline,
     questionnaireVersion: questionnaireVersion ?? null,
     questions: questionMap,
-    questionnaireFields: body.setting.questionnaire.schema.blocks.flatMap(block => block.list.map(field => field.name))
+    questionnaireFields: collectSchemaFieldNames(body.setting.questionnaire.schema)
   };
 };
 

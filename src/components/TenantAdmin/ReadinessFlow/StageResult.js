@@ -8,7 +8,8 @@ import dayjs from 'dayjs';
 import ActivityTaskTable from '@components/ActivityTaskTable';
 import RoleInsightsContent from '@components/Position/Detail/RoleInsightsContent';
 import confirmLocale from '@components/ReadinessConfirm/withLocale';
-import { groupQuestions, InterviewList, QuestionGroups } from '@components/ReadinessConfirm/Questionnaire';
+import QuestionnaireSchemaView from '@components/ReadinessConfirm/QuestionnaireSchemaView';
+import { countSchemaFields, isFormCreatorSchema } from '@components/ReadinessConfirm/schemaUtils';
 import { formatProjectPeriod, isBlankProject } from '@components/TenantAdmin/CompleteProfile/ProjectsStep';
 import { hasSavedProfileData, splitAssessmentProfileData } from '@components/TenantAdmin/CompleteProfile/profileDataUtils';
 import { buildPersonAnalysis, buildRolePreview } from './readinessPreviewMap';
@@ -103,25 +104,25 @@ const TaskListResult = ({ output, tr }) => {
   );
 };
 
-/** 问卷题目沿用问卷确认页的展示；上游字段先转成确认页的结构 */
-const toConfirmQuestion = item => ({
-  no: item.no,
-  type: item.type,
-  module: item.module,
-  question: item.question,
-  options: item.options,
-  showIf: item.show_if?.no ? { no: String(item.show_if.no), op: item.show_if.op === 'not_in' ? 'not_in' : 'in', values: [].concat(item.show_if.values ?? []).map(String) } : null
-});
+const schemaOfResult = result => {
+  if (isFormCreatorSchema(result?.questionnaire)) {
+    return result.questionnaire;
+  }
+  if (isFormCreatorSchema(result?.reassess?.schema)) {
+    return result.reassess.schema;
+  }
+  if (isFormCreatorSchema(result?.reassess)) {
+    return result.reassess;
+  }
+  return null;
+};
 
-const ConfirmQuestionnaire = confirmLocale(({ questionnaire, interview = [], answers, unanswered, renderInterviewAnswer }) => {
+const ConfirmQuestionnaire = confirmLocale(({ schema, interview = [], answers, renderInterviewAnswer }) => {
   const { formatMessage, locale } = useIntl();
   const t = (id, values) => formatMessage({ id: `readinessConfirm.${id}` }, values);
-  const list = questionnaire.map(toConfirmQuestion);
-  const byNo = new Map(list.map(item => [item.no, item]));
   return (
     <div className={style.questionnaire}>
-      <QuestionGroups groups={groupQuestions(list, locale)} byNo={byNo} t={t} answers={answers} unanswered={unanswered} />
-      {interview.length ? <InterviewList list={interview} t={t} renderAnswer={renderInterviewAnswer} /> : null}
+      <QuestionnaireSchemaView schema={schema} interview={interview} answers={answers} renderInterviewAnswer={renderInterviewAnswer} locale={locale} t={t} showSectionHead={false} />
     </div>
   );
 });
@@ -129,17 +130,17 @@ const ConfirmQuestionnaire = confirmLocale(({ questionnaire, interview = [], ans
 /** 经理 / 员工问卷 */
 const QuestionnaireResult = ({ output, tr }) => {
   const result = resultOf(output);
-  const questionnaire = asArray(result.questionnaire);
+  const schema = schemaOfResult(result);
   const interview = asArray(result.interview);
   return (
     <>
       <Stats
         items={[
-          [tr('questions'), questionnaire.length],
+          [tr('questions'), countSchemaFields(schema)],
           [tr('interviews'), interview.length]
         ]}
       />
-      <ConfirmQuestionnaire questionnaire={questionnaire} interview={interview} />
+      <ConfirmQuestionnaire schema={schema} interview={interview} />
     </>
   );
 };
@@ -147,18 +148,18 @@ const QuestionnaireResult = ({ output, tr }) => {
 /** 补充问卷 */
 const ReassessResult = ({ output, tr }) => {
   const result = resultOf(output);
-  const rows = asArray(result.reassess?.rows);
+  const schema = schemaOfResult(result);
   const meta = result.reassess?.meta || {};
   return (
     <>
       <Stats
         items={[
-          [tr('questions'), rows.length],
+          [tr('questions'), countSchemaFields(schema)],
           [tr('supplements'), meta.n_need_supplement],
           [tr('coverage'), formatPct(result.coverage_report?.absolute_task_coverage_pct)]
         ]}
       />
-      <ConfirmQuestionnaire questionnaire={rows} />
+      <ConfirmQuestionnaire schema={schema} />
     </>
   );
 };
@@ -286,11 +287,12 @@ const ProfileCollectResult = createWithRemoteLoader({
 const AnswersBody = ({ output, questionnaire, tr }) => {
   const answers = output?.answers || {};
   const videos = asArray(output?.videoAnswers);
-  const questions = asArray(questionnaire?.questionnaire);
+  const schema = questionnaire?.schema || schemaOfResult(questionnaire) || null;
   const interview = asArray(questionnaire?.interview);
+  const fieldCount = countSchemaFields(schema);
   const answeredCount = Object.values(answers).filter(value => value !== undefined && value !== null && value !== '').length;
 
-  if (questions.length || interview.length) {
+  if (fieldCount || interview.length) {
     const videoOf = (item, index) => videos.find(video => video.title && video.title === item.question) || videos[index];
     const matched = new Set(interview.map(videoOf).filter(Boolean));
     const extraVideos = videos.filter(video => !matched.has(video));
@@ -298,11 +300,11 @@ const AnswersBody = ({ output, questionnaire, tr }) => {
       <>
         <Stats
           items={[
-            [tr('answeredOf', { total: questions.length }), answeredCount],
+            [tr('answeredOf', { total: fieldCount }), answeredCount],
             interview.length || videos.length ? [tr('videoAnsweredOf', { total: interview.length || videos.length }), videos.filter(video => asArray(video.files).length).length] : null
           ]}
         />
-        <ConfirmQuestionnaire questionnaire={questions} interview={interview} answers={answers} unanswered={tr('unanswered')} renderInterviewAnswer={(item, index) => <VideoAnswer video={videoOf(item, index)} tr={tr} />} />
+        <ConfirmQuestionnaire schema={schema} interview={interview} answers={answers} renderInterviewAnswer={(item, index) => <VideoAnswer video={videoOf(item, index)} tr={tr} />} />
         {extraVideos.map((video, index) => (
           <div key={video.questionId || index} className={style.question}>
             <div className={style.questionText}>{video.title}</div>

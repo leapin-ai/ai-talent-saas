@@ -3,7 +3,7 @@ const dayjs = require('dayjs');
 const ensureSlash = require('@kne/ensure-slash');
 const { QUESTIONNAIRE_KINDS, questionnaireOf } = require('../utils/readiness-stages');
 const { normalizeRecipients } = require('../utils/readiness-send');
-const { moduleInfo } = require('../utils/readiness-publish');
+const { countSchemaFields } = require('../utils/readiness-publish');
 
 const CONFIRM_SHORTEN_TYPE = 'readinessConfirm';
 const CONFIRM_TTL_DAYS = 14;
@@ -96,17 +96,10 @@ module.exports = fp(async (fastify, options) => {
   };
 
   const mapQuestionnaire = output => {
-    const { questionnaire, interview } = questionnaireOf(output);
+    const { schema, interview } = questionnaireOf(output);
     return {
-      questionnaire: questionnaire.map(item => ({
-        no: item.no,
-        type: item.type,
-        module: item.module,
-        moduleInfo: { 'zh-CN': moduleInfo(item.module, 'zh-CN'), 'en-US': moduleInfo(item.module, 'en-US') },
-        question: item.question,
-        options: item.options,
-        showIf: item.show_if?.no ? { no: String(item.show_if.no), op: item.show_if.op === 'not_in' ? 'not_in' : 'in', values: [].concat(item.show_if.values ?? []).map(String) } : null
-      })),
+      schema,
+      fieldCount: countSchemaFields(schema),
       interview: interview.map(item => ({ no: item.no, question: item.question }))
     };
   };
@@ -124,7 +117,8 @@ module.exports = fp(async (fastify, options) => {
       outdated: version != null && Number(version) !== Number(questionnaireVersion),
       stage,
       ...state,
-      questionnaire: [],
+      schema: null,
+      fieldCount: 0,
       interview: []
     };
     // 已确认也可预览题目；仅问卷已更新时不再返回旧题
@@ -316,7 +310,8 @@ module.exports = fp(async (fastify, options) => {
       rejectedAt: first.rejectedAt,
       deadline: first.deadline,
       confirmedAt: first.confirmedAt,
-      questionnaire: first.questionnaire || [],
+      schema: first.schema || null,
+      fieldCount: first.fieldCount || 0,
       interview: first.interview || []
     };
   };

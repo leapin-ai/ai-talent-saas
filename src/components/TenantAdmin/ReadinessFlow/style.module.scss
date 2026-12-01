@@ -769,10 +769,25 @@ $sticky-nav-gap: 16px;
 .overviewActions {
   display: flex;
   justify-content: flex-end;
+  min-width: 0;
 }
 
 .overviewInviteRow {
-  grid-template-columns: minmax(180px, 1.4fr) minmax(100px, 0.8fr) 160px minmax(120px, auto);
+  // 详情栏约 500px 时，固定 min 列宽会把「复制链接 / 重发」挤出；前三列可缩，操作列按内容占位
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 0.7fr) minmax(0, 140px) max-content;
+  gap: 12px;
+
+  .overviewStage,
+  .detailMeta {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .overviewActions {
+    justify-self: end;
+  }
 }
 
 @include resp.mobile-container {
