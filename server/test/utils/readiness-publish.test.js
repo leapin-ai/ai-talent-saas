@@ -54,7 +54,7 @@ test('选项解析：上游 [{ label: 文案, value: 字母 }]，展示为 "字�
   assert.deepEqual(parseOptions('A. 旧格式字符串'), []);
 });
 
-test('问卷 schema：上游已是 form-creator schema 时原样返回；空值给空 blocks；旧题数组抛错', () => {
+test('问卷 schema：form-creator schema 发布时强制 showIndex；空值给空 blocks；旧题数组抛错', () => {
   const input = {
     title: '经理卷',
     actions: { showSubmit: true, submitText: '提交本卷' },
@@ -73,7 +73,27 @@ test('问卷 schema：上游已是 form-creator schema 时原样返回；空值�
       }
     ]
   };
-  assert.equal(buildQuestionnaireSchema({ questionnaire: input }), input);
+  assert.deepEqual(buildQuestionnaireSchema({ questionnaire: input }), {
+    title: '经理卷',
+    actions: { showSubmit: true, submitText: '提交本卷' },
+    blocks: [
+      {
+        id: 'steps-1',
+        kind: 'steps',
+        stepsStyle: 'focus',
+        showIndex: true,
+        items: [
+          {
+            id: 'step_m1',
+            title: '开始前：确认基本信息',
+            showIndex: true,
+            blocks: [],
+            list: [{ name: 'Q01', label: 'Q01. 题', type: 'RadioGroup', rule: 'REQ', props: { options: [{ label: 'A. 是', value: 'A' }] } }]
+          }
+        ]
+      }
+    ]
+  });
   assert.deepEqual(buildQuestionnaireSchema({ questionnaire: null }), { blocks: [] });
   assert.throws(() => buildQuestionnaireSchema({ questionnaire: [{ no: 'Q01' }] }), /form-creator schema/);
   assert.equal(isFormCreatorSchema(input), true);
