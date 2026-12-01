@@ -2,8 +2,9 @@ import { Flex, Typography } from 'antd';
 import { createWithRemoteLoader } from '@kne/remote-loader';
 import { useIntl } from '@kne/react-intl';
 import withLocale from '../withLocale';
+import { collectSchemaFields, isFormCreatorSchema } from '@components/ReadinessConfirm/schemaUtils';
 
-/** 与同步/阶段落库一致的答卷结构示例（题号 → 回答 + 可选视频题） */
+/** 与同步/阶段落库一致的答卷结构示例（字段名 → 回答 + 可选视频题） */
 export const DEFAULT_ANSWERS_JSON = `{
   "answers": {
     "Q01": "A",
@@ -27,32 +28,46 @@ const QUESTIONNAIRE_STAGE = {
   reassess: 'reassess'
 };
 
-const sampleAnswerForQuestion = question => {
-  const type = String(question?.type || '').toLowerCase();
-  const options = Array.isArray(question?.options) ? question.options : [];
+const sampleAnswerForField = field => {
+  const type = String(field?.type || '');
+  const options = Array.isArray(field?.props?.options) ? field.props.options : [];
   const first = options[0];
   const firstValue = first == null ? 'A' : typeof first === 'object' ? (first.value ?? first.key ?? first.label ?? 'A') : String(first);
-  if (type === 'multiple' || type === 'multi' || type === 'checkbox') {
+  if (type === 'CheckboxGroup' || type === 'CheckboxGroupOther') {
     return [String(firstValue)];
   }
-  if (type === 'text' || type === 'textarea') {
+  if (type === 'TextArea' || type === 'Input') {
     return '';
   }
   return String(firstValue);
 };
 
-/** 按真实问卷题号 / 访谈题生成默认 JSON；没有题目时用标准示例 */
+const schemaOfOutput = output => {
+  const data = output?.result && typeof output.result === 'object' && !Array.isArray(output.result) ? output.result : output || {};
+  if (isFormCreatorSchema(data.questionnaire)) {
+    return data.questionnaire;
+  }
+  if (isFormCreatorSchema(data.reassess?.schema)) {
+    return data.reassess.schema;
+  }
+  if (isFormCreatorSchema(data.reassess)) {
+    return data.reassess;
+  }
+  return null;
+};
+
+/** 按真实问卷字段 / 访谈题生成默认 JSON；没有题目时用标准示例 */
 export const buildAnswersDefaultJson = (questionnaireOutput = {}) => {
   const data = questionnaireOutput?.result && typeof questionnaireOutput.result === 'object' ? questionnaireOutput.result : questionnaireOutput;
-  const questions = Array.isArray(data?.questionnaire) && data.questionnaire.length ? data.questionnaire : Array.isArray(data?.reassess?.rows) ? data.reassess.rows : [];
+  const schema = schemaOfOutput(questionnaireOutput);
+  const fields = collectSchemaFields(schema);
   const interview = Array.isArray(data?.interview) ? data.interview : [];
-  if (!questions.length && !interview.length) {
+  if (!fields.length && !interview.length) {
     return DEFAULT_ANSWERS_JSON;
   }
   const answers = {};
-  questions.forEach((item, index) => {
-    const no = String(item?.no || `Q${String(index + 1).padStart(2, '0')}`);
-    answers[no] = sampleAnswerForQuestion(item);
+  fields.forEach(field => {
+    answers[String(field.name).trim()] = sampleAnswerForField(field);
   });
   const videoAnswers = interview.map((item, index) => ({
     questionId: String(item?.id || item?.questionId || `v${index + 1}`),
@@ -91,7 +106,7 @@ export const normalizeAnswersPayload = value => {
   return { answers, videoAnswers };
 };
 
-/** 打开录入弹窗前：尽量按当前问卷版本预填真实题号结构 */
+/** 打开录入弹窗前：尽量按当前问卷版本预填真实字段结构 */
 export const loadAnswersDefaultJson = async ({ call, api, runId, kind, personId, stageData }) => {
   const stage = QUESTIONNAIRE_STAGE[kind];
   if (!stage) {
