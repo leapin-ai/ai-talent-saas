@@ -98,8 +98,19 @@ test('访谈题：转成视频作答的数据采集题，评分设计与追问�
     language: 'zh-CN',
     answerType: 'video',
     enableDataCollection: true,
+    preparationTime: 0,
+    answerMaxTime: 240,
     determinant: '了解任务构成\n\n追问方向：\n追问频率\n追问工具'
   });
+});
+
+test('访谈题：透传 prepare_seconds / answer_seconds 为 AI 面试准备与作答时长', () => {
+  const list = buildInterviewQuestions({
+    language: 'en-US',
+    interview: [{ no: 'I01', question: 'Describe your day', prepare_seconds: 15, answer_seconds: 180 }]
+  });
+  assert.equal(list[0].body.preparationTime, 15);
+  assert.equal(list[0].body.answerMaxTime, 180);
 });
 
 test('数字人：整理成 { id, name, language }，忽略没有 ID 的项', () => {
