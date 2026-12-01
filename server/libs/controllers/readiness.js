@@ -82,8 +82,8 @@ module.exports = fp(async (fastify, options) => {
     '确认阶段用 FormCreator Schema 更新问卷题目',
     {
       type: 'object',
-      properties: { runId: { type: 'string' }, kind: kindSchema, personId: { type: 'string' }, schema: { type: 'object' }, questionnaire: { type: 'array' } },
-      required: ['runId', 'kind']
+      properties: { runId: { type: 'string' }, kind: kindSchema, personId: { type: 'string' }, schema: { type: 'object' } },
+      required: ['runId', 'kind', 'schema']
     },
     (info, body) => services.readiness.updateQuestionnaire(info, body)
   );

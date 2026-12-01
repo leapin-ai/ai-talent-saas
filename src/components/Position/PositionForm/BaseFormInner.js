@@ -22,16 +22,10 @@ const buildFieldList = ({ variant, FormInfo, apis, formatMessage, mobile, formMo
     return detailsFields;
   }
   if (variant === 'content') {
-    const jobTitle = formModal != null ? [<JobTitleField key="jobTitle" FormInfo={FormInfo} formModal={formModal} apis={apis} isEdit={isEdit} ajax={ajax} recordData={recordData} />] : [];
-    // 隐藏挂载 details：字段仍注册进主表单，setFormData / 底栏提交 / 完整度才能读到
-    // required:false，避免底栏提交时在不可见区域报 REQ；完整性由弹窗 + isBasicsComplete 把关
-    // display:none 不卸载 React 子树，字段保持注册；合并为一个 list 项避免占多行空白
-    const hiddenDetails = (
-      <div key="details-hidden" className={style['details-hidden']} data-position-details-hidden aria-hidden="true">
-        {buildDetailsFields({ FormInfo, apis, formatMessage, mobile, required: false, orgInterceptor: false })}
-      </div>
-    );
-    return [...jobTitle, hiddenDetails, ...contentFields];
+    // 设计稿：岗位基础字段直接铺在创建/编辑页，不再塞进「编辑基础信息」弹窗
+    const jobTitle = formModal != null ? [<JobTitleField key="jobTitle" FormInfo={FormInfo} formModal={formModal} apis={apis} isEdit={isEdit} ajax={ajax} recordData={recordData} basicsInline />] : [];
+    const details = buildDetailsFields({ FormInfo, apis, formatMessage, mobile, required: true, orgInterceptor: false });
+    return [...jobTitle, ...details, ...contentFields];
   }
   return [...detailsFields, ...contentFields];
 };

@@ -38,6 +38,19 @@ module.exports = fp(async (fastify, options) => {
     }
   );
 
+  fastify.get(
+    `${options.prefix}/tenant/employee/workforce-people-summary`,
+    {
+      onRequest: [authenticate.user, tenantAuthenticate.tenantUser],
+      schema: {
+        summary: '人员就绪度：对齐构成与评估进度汇总'
+      }
+    },
+    async request => {
+      return services.workforce.workforcePeopleSummary(request.tenantUserInfo);
+    }
+  );
+
   fastify.post(
     `${options.prefix}/tenant/employee/search`,
     {

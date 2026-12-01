@@ -4,6 +4,7 @@ import { useIntl } from '@kne/react-intl';
 import withLocale from './withLocale';
 import getColumns from './getColumns';
 import BaseFormInner from './EmployeeForm/BaseFormInner';
+import PeopleReadinessPortfolio from './PeopleReadinessPortfolio';
 import { LinkUserAction, UnlinkUserAction, ViewUserAction } from './Actions';
 import { TENANT_ADMIN_PERMISSIONS } from '@components/TenantAdmin/constants';
 import useShareReport from '@components/ShareReport/useShareReport';
@@ -25,7 +26,7 @@ const Employee = createWithRemoteLoader({
     'components-core:Global@usePreset'
   ]
 })(
-  withLocale(({ remoteModules, baseUrl, apis, onDetail, onPositionDetail, ...props }) => {
+  withLocale(({ remoteModules, baseUrl, apis, onDetail, onPositionDetail, withPeopleReadiness, children, ...props }) => {
     const [BizUnit, Filter, AddressSelect, usePermissionsPass, Table, useFormModal, usePreset] = remoteModules;
     const AddressEnum = AddressSelect.AddressEnum || AddressSelect.Enum;
     const { InputFilterItem, SuperSelectFilterItem } = Filter.fields;
@@ -172,7 +173,15 @@ const Employee = createWithRemoteLoader({
             });
           }
         }}
-      />
+      >
+        {typeof children === 'function'
+          ? renderProps =>
+              children({
+                ...renderProps,
+                peopleReadinessPortfolio: withPeopleReadiness ? <PeopleReadinessPortfolio apis={apis} /> : null
+              })
+          : children}
+      </BizUnit>
     );
   })
 );

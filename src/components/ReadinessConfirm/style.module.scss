@@ -106,8 +106,33 @@ $subtle: #f6f8fb;
   overflow-wrap: anywhere;
 }
 
+/* FormCreator 预览：条件说明（description）跟题干，对齐原 show-if 标注 */
+.section :global(.react-form__field-describable) {
+  display: inline-block;
+  margin-top: 4px;
+  padding: 2px 8px;
+  font-size: 12px;
+  line-height: 20px;
+  color: #ad6800;
+  background: #fff7e6;
+  border-radius: 4px;
+}
+
+.preview-steps-tip {
+  margin-bottom: 12px;
+}
+
 .section {
   padding: 20px 24px;
+}
+
+/* StageResult 等内嵌预览：去掉宿主壳，SchemaContent / SchemaRenderer 样式交给组件本身 */
+.schema-plain {
+  padding: 0;
+  border: none;
+  box-shadow: none;
+  background: transparent;
+  border-radius: 0;
 }
 
 .section-head {

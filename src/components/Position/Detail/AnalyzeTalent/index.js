@@ -131,6 +131,7 @@ const AnalyzeTalent = createWithRemoteLoader({
         name: 'person',
         title: formatMessage({ id: 'position.talentPerson' }),
         type: 'other',
+        width: 180,
         getValueOf: item => <PersonCell Avatar={Avatar} item={item} onOpen={goEmployeeProfile} />
       },
       {
@@ -143,12 +144,14 @@ const AnalyzeTalent = createWithRemoteLoader({
         name: 'completion',
         title: formatMessage({ id: 'position.profileCompletion' }),
         type: 'other',
+        width: 120,
         getValueOf: item => <CompletionRing value={item.profileCompletionPercent} />
       },
       {
         name: 'lastAssessment',
         title: formatMessage({ id: 'position.talentLastAssessment' }),
         type: 'other',
+        width: 140,
         getValueOf: item => <AssessmentTag status={item.lastAssessment} />
       }
     ];

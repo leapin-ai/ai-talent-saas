@@ -45,6 +45,7 @@ const getColumns = ({ onDetail, onPositionDetail, addressRender, formatMessage }
       title: formatMessage({ id: 'employee.status' }),
       renderType: 'enum',
       moduleName: 'employeeStatus',
+      hidden: true,
       getValueOf: item => item.status && { moduleName: 'employeeStatus', name: item.status }
     },
     {
@@ -52,47 +53,56 @@ const getColumns = ({ onDetail, onPositionDetail, addressRender, formatMessage }
       title: formatMessage({ id: 'employee.gender' }),
       renderType: 'enum',
       moduleName: 'gender',
+      hidden: true,
       getValueOf: item => item.gender && { moduleName: 'gender', name: item.gender }
     },
     {
       name: 'email',
-      title: formatMessage({ id: 'employee.email' })
+      title: formatMessage({ id: 'employee.email' }),
+      hidden: true
     },
     {
       name: 'phone',
-      title: formatMessage({ id: 'employee.phone' })
+      title: formatMessage({ id: 'employee.phone' }),
+      hidden: true
     },
     {
       name: 'college',
-      title: formatMessage({ id: 'employee.college' })
+      title: formatMessage({ id: 'employee.college' }),
+      hidden: true
     },
     {
       name: 'degree',
       title: formatMessage({ id: 'employee.degree' }),
       renderType: 'enum',
       moduleName: 'degreeEnum',
+      hidden: true,
       getValueOf: item => item.degree != null && item.degree !== '' && { moduleName: 'degreeEnum', name: item.degree }
     },
     {
       name: 'city',
       title: formatMessage({ id: 'employee.city' }),
+      hidden: true,
       getValueOf: item => (item.city ? addressRender(item.city) : null)
     },
     {
       name: 'workLocation',
       title: formatMessage({ id: 'employee.workLocation' }),
+      hidden: true,
       getValueOf: item => (item.options?.workLocation ? addressRender(item.options.workLocation) : null)
     },
     {
       name: 'hireDate',
       title: formatMessage({ id: 'employee.hireDate' }),
-      format: 'date'
+      format: 'date',
+      hidden: true
     },
     {
       name: 'description',
       title: formatMessage({ id: 'employee.description' }),
       renderType: 'description',
-      ellipsis: true
+      ellipsis: true,
+      hidden: true
     }
   ];
 };

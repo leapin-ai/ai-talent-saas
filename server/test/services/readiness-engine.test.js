@@ -20,51 +20,120 @@ const readinessSendService = require('../../libs/services/readinessSend');
 
 const DEADLINE = new Date(Date.now() + 7 * 24 * 3600 * 1000).toISOString().slice(0, 10);
 
+const managerSchema = {
+  title: '经理卷',
+  actions: { showSubmit: true, submitText: '提交本卷' },
+  blocks: [
+    {
+      id: 'block-1',
+      kind: 'formInfo',
+      title: '基础',
+      column: 1,
+      list: [
+        {
+          name: 'Q01',
+          label: 'Q01. q',
+          type: 'RadioGroup',
+          rule: 'REQ',
+          block: true,
+          props: {
+            inline: false,
+            options: [
+              { label: 'A. 是', value: 'A' },
+              { label: 'B. 否', value: 'B' }
+            ]
+          }
+        },
+        {
+          name: 'Q02',
+          label: 'Q02. q2',
+          type: 'CheckboxGroup',
+          rule: 'REQ',
+          block: true,
+          visibleWhen: { logic: 'and', conditions: [{ field: 'Q01', operator: 'in', value: ['A'] }] },
+          props: {
+            inline: false,
+            options: [
+              { label: 'A. 甲', value: 'A' },
+              { label: 'B. 乙', value: 'B' }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+};
+
+const staffSchema = {
+  title: '员工卷',
+  actions: { showSubmit: true, submitText: '提交本卷' },
+  blocks: [
+    {
+      id: 'block-1',
+      kind: 'formInfo',
+      title: '基础',
+      column: 1,
+      list: [
+        {
+          name: 'S01',
+          label: 'S01. s',
+          type: 'RadioGroup',
+          rule: 'REQ',
+          block: true,
+          props: {
+            inline: false,
+            options: [
+              { label: 'A. 是', value: 'A' },
+              { label: 'B. 否', value: 'B' }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+};
+
+const reassessSchema = {
+  title: '补充卷',
+  actions: { showSubmit: true, submitText: '提交本卷' },
+  blocks: [
+    {
+      id: 'block-1',
+      kind: 'formInfo',
+      title: '补卷',
+      column: 1,
+      list: [
+        {
+          name: 'R01',
+          label: 'R01. r',
+          type: 'RadioGroup',
+          rule: 'REQ',
+          block: true,
+          props: {
+            inline: false,
+            options: [
+              { label: 'A. 是', value: 'A' },
+              { label: 'B. 否', value: 'B' }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+};
+
 const RESULTS = {
   '/role/draft': { result: { tasks: [{ task_id: 't1', task: '写代码' }] } },
   '/role/question/manager': {
     result: {
-      questionnaire: [
-        {
-          no: 'Q01',
-          type: 'single',
-          question: 'q',
-          options: [
-            { label: '是', value: 'A' },
-            { label: '否', value: 'B' }
-          ],
-          module: '基础'
-        },
-        {
-          no: 'Q02',
-          type: 'multiple',
-          question: 'q2',
-          options: [
-            { label: '甲', value: 'A' },
-            { label: '乙', value: 'B' }
-          ],
-          module: '基础',
-          show_if: { no: 'Q01', op: 'in', values: ['A'] }
-        }
-      ],
+      questionnaire: managerSchema,
       interview: [{ no: 'I01', type: 'video', question: '访谈题', design: '了解岗位', options: [{ label: '追问一' }] }]
     }
   },
   '/role/revise': { result: { tasks: [{ task_id: 't1', task: '写代码' }] } },
   '/role/question/staff': {
     result: {
-      questionnaire: [
-        {
-          no: 'S01',
-          type: 'single',
-          question: 's',
-          options: [
-            { label: '是', value: 'A' },
-            { label: '否', value: 'B' }
-          ],
-          module: '基础'
-        }
-      ],
+      questionnaire: staffSchema,
       interview: [{ no: 'I01', type: 'video', question: '员工访谈', design: '了解工作', options: [] }]
     }
   },
@@ -75,18 +144,7 @@ const RESULTS = {
   '/person/assess': { result: { profile_completion_pct: 50 } },
   '/person/question/reassess': {
     result: {
-      questionnaire: [
-        {
-          no: 'R01',
-          type: 'single',
-          question: 'r',
-          options: [
-            { label: '是', value: 'A' },
-            { label: '否', value: 'B' }
-          ],
-          module: '补卷'
-        }
-      ],
+      questionnaire: reassessSchema,
       interview: [{ no: 'I01', type: 'video', question: '补充访谈', design: '补充', options: [] }]
     }
   },
@@ -498,7 +556,7 @@ test('无员工问卷：人工确认/发送/答卷 → revise → 触发报告 �
     // revise 的请求体带上了经理问卷与答卷
     const revise = h.received.find(item => item.path === '/role/revise');
     assert.deepEqual(revise.body.answers, { 1: 'a' });
-    assert.equal(revise.body.questionnaire.length, 2);
+    assert.equal(revise.body.questionnaire.blocks[0].list.length, 2);
     assert.equal((await h.reload(id)).stage, 'await_persons');
 
     await h.readiness.triggerReports(h.auth, { runId: id });
@@ -589,7 +647,23 @@ test('退回并应用历史版本 / 修改当前输出：生成带来源的新�
     assert.equal((await h.reload(id)).stage, 'manager_confirm');
 
     // 修改经理问卷当前输出：生成 v4（来源 v3，edit），直接进入确认，不调上游
-    const edited = { result: { questionnaire: [{ no: 'Q01', type: 'single', question: '改过的题', options: [{ label: '是', value: 'A' }], module: '基础' }], interview: [] } };
+    const edited = {
+      result: {
+        questionnaire: {
+          title: '经理卷',
+          blocks: [
+            {
+              id: 'block-1',
+              kind: 'formInfo',
+              title: '基础',
+              column: 1,
+              list: [{ name: 'Q01', label: 'Q01. 改过的题', type: 'RadioGroup', rule: 'REQ', block: true, props: { inline: false, options: [{ label: 'A. 是', value: 'A' }] } }]
+            }
+          ]
+        },
+        interview: []
+      }
+    };
     await h.readiness.applyStageVersion(h.auth, { runId: id, id: (await rowOf('manager_questionnaire', 3)).id, output: edited });
     await h.settle();
     const latest = await rowOf('manager_questionnaire', 4);
@@ -767,7 +841,7 @@ test('补充问卷可人工跳过：reassess_confirm 直接进入 assess_update�
     assert.equal(paths.filter(item => item === '/person/question/reassess').length, 1);
     assert.equal(paths.filter(item => item === '/person/assess/update').length, 1);
     const update = h.received.find(item => item.path === '/person/assess/update').body;
-    assert.deepEqual(update.questionnaire, []);
+    assert.deepEqual(update.questionnaire, { blocks: [] });
     assert.deepEqual(update.answers, {});
 
     // 跳过记录为带 skipped 标记的人工版本，不计入“已确认”
@@ -1606,7 +1680,7 @@ test('没有访谈题也没有问卷题：发布失败，不会建出空项目',
   const h = await createHarness();
   try {
     const original = RESULTS['/role/question/manager'];
-    RESULTS['/role/question/manager'] = { result: { questionnaire: [], interview: [] } };
+    RESULTS['/role/question/manager'] = { result: { questionnaire: { blocks: [] }, interview: [] } };
     try {
       const id = await runToManagerConfirm(h);
       await h.readiness.confirm(h.auth, { runId: id, kind: 'manager', deadline: h.deadline, digitalId: h.digitalId });
@@ -1671,11 +1745,9 @@ test('确认邮件：多个收件人共用一条链接，任意一人确认即�
     assert.equal(detail.items.length, 1);
     assert.equal(detail.items[0].confirmed, false);
     assert.equal(detail.items[0].roleName, '前端工程师');
-    assert.equal(detail.items[0].questionnaire.length, 2);
-    assert.equal(detail.items[0].questionnaire[0].showIf, null);
-    assert.deepEqual(detail.items[0].questionnaire[1].showIf, { no: 'Q01', op: 'in', values: ['A'] });
-    assert.equal(detail.items[0].questionnaire[0].no, 'Q01');
-    assert.deepEqual(detail.items[0].questionnaire[0].moduleInfo, { 'zh-CN': { title: '基础', description: '' }, 'en-US': { title: '基础', description: '' } });
+    assert.equal(detail.items[0].fieldCount, 2);
+    assert.equal(detail.items[0].schema.blocks[0].list[0].name, 'Q01');
+    assert.deepEqual(detail.items[0].schema.blocks[0].list[1].visibleWhen, { logic: 'and', conditions: [{ field: 'Q01', operator: 'in', value: ['A'] }] });
     assert.equal(detail.items[0].interview.length, 1);
 
     await assert.rejects(() => h.confirmService().publicConfirm({ code, deadline: '', key: detail.items[0].key }), /请填写问卷截止日期/);
@@ -1694,7 +1766,8 @@ test('确认邮件：多个收件人共用一条链接，任意一人确认即�
     const after = await h.confirmService().publicDetail({ code });
     assert.equal(after.items[0].confirmed, true);
     assert.equal(after.items[0].deadline, h.deadline);
-    assert.equal(after.items[0].questionnaire.length, 2);
+    assert.equal(after.items[0].fieldCount, 2);
+    assert.equal(after.items[0].schema.blocks[0].list.length, 2);
   } finally {
     await h.close();
   }

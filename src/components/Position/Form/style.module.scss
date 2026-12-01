@@ -1,32 +1,82 @@
 @use '~@kne/responsive-utils/scss' as resp;
 
 .form {
+  width: 100%;
+}
+
+.create-header {
+  padding: 8px 12px 0;
   display: flex;
   flex-direction: column;
-  min-height: var(--content-height, 100%);
-  width: 100%;
+  gap: 12px;
+}
 
-  /* Form 会包一层 span > ant-flex，需拉高才能让 footer sticky 贴底 */
-  > :global(span) {
-    display: flex;
-    flex-direction: column;
-    flex: 1;
-    min-height: inherit;
-    width: 100%;
+.create-lead {
+  margin: 0;
+  color: #67658c;
+  font-size: 13px;
+  line-height: 1.5;
+}
 
-    > :global(.ant-flex) {
-      flex: 1;
-      min-height: inherit;
-      width: 100%;
-    }
-  }
+.create-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.create-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--primary-color) 14%, transparent);
+  background: rgba(255, 255, 255, 0.7);
+  color: #67658c;
+  font-size: 12px;
+  line-height: 1.2;
+}
+
+.create-step-index {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--primary-color) 12%, transparent);
+  color: var(--primary-color);
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.create-step.is-current {
+  border-color: color-mix(in srgb, var(--primary-color) 35%, transparent);
+  background: color-mix(in srgb, var(--primary-color) 8%, #fff);
+  color: #3f3d62;
+  font-weight: 600;
+}
+
+.create-step.is-done {
+  border-color: color-mix(in srgb, var(--primary-color) 22%, transparent);
+  color: #3f3d62;
+}
+
+.create-step.is-done .create-step-index,
+.create-step.is-current .create-step-index {
+  background: var(--primary-color);
+  color: #fff;
 }
 
 .body {
   display: flex;
   gap: 22px;
   align-items: flex-start;
-  /* 内容区自己留边距；footer 全宽贴 Page */
+  /* 内容区自留边距；底栏改用 Page.Footer，由 --page-footer-height 让出滚动空间 */
   padding: 12px 12px 24px;
   box-sizing: border-box;
   width: 100%;
@@ -68,15 +118,18 @@
   flex-direction: column;
   gap: 16px;
 
-  /* 侧栏卡片：半透明，透出页面背景 */
+  /* 侧栏卡片：半透明，透出页面背景；去掉投影 */
   :global([data-slot='card']) {
     --card-surface: rgba(255, 255, 255, 0.55);
     --card-panel-from: rgba(255, 255, 255, 0.35);
     --card-panel-to: rgba(255, 255, 255, 0.12);
+    --card-shadow: none;
+    --card-hover-shadow: none;
     background-color: rgba(255, 255, 255, 0.55) !important;
     background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.35) 0%, rgba(255, 255, 255, 0.12) 42%) !important;
     backdrop-filter: blur(14px);
     -webkit-backdrop-filter: blur(14px);
+    box-shadow: none !important;
   }
 }
 
@@ -86,7 +139,7 @@
   background: rgba(255, 255, 255, 0.55);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
-  box-shadow: 0 22px 50px -36px color-mix(in srgb, var(--primary-color) 45%, rgba(30, 27, 75, 0.45));
+  box-shadow: none;
   padding: 19px 21px;
   display: flex;
   flex-direction: column;
@@ -205,25 +258,6 @@
   color: var(--primary-color);
 }
 
-.footer {
-  position: sticky;
-  bottom: 1px;
-  z-index: 2;
-  margin-top: auto;
-  flex-shrink: 0;
-  align-self: stretch;
-  width: 100%;
-  box-sizing: border-box;
-  display: flex;
-  justify-content: flex-end;
-  align-items: center;
-  gap: 16px;
-  padding: 12px 24px;
-  background: rgba(255, 255, 255, 0.92);
-  border-top: 1px solid #e5eaf2;
-  box-shadow: 0 -8px 20px rgba(15, 23, 42, 0.04);
-}
-
 .header-edit-btn {
   display: inline-flex;
   align-items: center;
@@ -241,8 +275,44 @@
 }
 
 @include resp.mobile-container {
+  .create-header {
+    padding: 4px 16px 0;
+    gap: 10px;
+  }
+
+  .create-lead {
+    font-size: 12px;
+    line-height: 1.45;
+  }
+
+  .create-steps {
+    gap: 6px;
+  }
+
+  .create-step {
+    padding: 5px 10px;
+    font-size: 11px;
+  }
+
   .body {
     flex-direction: column;
+    gap: 12px;
+    /* 页边左右 16px；底栏留白仍由 Page.Footer / --page-footer-height 处理 */
+    padding: 8px 16px 24px;
+  }
+
+  .main-card {
+    /* 移动端收紧卡片内边距，避免 36px 把内容挤窄 */
+    --card-padding: 16px;
+    padding: 16px !important;
+    border-radius: 16px;
+    width: 100%;
+  }
+
+  .section-icon {
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
   }
 
   .aside {
@@ -250,10 +320,5 @@
     position: static;
     max-height: none;
     overflow: visible;
-  }
-
-  .footer {
-    bottom: calc(var(--toolbar-height, 0px) + 1px);
-    padding-bottom: calc(12px + var(--safe-area-inset-bottom, 0px));
   }
 }

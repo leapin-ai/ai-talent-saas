@@ -10,7 +10,7 @@ import { useIntl } from '@kne/react-intl';
 import { ResultCard } from '@kne/react-box';
 import '@kne/react-box/dist/index.css';
 import withLocale from './withLocale';
-import { groupQuestions, InterviewList, QuestionGroups } from './Questionnaire';
+import QuestionnaireSchemaView from './QuestionnaireSchemaView';
 import style from './style.module.scss';
 
 const DATE_FORMAT = 'YYYY-MM-DD';
@@ -42,7 +42,8 @@ const normalizeItems = detail => {
       rejectedAt: detail.rejectedAt,
       deadline: detail.deadline,
       confirmedAt: detail.confirmedAt,
-      questionnaire: detail.questionnaire || [],
+      schema: detail.schema || null,
+      fieldCount: detail.fieldCount || 0,
       interview: detail.interview || []
     }
   ];
@@ -50,35 +51,7 @@ const normalizeItems = detail => {
 
 const itemPending = item => !item.outdated && !item.confirmed && !item.notReached && !item.rejected;
 
-const QuestionnairePreview = ({ item, pageLocale, t }) => {
-  const byNo = useMemo(() => new Map((item.questionnaire || []).map(row => [row.no, row])), [item.questionnaire]);
-  const groups = useMemo(() => groupQuestions(item.questionnaire || [], pageLocale), [item.questionnaire, pageLocale]);
-  if (!groups.length && !item.interview?.length) {
-    return null;
-  }
-  return (
-    <>
-      {groups.length ? (
-        <div className={classnames(style['panel'], style['section'])}>
-          <div className={style['section-head']}>
-            <span className={style['section-title']}>{t('questionnaireSection')}</span>
-            <span className={style['section-hint']}>{t('questionHint', { count: item.questionnaire.length })}</span>
-          </div>
-          <QuestionGroups groups={groups} byNo={byNo} t={t} />
-        </div>
-      ) : null}
-      {item.interview?.length ? (
-        <div className={classnames(style['panel'], style['section'])}>
-          <div className={style['section-head']}>
-            <span className={style['section-title']}>{t('interviewSection')}</span>
-            <span className={style['section-hint']}>{t('interviewHint')}</span>
-          </div>
-          <InterviewList list={item.interview} t={t} />
-        </div>
-      ) : null}
-    </>
-  );
-};
+const QuestionnairePreview = ({ item, pageLocale, t }) => <QuestionnaireSchemaView schema={item.schema} interview={item.interview} locale={pageLocale} t={t} />;
 
 /** 单份问卷：待确认可提交或驳回；已确认 / 已驳回可预览题目 */
 const ConfirmItemPanel = ({ item, pageLocale, t, submitting, rejecting, onSubmit, onReject }) => {
@@ -394,7 +367,7 @@ const ReadinessConfirmContent = createWithRemoteLoader({
           </div>
         </div>
 
-        {allDone ? (
+        {allDone && items.length > 1 ? (
           <div className={classnames(style['panel'], style['result'])}>
             <Result status="success" title={t('batchDoneTitle')} subTitle={t('batchDoneDesc')} />
           </div>
