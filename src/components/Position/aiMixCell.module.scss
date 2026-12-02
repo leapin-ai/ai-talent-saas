@@ -7,9 +7,18 @@
   vertical-align: middle;
 }
 
+/* 表格 cell 内层常为 inline span，外层 block 才能按单元格宽度撑开 */
+.stretchWrap {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+}
+
 .stretch {
+  display: flex;
   width: 100%;
   max-width: none;
+  box-sizing: border-box;
 }
 
 .bar {

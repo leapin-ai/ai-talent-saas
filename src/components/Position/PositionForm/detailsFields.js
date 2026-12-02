@@ -2,7 +2,7 @@ import PayDetails from '@kne/pay-details';
 
 export const buildDetailsFields = ({ FormInfo, apis, formatMessage, mobile, required = true, orgInterceptor = true }) => {
   const { Select, AddressSelect, FunctionSelect, SuperSelectTree } = FormInfo.fields;
-  // 仅组织部门必填；语言 / 地点 / 职能 / 薪资等均为选填
+  // 组织部门必填（描述字段在 BaseFormInner 中紧跟其后且单独 REQ）；语言 / 地点 / 职能 / 薪资等均为选填
   const orgRule = required ? 'REQ' : undefined;
 
   return [
