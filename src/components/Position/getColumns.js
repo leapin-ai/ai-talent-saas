@@ -1,7 +1,8 @@
 import React from 'react';
 import ChangeMagnitude from './ChangeMagnitude';
 import AiMixCell from './AiMixCell';
-import AssessmentStatusTag from './AssessmentStatusTag';
+import ListStatusCell from './ListStatusCell';
+import style from './style.module.scss';
 
 const hasAiResults = item => item?.assessmentStatus === 'completed';
 
@@ -10,20 +11,23 @@ const getColumns = ({ onDetail, formatMessage }) => {
     {
       name: 'name',
       title: formatMessage({ id: 'position.name' }),
-      renderType: 'main',
-      onClick: onDetail
-    },
-    {
-      name: 'department',
-      title: formatMessage({ id: 'position.department' }),
-      getValueOf: (item, { context } = {}) => {
-        if (item.departmentName) {
-          return item.departmentName;
-        }
-        const data = context?.data || {};
-        const org = data.orgEnums?.find(target => target.value === item.tenantOrgId);
-        return org?.description || '-';
-      }
+      type: 'other',
+      getValueOf: item => (
+        <div className={style.roleMeta}>
+          <button
+            type="button"
+            className={style.roleName}
+            onClick={() => {
+              onDetail && onDetail({ colItem: item });
+            }}
+          >
+            {item.name || '-'}
+          </button>
+          <span className={style.roleSub} title={item.departmentName || undefined}>
+            {item.departmentName || '-'}
+          </span>
+        </div>
+      )
     },
     {
       name: 'changeMagnitude',
@@ -35,8 +39,38 @@ const getColumns = ({ onDetail, formatMessage }) => {
       name: 'aiMix',
       title: formatMessage({ id: 'position.roleAiMixTitle' }),
       type: 'other',
-      width: 140,
+      width: 160,
       getValueOf: item => <AiMixCell value={hasAiResults(item) ? item.aiMix : null} />
+    },
+    {
+      name: 'timeReleased',
+      title: formatMessage({ id: 'position.timeReleased' }),
+      type: 'otherSmall',
+      getValueOf: item => (item.timeReleased == null ? '—' : `${item.timeReleased}%`)
+    },
+    {
+      name: 'listStatus',
+      title: formatMessage({ id: 'position.listStatus' }),
+      type: 'other',
+      getValueOf: item => <ListStatusCell item={item} formatMessage={formatMessage} />
+    },
+    {
+      name: 'updatedAt',
+      title: formatMessage({ id: 'position.updatedAtShort' }),
+      format: 'date'
+    },
+    {
+      name: 'department',
+      title: formatMessage({ id: 'position.department' }),
+      hidden: true,
+      getValueOf: (item, { context } = {}) => {
+        if (item.departmentName) {
+          return item.departmentName;
+        }
+        const data = context?.data || {};
+        const org = data.orgEnums?.find(target => target.value === item.tenantOrgId);
+        return org?.description || '-';
+      }
     },
     {
       name: 'employeeCount',
@@ -49,7 +83,7 @@ const getColumns = ({ onDetail, formatMessage }) => {
       name: 'assessmentStatus',
       title: formatMessage({ id: 'position.assessmentStatus' }),
       type: 'other',
-      getValueOf: item => <AssessmentStatusTag status={item.assessmentStatus} formatMessage={formatMessage} />
+      hidden: true
     },
     {
       name: 'status',

@@ -36,38 +36,56 @@ module.exports = fp(async (fastify, options) => {
   const workforceSummary = async authenticatePayload => {
     const { tenantId } = authenticatePayload;
     const base = scopeWhere(tenantId);
-    const [rolesInScope, rolesRequiringChange, highChangeRoles, assessmentsRemaining, samples] = await Promise.all([
-      models.position.count({ where: base }),
-      models.position.count({
-        where: Object.assign({}, base, {
-          assessmentStatus: 'completed',
-          changeMagnitude: { [Op.in]: ['medium', 'high'] }
-        })
-      }),
-      models.position.count({
-        where: Object.assign({}, base, {
-          assessmentStatus: 'completed',
-          changeMagnitude: 'high'
-        })
-      }),
-      models.position.count({
-        where: Object.assign({}, base, {
-          assessmentStatus: { [Op.in]: ['pending', 'interviews_in_progress'] }
-        })
-      }),
+    const unpublishedWhere = {
+      [Op.or]: [{ assessmentStatus: null }, { assessmentStatus: { [Op.ne]: 'completed' } }]
+    };
+    // 列表预览卡：高 / 中 / 低（仅已完成分析）+ 未发布（未完成洞察），与设计稿 /role-readiness 一致
+    const sampleQuery = extra =>
       models.position.findAll({
-        where: Object.assign({}, base, { changeMagnitude: 'high', assessmentStatus: 'completed' }),
+        where: Object.assign({}, base, extra),
         attributes: ['id', 'name'],
         order: [['updatedAt', 'DESC']],
         limit: 3
+      });
+    const [highRows, mediumRows, lowRows, unpublishedRows, high, medium, low, unpublished, roleCount, mediumHighImpact] = await Promise.all([
+      sampleQuery({ assessmentStatus: 'completed', changeMagnitude: 'high' }),
+      sampleQuery({ assessmentStatus: 'completed', changeMagnitude: 'medium' }),
+      sampleQuery({ assessmentStatus: 'completed', changeMagnitude: 'low' }),
+      sampleQuery(unpublishedWhere),
+      models.position.count({ where: Object.assign({}, base, { assessmentStatus: 'completed', changeMagnitude: 'high' }) }),
+      models.position.count({ where: Object.assign({}, base, { assessmentStatus: 'completed', changeMagnitude: 'medium' }) }),
+      models.position.count({ where: Object.assign({}, base, { assessmentStatus: 'completed', changeMagnitude: 'low' }) }),
+      models.position.count({ where: Object.assign({}, base, unpublishedWhere) }),
+      // 总览「全部岗位数」：分析范围内全部非关闭岗位
+      models.position.count({ where: base }),
+      // 总览「中高 AI 影响」：已发布且 magnitude 为中/高（草稿不计）
+      models.position.count({
+        where: Object.assign({}, base, {
+          status: 'published',
+          changeMagnitude: { [Op.in]: ['high', 'medium'] }
+        })
       })
     ]);
+    const namesOf = rows => (rows || []).map(item => item.name).filter(Boolean);
     return {
-      rolesInScope,
-      rolesRequiringChange,
-      highChangeRoles,
-      assessmentsRemaining,
-      sampleNames: samples.map(item => item.name).filter(Boolean)
+      // 总览 KPI（对齐设计稿 future-workforce）
+      roleCount,
+      rolesInScope: roleCount,
+      rolesRequiringChange: mediumHighImpact,
+      highChangeRoles: high,
+      assessmentsRemaining: unpublished,
+      // 列表预览卡
+      high,
+      medium,
+      low,
+      unpublished,
+      samples: {
+        high: namesOf(highRows),
+        medium: namesOf(mediumRows),
+        low: namesOf(lowRows),
+        unpublished: namesOf(unpublishedRows)
+      },
+      sampleNames: namesOf(highRows)
     };
   };
 
@@ -228,6 +246,8 @@ module.exports = fp(async (fastify, options) => {
       strong: { key: 'strong', min: 80, max: 100, n: 0 }
     };
     const progressCounts = { assessed: 0, in_progress: 0, not_started: 0 };
+    // 总览「已完成评估」：含跟进评估中（对齐设计 assessed / re_assessing / re_assessed）
+    let peopleAssessedCount = 0;
     let readinessSum = 0;
     let readinessCount = 0;
 
@@ -252,6 +272,10 @@ module.exports = fp(async (fastify, options) => {
       const fromOptions = lastAssessment === 'never' || lastAssessment === 'inProgress' ? null : normalizePeopleReadiness(options.readiness);
       const readiness = fromAnalysis != null ? fromAnalysis : fromOptions;
       const showAlignment = published && (lastAssessment === 'assessed' || lastAssessment === 'outdated') && readiness != null;
+
+      if (lastAssessment === 'assessed' || lastAssessment === 'outdated' || lastAssessment === 'inProgress') {
+        peopleAssessedCount += 1;
+      }
 
       if (showAlignment) {
         progressCounts.assessed += 1;
@@ -307,7 +331,11 @@ module.exports = fp(async (fastify, options) => {
       scored: scoredTotal,
       avgAlignment: scoredTotal ? Math.round(readinessSum / scoredTotal) : null,
       alignment,
-      progress
+      progress,
+      peopleAssessed: {
+        assessed: peopleAssessedCount,
+        total
+      }
     };
   };
 
@@ -504,6 +532,8 @@ module.exports = fp(async (fastify, options) => {
         continue;
       }
       const activityGroup = String(item.activityGroup || 'A01');
+      const baseDetail = item.detail && typeof item.detail === 'object' ? item.detail : {};
+      const aiExposure = ['high', 'medium', 'low'].includes(item.aiExposure) ? item.aiExposure : ['high', 'medium', 'low'].includes(baseDetail.aiExposure) ? baseDetail.aiExposure : null;
       const payload = {
         tenantId,
         positionId,
@@ -516,7 +546,7 @@ module.exports = fp(async (fastify, options) => {
         changeTag: CHANGE_TAGS.includes(item.changeTag) ? item.changeTag : mapSkillChange(item.change),
         confidence: ['high', 'medium', 'low'].includes(item.confidence) ? item.confidence : 'medium',
         workforceAction: ACTIONS.includes(item.workforceAction) ? item.workforceAction : null,
-        detail: item.detail && typeof item.detail === 'object' ? item.detail : {}
+        detail: aiExposure ? Object.assign({}, baseDetail, { aiExposure }) : baseDetail
       };
       const key = `${activityGroup}::${title}`;
       const found = byKey.get(key);
@@ -594,6 +624,7 @@ module.exports = fp(async (fastify, options) => {
           change: skill.change,
           confidence: skill.confidence,
           detail: {
+            aiExposure: ['high', 'medium', 'low'].includes(skill.aiExposure) ? skill.aiExposure : 'medium',
             contentItems: items
               .map(item => ({
                 title: typeof item?.title === 'string' ? item.title.trim() : '',

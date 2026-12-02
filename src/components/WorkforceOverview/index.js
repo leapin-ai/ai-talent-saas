@@ -5,10 +5,11 @@ import { Page } from '@kne/system-layout';
 import { createWithRemoteLoader } from '@kne/remote-loader';
 import { useIntl } from '@kne/react-intl';
 import { useNavigate } from 'react-router-dom';
-import WorkforceAiMix, { WorkforceAiMixTopStrip } from '@components/Position/WorkforceAiMix';
+import WorkforceAiMix from '@components/Position/WorkforceAiMix';
 import { TENANT_ADMIN_PERMISSIONS } from '@components/TenantAdmin/constants';
 import { WorkforceMenuIcon, TalentsMenuIcon } from '@components/TenantAdmin/MenuIcons';
 import withLocale from './withLocale';
+import OpportunityMetrics from './OpportunityMetrics';
 import RoleImpactOverview from './RoleImpactOverview';
 import PriorityActions from './PriorityActions';
 import style from './style.module.scss';
@@ -124,7 +125,7 @@ const WorkforceOverview = createWithRemoteLoader({
         <Page title={formatMessage({ id: 'workforceOverview.title' })} extra={cta}>
           <Spin spinning={loading}>
             <Flex vertical gap={16} className={style.stack}>
-              <WorkforceAiMixTopStrip apis={apis} />
+              <OpportunityMetrics apis={apis} />
               <RoleImpactOverview roles={roles} baseUrl={baseUrl} />
               <WorkforceAiMix apis={apis} showTopStrip={false} />
               <PriorityActions roles={roles} baseUrl={baseUrl} />

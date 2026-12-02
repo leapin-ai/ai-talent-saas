@@ -17,12 +17,38 @@ import { FormatMessage as ShareReportMessage } from '@components/ShareReport/wit
 import useTablePaginationSearchParams from '../../commons/useTablePaginationSearchParams';
 import style from './style.module.scss';
 
+/** SuperSelect 筛选项认 {value,label}；组织接口多为 {id,name} */
+const toFilterSelectApi = api => {
+  if (!api) {
+    return null;
+  }
+  const originTransformData = api.transformData;
+  return Object.assign({}, api, {
+    transformData: data => {
+      const transformed = originTransformData ? originTransformData(data) : data;
+      if (!transformed) {
+        return transformed;
+      }
+      const pageData = transformed.pageData || transformed.list || (Array.isArray(transformed) ? transformed : []);
+      const next = Object.assign({}, typeof transformed === 'object' && !Array.isArray(transformed) ? transformed : {});
+      next.pageData = pageData.map(item =>
+        Object.assign({}, item, {
+          value: item.id != null ? item.id : item.value,
+          label: item.name != null ? item.name : item.label
+        })
+      );
+      return next;
+    }
+  });
+};
+
 const Position = createWithRemoteLoader({
   modules: ['components-admin:BizUnit', 'components-core:Global@usePreset', 'components-core:Filter', 'components-core:Permissions@usePermissionsPass', 'components-core:TablePage@Table', 'components-core:FormInfo@useFormModal']
 })(
   withLocale(({ remoteModules, apis, baseUrl = '', onDetail, onCreate, onEdit, withInsightBanner, children, ...props }) => {
     const [BizUnit, usePreset, Filter, usePermissionsPass, Table, useFormModal] = remoteModules;
     const { SuperSelectFilterItem } = Filter.fields;
+    const singleSelectInterceptor = Filter.filterInterceptors?.singleSelect || Filter.singleSelectInterceptor;
     const { formatMessage } = useIntl();
     const paginationSearchParams = useTablePaginationSearchParams();
     const { ajax, apis: presetApis } = usePreset();
@@ -33,6 +59,8 @@ const Position = createWithRemoteLoader({
     const [activeKpi, setActiveKpi] = useState(null);
     const [listKey, setListKey] = useState(0);
     const autoStartHandled = useRef(false);
+    const orgListApi = apis.orgList || presetApis?.tenant?.orgList;
+    const orgFilterApi = useMemo(() => toFilterSelectApi(orgListApi), [orgListApi]);
 
     const mapFilterValue = useCallback(
       (value, getFilterValue) => ({
@@ -270,6 +298,31 @@ const Position = createWithRemoteLoader({
                   { label: formatMessage({ id: 'position.changeMagnitude.high' }), value: 'high' }
                 ]
               }
+            },
+            {
+              type: SuperSelectFilterItem,
+              props: {
+                name: 'listStatus',
+                label: formatMessage({ id: 'position.listStatus' }),
+                single: true,
+                options: [
+                  { label: formatMessage({ id: 'position.listStatus.assessing' }), value: 'assess' },
+                  { label: formatMessage({ id: 'position.listStatus.complete' }), value: 'complete' },
+                  { label: formatMessage({ id: 'position.listStatus.published' }), value: 'publish' }
+                ]
+              }
+            },
+            {
+              type: SuperSelectFilterItem,
+              props: Object.assign(
+                {
+                  name: 'tenantOrgId',
+                  label: formatMessage({ id: 'position.filterDepartment' }),
+                  single: true,
+                  api: orgFilterApi
+                },
+                singleSelectInterceptor ? { interceptor: singleSelectInterceptor } : {}
+              )
             }
           ]
         }}

@@ -54,7 +54,7 @@ const TalentProfile = createWithRemoteLoader({
       removePerformance: controlledRemovePerformance,
       savePerformance: controlledSavePerformance,
       reload: controlledReload,
-      /** 各 Card/Tab 显示权限，key 见 TALENT_PROFILE_CARD_PERMISSIONS；未传则默认展示 */
+      /** 可选：按 Card/Tab 细拆显示权限；未传则全部展示（租户侧已不再按档案 Tab 授权） */
       permissions: cardPermissions
     }) => {
       const [usePreset, usePermissionsPass] = remoteModules;

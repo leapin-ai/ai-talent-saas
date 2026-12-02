@@ -95,6 +95,17 @@ const enUS = {
   'employee.peopleReadiness.progress.assessed': 'Assessed',
   'employee.peopleReadiness.progress.in_progress': 'In progress',
   'employee.peopleReadiness.progress.not_started': 'Not started',
+  'employee.peopleReadiness.col.name': 'Name',
+  'employee.peopleReadiness.col.readiness': 'AI Alignment Rate',
+  'employee.peopleReadiness.col.profile': 'Profile completion',
+  'employee.peopleReadiness.col.progress': 'Progress',
+  'employee.peopleReadiness.listProgress.ready': 'Ready',
+  'employee.peopleReadiness.listProgress.updating': 'Updating',
+  'employee.peopleReadiness.listProgress.in_progress': 'In progress',
+  'employee.peopleReadiness.listProgress.submitted': 'Submitted',
+  'employee.peopleReadiness.listProgress.updated': 'Updated',
+  'employee.peopleReadiness.listProgress.not_started': 'Not started',
+  'employee.peopleReadiness.keywordFilter': 'Search name, department or role',
   inputPlaceholder: 'Please enter'
 };
 

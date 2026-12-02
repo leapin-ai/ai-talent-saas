@@ -340,65 +340,76 @@ module.exports = fp(async (fastify, options) => {
       });
     }
 
+    const employeeIds = [...new Set(rows.map(item => item.id).filter(Boolean))];
+
     const collectInviteStatusMap = new Map();
-    if (positionId && models.talentCollectInvite) {
-      const employeeIds = [...new Set(rows.map(item => item.id).filter(Boolean))];
-      if (employeeIds.length) {
-        const invites = await models.talentCollectInvite.findAll({
-          where: {
-            tenantId,
-            positionId,
-            employeeId: { [Op.in]: employeeIds },
-            inviteType: 'employee'
-          },
-          attributes: ['employeeId', 'status', 'updatedAt'],
-          order: [
-            ['updatedAt', 'DESC'],
-            ['id', 'DESC']
-          ]
-        });
-        invites.forEach(invite => {
-          const key = String(invite.employeeId);
-          if (!collectInviteStatusMap.has(key)) {
-            collectInviteStatusMap.set(key, invite.status);
-          }
-        });
+    if (employeeIds.length && models.talentCollectInvite) {
+      const inviteWhere = {
+        tenantId,
+        employeeId: { [Op.in]: employeeIds },
+        inviteType: 'employee'
+      };
+      if (positionId) {
+        inviteWhere.positionId = positionId;
       }
+      const invites = await models.talentCollectInvite.findAll({
+        where: inviteWhere,
+        attributes: ['employeeId', 'status', 'updatedAt'],
+        order: [
+          ['updatedAt', 'DESC'],
+          ['id', 'DESC']
+        ]
+      });
+      invites.forEach(invite => {
+        const key = String(invite.employeeId);
+        if (!collectInviteStatusMap.has(key)) {
+          collectInviteStatusMap.set(key, invite.status);
+        }
+      });
     }
 
     const analysisReadinessMap = new Map();
-    if (positionId && models.positionEmployeeSkillAnalysis) {
-      const employeeIds = [...new Set(rows.map(item => item.id).filter(Boolean))];
-      if (employeeIds.length) {
-        const analyses = await models.positionEmployeeSkillAnalysis.findAll({
-          where: {
-            tenantId,
-            positionId,
-            employeeId: { [Op.in]: employeeIds }
-          },
-          attributes: ['employeeId', 'readiness']
-        });
-        analyses.forEach(row => {
-          analysisReadinessMap.set(String(row.employeeId), row.readiness);
-        });
+    if (employeeIds.length && models.positionEmployeeSkillAnalysis) {
+      const analysisWhere = {
+        tenantId,
+        employeeId: { [Op.in]: employeeIds }
+      };
+      if (positionId) {
+        analysisWhere.positionId = positionId;
       }
+      const analyses = await models.positionEmployeeSkillAnalysis.findAll({
+        where: analysisWhere,
+        attributes: ['employeeId', 'readiness', 'updatedAt'],
+        order: [
+          ['updatedAt', 'DESC'],
+          ['id', 'DESC']
+        ]
+      });
+      analyses.forEach(row => {
+        const key = String(row.employeeId);
+        if (!analysisReadinessMap.has(key)) {
+          analysisReadinessMap.set(key, row.readiness);
+        }
+      });
     }
 
     // 所属部门：优先岗位上的部门，其次员工 tenantOrgIds
     const positionIds = [...new Set(rows.map(item => resolvePositionId(get(item, 'options.position'))).filter(Boolean))];
     const positionOrgMap = new Map();
+    const positionStatusMap = new Map();
     if (positionIds.length) {
       const positions = await models.position.findAll({
         where: {
           tenantId,
           id: { [Op.in]: positionIds }
         },
-        attributes: ['id', 'tenantOrgId']
+        attributes: ['id', 'tenantOrgId', 'status']
       });
       positions.forEach(position => {
         if (position.tenantOrgId != null && position.tenantOrgId !== '') {
           positionOrgMap.set(String(position.id), String(position.tenantOrgId));
         }
+        positionStatusMap.set(String(position.id), position.status);
       });
     }
 
@@ -494,6 +505,8 @@ module.exports = fp(async (fastify, options) => {
       }
       const fromOptions = lastAssessment === 'never' || lastAssessment === 'inProgress' ? null : normalizeReadiness(options.readiness);
       const readiness = fromAnalysis != null ? fromAnalysis : fromOptions;
+      const rowPositionId = resolvePositionId(options.position);
+      const positionPublished = rowPositionId ? positionStatusMap.get(String(rowPositionId)) === 'published' : false;
       const departmentOrgId = resolveDepartmentOrgId(plain);
       const leaderUserId = departmentOrgId ? orgLeaderUserIdMap.get(String(departmentOrgId)) : null;
       const leaderEmployeeName = leaderUserId ? leaderEmployeeNameMap.get(String(leaderUserId)) : null;
@@ -502,7 +515,8 @@ module.exports = fp(async (fastify, options) => {
         managerName: leaderEmployeeName || options.managerName || options.manager || '',
         inRoleYears: yearsInRole(plain.hireDate),
         lastAssessment,
-        readiness
+        readiness,
+        positionPublished
       });
     });
   };
@@ -537,12 +551,38 @@ module.exports = fp(async (fastify, options) => {
     never: status => status !== 'assessed' && status !== 'outdated'
   };
 
+  // 与 PeopleReadinessCells.resolveListProgress 口径一致
+  const LIST_PROGRESS_FILTER = {
+    ready: item => item.lastAssessment === 'assessed' && item.positionPublished !== false,
+    submitted: item => item.lastAssessment === 'assessed' && item.positionPublished === false,
+    updating: item => item.lastAssessment === 'outdated',
+    in_progress: item => item.lastAssessment === 'inProgress',
+    not_started: item => !item.lastAssessment || item.lastAssessment === 'never'
+  };
+
   const EMPLOYEE_STATUS = new Set(['ACTIVE', 'RESIGN', 'STOP_SALARY', 'RETIRE', 'INTERN', 'PRE_EMPLOYEE']);
 
   const buildPositionWhere = positionId => {
     const sequelize = fastify.sequelize.instance;
     // options.position 可能是 string id，也可能是 { id, name }
     return sequelize.where(sequelize.literal(`CASE WHEN jsonb_typeof("options"->'position') = 'string' THEN "options"->>'position' ELSE COALESCE("options"->'position'->>'id', '') END`), positionId);
+  };
+
+  const buildTenantOrgWhere = async (tenantId, orgId) => {
+    const sequelize = fastify.sequelize.instance;
+    const orgIdStr = String(orgId);
+    const orParts = [sequelize.where(sequelize.literal(`EXISTS (SELECT 1 FROM jsonb_array_elements_text(COALESCE("tenant_org_ids", '[]'::jsonb)) AS org_id WHERE org_id = ${sequelize.escape(orgIdStr)})`), true)];
+    if (models.position) {
+      const positions = await models.position.findAll({
+        where: { tenantId, tenantOrgId: orgIdStr },
+        attributes: ['id']
+      });
+      const posIds = positions.map(item => String(item.id)).filter(Boolean);
+      if (posIds.length) {
+        orParts.push(sequelize.where(sequelize.literal(`CASE WHEN jsonb_typeof("options"->'position') = 'string' THEN "options"->>'position' ELSE COALESCE("options"->'position'->>'id', '') END`), { [Op.in]: posIds }));
+      }
+    }
+    return { [Op.or]: orParts };
   };
 
   const list = async (authenticatePayload, { filter = {}, perPage = 20, currentPage = 1, positionId: positionIdParam } = {}) => {
@@ -576,6 +616,11 @@ module.exports = fp(async (fastify, options) => {
     const positionId = resolvePositionId(filter.position || positionIdParam);
     if (positionId) {
       andConditions.push(buildPositionWhere(positionId));
+    }
+
+    const tenantOrgId = filter.tenantOrgId || filter.department;
+    if (tenantOrgId != null && tenantOrgId !== '') {
+      andConditions.push(await buildTenantOrgWhere(tenantId, tenantOrgId));
     }
 
     if (filter['keyword']) {
@@ -642,16 +687,26 @@ module.exports = fp(async (fastify, options) => {
       ['id', 'DESC']
     ];
     const matchTalentStatus = TALENT_STATUS_FILTER[filter.talentStatus];
+    const matchListProgress = LIST_PROGRESS_FILTER[filter.listProgress || filter.progress];
+    const needsEnrichedFilter = (matchTalentStatus && positionId) || !!matchListProgress;
 
     let pageData;
     let count;
     let talentMetrics;
-    if (matchTalentStatus && positionId) {
-      // lastAssessment 为计算字段，需全量计算后在内存中筛选分页
+    if (needsEnrichedFilter) {
+      // lastAssessment / listProgress 为计算字段，需全量计算后在内存中筛选分页
       const allRows = await models.employee.findAll({ where: whereQuery, order });
       const enrichedAll = await enrichTalentRows(authenticatePayload, allRows, { positionId });
-      talentMetrics = summarizeTalentMetrics(enrichedAll);
-      const matched = enrichedAll.filter(item => matchTalentStatus(item.lastAssessment));
+      if (positionId) {
+        talentMetrics = summarizeTalentMetrics(enrichedAll);
+      }
+      let matched = enrichedAll;
+      if (matchTalentStatus && positionId) {
+        matched = matched.filter(item => matchTalentStatus(item.lastAssessment));
+      }
+      if (matchListProgress) {
+        matched = matched.filter(item => matchListProgress(item));
+      }
       count = matched.length;
       pageData = matched.slice(perPage * (currentPage - 1), perPage * currentPage);
     } else {
