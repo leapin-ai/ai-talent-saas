@@ -31,13 +31,7 @@ const ProjectCreate = createWithRemoteLoader({
     const [step, setStep] = useState(0);
     const [value, setValue] = useState(() => (project ? projectToValue(project, { ungroupedLabel: formatMessage({ id: 'ungrouped' }) }) : initialValue()));
     const [run, submitting] = useApiAction(usePreset);
-    const { data: orgSource } = useFetch(api.orgSource);
     const { data: modelData } = useFetch(Object.assign({}, api.modelList, { params: { perPage: 100, currentPage: 1 } }));
-    const ownerOptions = useMemo(() => {
-      const options = (orgSource?.employees || []).map(item => ({ value: item.id, label: item.name }));
-      const owner = value.info.owner;
-      return owner && !options.some(item => item.value === owner.value) ? [owner, ...options] : options;
-    }, [orgSource, value.info.owner]);
     const models = useMemo(() => (modelData?.pageData || []).filter(item => item.status !== 'closed'), [modelData]);
     const dimensionTypes = value.dimensions.filter(item => item.type && item.modelId).map(item => item.type);
     const isEdit = !!project;
@@ -130,7 +124,7 @@ const ProjectCreate = createWithRemoteLoader({
             <div className={style['card']} style={{ padding: 0, overflow: 'hidden' }}>
               <div style={{ padding: 24 }}>
                 <div style={{ display: step === 0 ? 'block' : 'none' }}>
-                  <InfoFields ownerOptions={ownerOptions} />
+                  <InfoFields />
                 </div>
                 {step === 1 ? renderObject() : null}
                 {step === 2 ? renderDimension() : null}

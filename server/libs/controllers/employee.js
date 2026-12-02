@@ -39,6 +39,36 @@ module.exports = fp(async (fastify, options) => {
   );
 
   fastify.get(
+    `${options.prefix}/tenant/employee/select-people`,
+    {
+      onRequest: [authenticate.user, tenantAuthenticate.tenantUser],
+      schema: {
+        summary: '组织选雇员（与邀请同源，含未分配部门）',
+        query: {
+          type: 'object',
+          properties: {
+            filter: {
+              type: 'object',
+              default: {}
+            },
+            perPage: {
+              type: 'number',
+              default: 20
+            },
+            currentPage: {
+              type: 'number',
+              default: 1
+            }
+          }
+        }
+      }
+    },
+    async request => {
+      return services.employee.selectPeople(request.tenantUserInfo, request.query);
+    }
+  );
+
+  fastify.get(
     `${options.prefix}/tenant/employee/workforce-people-summary`,
     {
       onRequest: [authenticate.user, tenantAuthenticate.tenantUser],

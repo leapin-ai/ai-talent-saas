@@ -1,9 +1,11 @@
+import { useMemo } from 'react';
 import classnames from 'classnames';
 import { Button, Flex, Tooltip } from 'antd';
 import { FileTextOutlined, ProfileOutlined } from '@ant-design/icons';
 import { createWithRemoteLoader } from '@kne/remote-loader';
 import { useIntl } from '@kne/react-intl';
 import { LANGUAGES } from './constants';
+import { buildEmployeeOrgTreeList } from './buildEmployeeOrgTreeList';
 import style from './style.module.scss';
 
 const SectionTitle = ({ icon, children }) => (
@@ -15,13 +17,32 @@ const SectionTitle = ({ icon, children }) => (
 
 /** 「Review Information」两组表单（须放在 FormInfo 的 Form 内）；disabled 时用于详情只读 */
 const InfoFields = createWithRemoteLoader({
-  modules: ['components-core:FormInfo']
-})(({ remoteModules, disabled, ownerOptions = [] }) => {
-  const [FormInfo] = remoteModules;
+  modules: ['components-core:FormInfo', 'components-core:Global@usePreset', 'components-admin:Tenant@TenantUserSelect']
+})(({ remoteModules, disabled }) => {
+  const [FormInfo, usePreset, TenantUserSelect] = remoteModules;
   const { Input, TextArea, Select, DateRangePicker } = FormInfo.fields;
+  const { ajax, apis } = usePreset();
   const { formatMessage } = useIntl();
   const req = rule => (disabled ? undefined : rule);
   const rangePlaceholder = [formatMessage({ id: 'startDatePlaceholder' }), formatMessage({ id: 'endDatePlaceholder' })];
+
+  // 组织树人数必须与邀请同源（雇员），不能用 tenant.orgList 的租户用户 userCount
+  const orgApi = useMemo(
+    () => ({
+      loader: async () => {
+        const { data: resData } = await ajax(Object.assign({}, apis.talentSaas.tenant.talentReview.orgSource));
+        if (resData?.code !== 0) {
+          throw new Error(resData?.msg || 'org source failed');
+        }
+        const payload = resData.data || {};
+        return buildEmployeeOrgTreeList(payload.orgs || [], payload.employees || [], {
+          ungroupedLabel: formatMessage({ id: 'ungrouped' })
+        });
+      }
+    }),
+    [ajax, apis.talentSaas.tenant.talentReview.orgSource, formatMessage]
+  );
+
   return (
     <Flex vertical gap={24} className={classnames(style['info-form'], style['info-flat'])}>
       <FormInfo
@@ -38,7 +59,17 @@ const InfoFields = createWithRemoteLoader({
             options={LANGUAGES.map(item => ({ value: item.value, label: formatMessage({ id: item.labelId }) }))}
             disabled={disabled}
           />,
-          <Select name="owner" label={formatMessage({ id: 'projectOwner' })} labelInValue showSearch optionFilterProp="label" allowClear placeholder={formatMessage({ id: 'select' })} options={ownerOptions} disabled={disabled} />
+          <TenantUserSelect.Input
+            name="owner"
+            label={formatMessage({ id: 'projectOwner' })}
+            single
+            isPopup={false}
+            allowClear
+            placeholder={formatMessage({ id: 'select' })}
+            orgApi={orgApi}
+            userApi={apis.talentSaas.tenant.employee.selectPeople}
+            disabled={disabled}
+          />
         ]}
       />
       <FormInfo

@@ -101,11 +101,12 @@ export const buildStageRows = ({ t, scope, stages, currentStage, person, run, ro
         primary.push({ children: t('goSend'), onClick: () => actions.openSend(kind) });
       }
       if (isCurrent && stage.action === 'answers') {
-        // 只完成问卷、访谈视频未齐：不展示「确认进入下一阶段 / 获取结果」（定时任务会继续同步）
+        // 回收答卷阶段始终露出确认（含各员工个人流程）；未回收/访谈未齐由 advanceAnswers 服务端拦截
+        // 未齐套时隐藏「获取结果」，交给定时同步继续补采
         const hasSucceeded = current.some(item => item.status === 'succeeded');
         const answersReady = current.some(item => item.status === 'succeeded' && item.answersReady !== false);
-        if (answersReady) {
-          primary.push({ children: t('confirmNextStage'), onClick: () => actions.advanceAnswers({ kind, personId }) });
+        primary.push({ children: t('confirmNextStage'), onClick: () => actions.advanceAnswers({ kind, personId }) });
+        if (hasSucceeded) {
           primary.push({ children: t('reanswer'), onClick: () => actions.reanswer({ kind, personId }) });
         }
         if (!hasSucceeded || answersReady) {

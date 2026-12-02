@@ -292,7 +292,7 @@ const Position = createWithRemoteLoader({
     const showInsight = !isMarket && withInsightBanner;
     const insightBanner = showInsight ? <InsightBanner apis={apis} onReview={applyHighChangeFilter} /> : null;
     const workforceKpi = showInsight ? <WorkforceKpi apis={apis} activeKey={activeKpi} onSelect={selectKpi} /> : null;
-    const workforceAiMix = showInsight ? <WorkforceAiMix apis={apis} /> : null;
+    const workforceAiMix = showInsight ? <WorkforceAiMix apis={apis} baseUrl={baseUrl} /> : null;
 
     const renderCard = useMemo(() => createPositionListCardsRender({ onDetail, formatMessage }), [onDetail, formatMessage]);
     const renderMobile = renderCard;

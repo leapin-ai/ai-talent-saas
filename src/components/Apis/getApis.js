@@ -251,6 +251,10 @@ const getApis = options => {
             url: `${prefix}/tenant/employee/list`,
             method: 'GET'
           },
+          selectPeople: {
+            url: `${prefix}/tenant/employee/select-people`,
+            method: 'GET'
+          },
           workforcePeopleSummary: {
             url: `${prefix}/tenant/employee/workforce-people-summary`,
             method: 'GET'
