@@ -79,8 +79,22 @@ const questionnaireOf = output => {
 /** 问卷中访谈题数量（须通过 AI 面试回收视频作答） */
 const expectedInterviewCountOf = output => questionnaireOf(output).interview.length;
 
+/** 一条视频作答是否已采集到有效内容（提交标记 / 录像 / 转写） */
+const videoAnswerPresent = item => {
+  if (!item || typeof item !== 'object') {
+    return false;
+  }
+  if (item.submitted === true) {
+    return true;
+  }
+  if (asArray(item.fileIds).length > 0 || asArray(item.files).some(file => file?.fileId)) {
+    return true;
+  }
+  return !!(item.transcript && String(item.transcript).trim());
+};
+
 /**
- * 答卷采集是否齐套：无访谈题时问卷答完即可；有访谈题时 videoAnswers 数量须 ≥ 期望访谈题数。
+ * 答卷采集是否齐套：无访谈题时问卷答完即可；有访谈题时有效视频作答数须 ≥ 期望访谈题数。
  * 只完成问卷、未采到 AI 视频时返回 false。
  */
 const answersCollectionReady = ({ expectedVideos = 0, videoAnswers } = {}) => {
@@ -88,7 +102,7 @@ const answersCollectionReady = ({ expectedVideos = 0, videoAnswers } = {}) => {
   if (expected <= 0) {
     return true;
   }
-  return asArray(videoAnswers).length >= expected;
+  return asArray(videoAnswers).filter(videoAnswerPresent).length >= expected;
 };
 
 const answersOf = output => {
@@ -506,6 +520,7 @@ module.exports = {
   questionnaireOf,
   expectedInterviewCountOf,
   answersCollectionReady,
+  videoAnswerPresent,
   assessCompletion,
   materialsFromProfileData,
   personMaterials,
