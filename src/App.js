@@ -136,7 +136,7 @@ const AppContent = withLocale(({ baseUrl, appManagerEnabled, AfterUserLoginLayou
         },
         {
           path: 'readiness-confirm',
-          title: 'Confirm Questionnaire',
+          title: 'Confirm Survey',
           element: <ReadinessConfirm />
         },
         {

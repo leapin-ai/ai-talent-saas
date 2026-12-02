@@ -29,6 +29,25 @@ test('revise 后是否进入员工问卷取决于 hasStaffQuestionnaire', () => 
   assert.equal(next({ run: { ...run, hasStaffQuestionnaire: false } }), 'await_persons');
 });
 
+test('经理答卷后走 /person/claims 生成能力声明，再进入 revise', () => {
+  assert.equal(getDef('role', 'manager_answers').next(), 'manager_claims');
+  const def = getDef('role', 'manager_claims');
+  assert.equal(def.path, '/person/claims');
+  assert.equal(def.next(), 'revise');
+  const params = def.buildParams({
+    run,
+    get: makeGet({
+      'draft|': { tasks: [{ task_id: 't1', task: '任务' }] },
+      'manager_questionnaire|': { questionnaire: { blocks: [] }, interview: [] },
+      'manager_answers|': { answers: { Q1: 'A' }, profileData: { name: '经理', projects: [{ name: 'P' }] } }
+    })
+  });
+  assert.equal(params.respondent_type, 'manager');
+  assert.equal(params.person_id, 'manager:1');
+  assert.deepEqual(params.answers, { Q1: 'A' });
+  assert.match(params.materials.projects, /P/);
+});
+
 test('assess 按达标线分流到复评或 claims', () => {
   const next = getDef('person', 'assess').next;
   assert.equal(next({ output: { profile_completion_pct: 60 }, threshold: 80 }), 'reassess');
@@ -182,8 +201,8 @@ test('inviteDeleteBlock：经理邀请在回收答卷阶段之前可删，之后
 test('runProgress：done 为 100，不开员工问卷时员工问卷阶段不计入', () => {
   assert.equal(stages.runProgress({ stage: 'done', hasStaffQuestionnaire: true }), 100);
   assert.equal(stages.runProgress({ stage: 'draft', hasStaffQuestionnaire: true }), 0);
-  assert.equal(stages.runProgress({ stage: 'await_persons', hasStaffQuestionnaire: true }), 61);
-  assert.equal(stages.runProgress({ stage: 'await_persons', hasStaffQuestionnaire: false }), 50);
+  assert.equal(stages.runProgress({ stage: 'await_persons', hasStaffQuestionnaire: true }), 63);
+  assert.equal(stages.runProgress({ stage: 'await_persons', hasStaffQuestionnaire: false }), 53);
 });
 
 test('runTodos：列出失败、Role 人工阶段与参与人人工阶段', () => {
@@ -199,7 +218,7 @@ test('runTodos：列出失败、Role 人工阶段与参与人人工阶段', () =
   });
   assert.deepEqual(todos, [
     { type: 'failed', scope: 'person', stage: 'assess', personId: '2', personName: '李四' },
-    { type: 'manual', scope: 'role', stage: 'manager_answers', action: 'answers', personId: null, answered: 1, total: 2 },
+    { type: 'manual', scope: 'role', stage: 'manager_answers', action: 'answers', personId: null, answersReady: false, answered: 1, total: 2 },
     { type: 'manual', scope: 'person', stage: 'reassess_confirm', action: 'confirm', personId: '1', personName: '张三' }
   ]);
   assert.deepEqual(stages.runTodos({ run: { stage: 'recall' }, failed: [{ personId: null, stage: 'recall' }] }), [{ type: 'failed', scope: 'role', stage: 'recall', personId: null, personName: '' }]);

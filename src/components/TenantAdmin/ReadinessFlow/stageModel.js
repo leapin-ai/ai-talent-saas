@@ -13,7 +13,7 @@ const staffSendReached = runStage => {
 export const STAGE_GROUPS = {
   role: [
     { stages: ['draft'] },
-    { key: 'manager', stages: ['manager_questionnaire', 'manager_confirm', 'manager_publish', 'manager_send', 'manager_answers'] },
+    { key: 'manager', stages: ['manager_questionnaire', 'manager_confirm', 'manager_publish', 'manager_send', 'manager_answers', 'manager_claims'] },
     { stages: ['revise'] },
     { key: 'staff', stages: ['staff_questionnaire', 'staff_confirm', 'staff_publish', 'staff_send'] },
     { stages: ['await_persons'] },
@@ -101,13 +101,15 @@ export const buildStageRows = ({ t, scope, stages, currentStage, person, run, ro
         primary.push({ children: t('goSend'), onClick: () => actions.openSend(kind) });
       }
       if (isCurrent && stage.action === 'answers') {
-        // 确认 / 获取结果始终露出：未齐套时仍需「获取结果」补采视频，确认由 advanceAnswers 服务端拦截
-        const hasSucceeded = current.some(item => item.status === 'succeeded');
-        primary.push({ children: t('confirmNextStage'), onClick: () => actions.advanceAnswers({ kind, personId }) });
-        if (hasSucceeded) {
+        // 视频/访谈未齐套时不展示「确认下一步」，改用同步；经理与员工/补充问卷同一套交互
+        const succeeded = current.filter(item => item.status === 'succeeded');
+        const hasSucceeded = succeeded.length > 0;
+        const answersReady = hasSucceeded && succeeded.some(item => item.answersReady === true);
+        if (answersReady) {
+          primary.push({ children: t('confirmNextStage'), onClick: () => actions.advanceAnswers({ kind, personId }) });
           primary.push({ children: t('reanswer'), onClick: () => actions.reanswer({ kind, personId }) });
         }
-        primary.push({ children: t('fetchResult'), onClick: actions.fetchResult });
+        primary.push({ children: t('syncAnswers'), onClick: actions.fetchResult });
         primary.push({ children: t('enterAnswers'), onClick: () => actions.openAnswers({ kind, personId }) });
       }
       if (isCurrent && stage.action === 'trigger') {

@@ -255,6 +255,15 @@
   -webkit-line-clamp: 3;
 }
 
+.claimSummary {
+  margin-top: 6px;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--ant-color-text-secondary);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
 .sectionTitle {
   font-size: 14px;
   font-weight: 600;

@@ -76,8 +76,8 @@
   display: flex;
   gap: 22px;
   align-items: flex-start;
-  /* 内容区自留边距；底栏改用 Page.Footer，由 --page-footer-height 让出滚动空间 */
-  padding: 12px 12px 24px;
+  /* 内容区自留边距（底与左右一致）；底栏改用 Page.Footer，由 --page-footer-height 让出滚动空间 */
+  padding: 12px;
   box-sizing: border-box;
   width: 100%;
 }
@@ -85,9 +85,9 @@
 .main-card {
   flex: 1;
   min-width: 0;
-  /* 强制加大卡片内边距（覆盖 react-box size 的 --card-padding: 1.5rem） */
-  --card-padding: 24px 36px;
-  padding: 24px 36px !important;
+  /* 强制加大卡片内边距（覆盖 react-box size 的 --card-padding: 1.5rem）；底与左右同为 36px */
+  --card-padding: 24px 36px 36px;
+  padding: 24px 36px 36px !important;
 
   :global([data-slot='content']) {
     background: transparent;
@@ -297,8 +297,8 @@
   .body {
     flex-direction: column;
     gap: 12px;
-    /* 页边左右 16px；底栏留白仍由 Page.Footer / --page-footer-height 处理 */
-    padding: 8px 16px 24px;
+    /* 页边左右 16px，底与左右一致；底栏留白仍由 Page.Footer / --page-footer-height 处理 */
+    padding: 8px 16px 16px;
   }
 
   .main-card {

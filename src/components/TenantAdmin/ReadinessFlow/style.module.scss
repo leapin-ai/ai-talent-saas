@@ -845,3 +845,25 @@ $sticky-nav-gap: 16px;
     gap: 6px 12px;
   }
 }
+
+/* 创建/邀请表单：Switch 与 label 同一行；TableList 底边距与左右一致 */
+.createForm {
+  :global(.react-form__field:has(.ant-switch) .react-form__field-main) {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    width: 100%;
+  }
+
+  :global(.react-form__field:has(.ant-switch) .react-form__field-label) {
+    padding-bottom: 0 !important;
+    margin-bottom: 0;
+  }
+
+  /* system-layout 默认 part body 为 16px 20px 4px，底过窄；经理/员工手动添加统一底=左右 */
+  :global(.info-page-table > .ant-card.part > .ant-card-body) {
+    padding: 16px 20px 20px !important;
+  }
+}

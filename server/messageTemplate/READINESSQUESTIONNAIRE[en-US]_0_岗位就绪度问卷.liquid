@@ -5,7 +5,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Role Readiness Questionnaire</title>
+    <title>Role Readiness Survey</title>
     <style>
         @media only screen and (max-width: 480px) {
             .mail-outer { padding: 16px 10px !important; }
@@ -28,27 +28,27 @@
                                 <td style="padding-left:12px;font-size:14px;font-weight:600;color:#FFFFFF;">{{ companyName }}</td>
                             </tr>
                         </table>
-                        <div style="margin-top:22px;font-size:24px;line-height:32px;font-weight:700;color:#FFFFFF;">Role Readiness Questionnaire</div>
-                        <div style="margin-top:6px;font-size:14px;line-height:22px;color:{{ themeLight }};">{{ itemsCount }} role{{ itemsPlural }} · Fill in without signing in</div>
+                        <div style="margin-top:22px;font-size:24px;line-height:32px;font-weight:700;color:#FFFFFF;">Role Readiness Survey</div>
+                        <div style="margin-top:6px;font-size:14px;line-height:22px;color:{{ themeLight }};">{{ itemsCount }} role{{ itemsPlural }} · Click to complete the survey — no sign-in required</div>
                     </td>
                 </tr>
                 <tr>
                     <td bgcolor="#FFFFFF" style="background-color:#FFFFFF;border-radius:0 0 16px 16px;padding:28px;" class="mail-pad">
-                        <div style="font-size:14px;line-height:22px;color:#595959;margin:0 0 20px;">Hello, {{ companyOrWe }} invites you to fill in the readiness questionnaires for the roles below. Your answers help assess how AI is reshaping each role and how ready the team is.</div>
+                        <div style="font-size:14px;line-height:22px;color:#595959;margin:0 0 20px;">Hello,<br><br>{{ companyOrWe }} has invited you to complete a readiness survey for the role{{ itemsPlural }} listed below. Your responses will help assess how AI is reshaping the role{{ itemsPlural }} and how prepared your team is for these changes.</div>
                         <table width="100%" cellpadding="0" cellspacing="0" border="0">
                             {{ itemsHtml | raw }}
                         </table>
                         <table width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:20px;">
                             <tr>
                                 <td bgcolor="#FAFAFA" style="background-color:#FAFAFA;border-radius:10px;padding:12px 14px;font-size:12px;line-height:20px;color:#8C8C8C;">
-                                    Questionnaire links are valid until <span style="color:#595959;font-weight:600;">{{ expiresText }}</span>. For the recipient only; please do not forward.
+                                    The survey link is valid until <span style="color:#595959;font-weight:600;">{{ expiresText }}</span>. This link is intended for the recipient only. Please do not forward it.
                                 </td>
                             </tr>
                         </table>
                     </td>
                 </tr>
                 <tr>
-                    <td align="center" style="padding:20px 8px 0;font-size:12px;line-height:20px;color:#8C8C8C;">Sent by {{ companyOrBrand }}. Please do not reply to this email.</td>
+                    <td align="center" style="padding:20px 8px 0;font-size:12px;line-height:20px;color:#8C8C8C;">This email was sent by {{ companyOrBrand }}. Please do not reply to this email.</td>
                 </tr>
             </table>
         </td>
@@ -59,8 +59,10 @@
 <!-- signature -->
 LeapIn
 <!-- text -->
-Hello, {{ companyOrWe }} invites you to fill in the readiness questionnaires for the following {{ itemsCount }} role{{ itemsPlural }}:
-{{ itemsText }}
-Questionnaire links are valid until {{ expiresText }}. For the recipient only; please do not forward.
+Hello,
 
-{{ companyName }}
+{{ companyOrWe }} has invited you to complete a readiness survey for the role{{ itemsPlural }} listed below. Your responses will help assess how AI is reshaping the role{{ itemsPlural }} and how prepared your team is for these changes.
+{{ itemsText }}
+The survey link is valid until {{ expiresText }}. This link is intended for the recipient only. Please do not forward it.
+
+This email was sent by {{ companyOrBrand }}. Please do not reply to this email.

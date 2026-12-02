@@ -7,6 +7,14 @@
   --ant-color-fill-tertiary: transparent;
   --ant-color-fill-secondary: transparent;
   --ant-color-fill-alter: transparent;
+  /* 全表统一：label + 必填星号（文案后） */
+  --pos-field-label-color: #33314f;
+  --pos-field-label-size: 13px;
+  --pos-field-label-weight: 700;
+  --pos-field-label-leading: 1.4;
+  --pos-field-label-gap: 8px;
+  --pos-field-req-color: #e11d48;
+  --pos-field-req-gap: 2px;
 
   /* 隐藏挂载的 details 占位栅格（子树仍挂载，字段保持注册） */
   .ant-col:has([data-position-details-hidden]),
@@ -24,22 +32,88 @@
     margin-bottom: 20px;
   }
 
+  /*
+   * FormInfo 标准字段标签。
+   * 选择器权重需高于 react-form-antd 的
+   * `.react-form.is-mobile:not(.is-mobile-disabled) .react-form__field-label { font-weight: normal !important }`
+   * 以及 @container 内同类规则。
+   */
+  &.ant-card .react-form__field .react-form__field-main .react-form__field-label,
+  &.ant-card .react-form__field .react-form__field-main .react-form__field-label.is-req {
+    position: relative;
+    min-width: auto !important;
+    margin: 0 0 var(--pos-field-label-gap) !important;
+    padding: 0 !important;
+    color: var(--pos-field-label-color) !important;
+    font-size: var(--pos-field-label-size) !important;
+    font-weight: var(--pos-field-label-weight) !important;
+    line-height: var(--pos-field-label-leading) !important;
+    text-align: left !important;
+  }
+
+  &.ant-card .react-form__field .react-form__field-main .react-form__field-label.is-req::before {
+    display: none !important;
+    content: none !important;
+    position: static !important;
+    transform: none !important;
+    margin: 0 !important;
+  }
+
+  &.ant-card .react-form__field .react-form__field-main .react-form__field-label.is-req::after {
+    display: inline-block !important;
+    margin-inline-start: var(--pos-field-req-gap) !important;
+    color: var(--pos-field-req-color) !important;
+    font-size: var(--pos-field-label-size) !important;
+    font-weight: var(--pos-field-label-weight) !important;
+    line-height: 1 !important;
+    content: '*' !important;
+  }
+
   .ant-form-item-label {
-    padding-bottom: 8px;
+    padding-bottom: var(--pos-field-label-gap);
 
     > label {
       height: auto;
-      color: #33314f;
-      font-size: 13px;
-      font-weight: 700;
-      line-height: 1.4;
+      color: var(--pos-field-label-color);
+      font-size: var(--pos-field-label-size);
+      font-weight: var(--pos-field-label-weight);
+      line-height: var(--pos-field-label-leading);
 
       &.ant-form-item-required:not(.ant-form-item-required-mark-optional)::before {
-        color: var(--ant-color-error, #e11d48);
+        display: none !important;
+        content: none !important;
+        margin: 0 !important;
+      }
+
+      &.ant-form-item-required:not(.ant-form-item-required-mark-optional)::after {
+        display: inline-block;
+        margin-inline-start: var(--pos-field-req-gap);
+        color: var(--pos-field-req-color);
         font-family: inherit;
-        margin-inline-end: 2px;
+        font-size: var(--pos-field-label-size);
+        font-weight: var(--pos-field-label-weight);
+        line-height: 1;
+        content: '*';
       }
     }
+  }
+
+  /* JobTitle / RoleContent 自定义标签与标准字段对齐 */
+  [data-job-title-field] .label,
+  [data-role-content-field] .label {
+    color: var(--pos-field-label-color) !important;
+    font-size: var(--pos-field-label-size) !important;
+    font-weight: var(--pos-field-label-weight) !important;
+    line-height: var(--pos-field-label-leading) !important;
+  }
+
+  [data-job-title-field] .required,
+  [data-role-content-field] .required {
+    color: var(--pos-field-req-color) !important;
+    margin-inline-start: var(--pos-field-req-gap) !important;
+    font-size: var(--pos-field-label-size);
+    font-weight: var(--pos-field-label-weight);
+    line-height: 1;
   }
 
   .ant-form-item-control,
@@ -318,12 +392,31 @@
       margin-bottom: 16px;
     }
 
+    /* 与 react-form-antd 的 container 查询同层覆盖，避免被 font-weight: normal !important 打回 */
+    &.ant-card .react-form__field .react-form__field-main .react-form__field-label,
+    &.ant-card .react-form__field .react-form__field-main .react-form__field-label.is-req,
+    .ant-form-item-label > label,
+    [data-job-title-field] .label,
+    [data-role-content-field] .label {
+      color: var(--pos-field-label-color) !important;
+      font-size: 12.5px !important;
+      font-weight: var(--pos-field-label-weight) !important;
+      line-height: var(--pos-field-label-leading) !important;
+    }
+
+    &.ant-card .react-form__field .react-form__field-main .react-form__field-label.is-req::before {
+      display: none !important;
+      content: none !important;
+    }
+
+    &.ant-card .react-form__field .react-form__field-main .react-form__field-label.is-req::after {
+      color: var(--pos-field-req-color) !important;
+      font-weight: var(--pos-field-label-weight) !important;
+      content: '*' !important;
+    }
+
     .ant-form-item-label {
       padding-bottom: 6px;
-
-      > label {
-        font-size: 12.5px;
-      }
     }
 
     .ant-input,

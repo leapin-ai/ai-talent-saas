@@ -33,6 +33,7 @@ const SUMMARIZERS = {
   assess: result => ({ tasks: asArray(result.tasks).length, completion: result.profile_completion_pct }),
   assess_update: result => ({ tasks: asArray(result.tasks).length, completion: result.profile_completion_pct }),
   claims: result => ({ claims: asArray(result.internal).length }),
+  manager_claims: result => ({ claims: asArray(result.internal).length }),
   recall: result => ({ tasks: asArray(result.external).length, evidence: sumOf(asArray(result.external), item => item?.evidence) }),
   skills: result => ({ tasks: asArray(result.task_skills).length, skills: skillCountOf(asArray(result.task_skills)) }),
   forecast: result => ({ tasks: asArray(result.tasks).length })

@@ -13,6 +13,7 @@ const ROLE_STAGES = [
   'manager_publish',
   'manager_send',
   'manager_answers',
+  'manager_claims',
   'revise',
   'staff_questionnaire',
   'staff_confirm',
@@ -206,7 +207,28 @@ const roleDefs = {
   manager_confirm: { mode: 'manual', action: 'confirm', next: () => 'manager_publish' },
   manager_publish: { mode: 'auto', taskType: PUBLISH_TASK_TYPE, buildParams: publishParams('manager'), next: () => 'manager_send' },
   manager_send: { mode: 'manual', action: 'send', next: () => 'manager_answers' },
-  manager_answers: { mode: 'manual', action: 'answers', next: () => 'revise' },
+  manager_answers: { mode: 'manual', action: 'answers', next: () => 'manager_claims' },
+  // 与员工 claims 同一上游接口；经理答卷落 Role 级，person_id 用 manager:{runId} 区分
+  manager_claims: {
+    mode: 'auto',
+    path: '/person/claims',
+    buildParams: ctx => {
+      const { questionnaire, interview } = questionnaireOf(requireOutput(ctx.get('manager_questionnaire'), '缺少经理问卷'));
+      const answersOutput = requireOutput(ctx.get('manager_answers'), '缺少经理答卷');
+      return {
+        language: ctx.run.language,
+        person_id: `manager:${ctx.run.id}`,
+        role_id: String(ctx.run.id),
+        catalog: catalogOf(ctx),
+        respondent_type: 'manager',
+        questionnaire,
+        interview,
+        answers: answersOf(answersOutput),
+        materials: materialsFromProfileData(answersOutput.profileData) || { resume: '', projects: '', reviews: '' }
+      };
+    },
+    next: () => 'revise'
+  },
   revise: {
     mode: 'auto',
     path: '/role/revise',
@@ -244,7 +266,7 @@ const roleDefs = {
     buildParams: ctx => ({
       language: ctx.run.language,
       catalog: catalogOf(ctx),
-      internal: ctx.persons.flatMap(person => asArray(unwrap(ctx.get('claims', person.id)).internal)),
+      internal: [...asArray(unwrap(ctx.get('manager_claims')).internal), ...ctx.persons.flatMap(person => asArray(unwrap(ctx.get('claims', person.id)).internal))],
       external: asArray(unwrap(requireOutput(ctx.get('recall'), '缺少外部证据（recall 尚未完成）')).external)
     }),
     next: () => 'forecast'
@@ -257,7 +279,7 @@ const roleDefs = {
       tasks: asArray(catalogOf(ctx).tasks),
       role_name: ctx.run.roleName,
       role_id: String(ctx.run.id),
-      internal: ctx.persons.flatMap(person => asArray(unwrap(ctx.get('claims', person.id)).internal)),
+      internal: [...asArray(unwrap(ctx.get('manager_claims')).internal), ...ctx.persons.flatMap(person => asArray(unwrap(ctx.get('claims', person.id)).internal))],
       external: asArray(unwrap(requireOutput(ctx.get('recall'), '缺少外部证据（recall 尚未完成）')).external)
     }),
     next: () => 'person_reports'
@@ -472,14 +494,16 @@ const isDraft423Error = text => /\bcode\s*423\b/i.test(String(text || '')) || /\
 
 /**
  * 列表待办：失败阶段、Role 当前人工阶段、处在人工阶段的参与人。
- * 返回 [{ type: 'failed'|'manual', scope, stage, action?, personId?, personName?, answered?, total? }]
+ * 返回 [{ type: 'failed'|'manual', scope, stage, action?, personId?, personName?, answered?, total?, answersReady? }]
  * draft 423 / 已取消：不返回待办（与取消一致，不可重试）
+ * answersReadyByKey：`${stage}:${personId||''}` → 当前答卷是否已齐套（未齐套前端用同步代替确认下一步）
  */
-const runTodos = ({ run, persons = [], failed = [], managerInvites = [], inputError = false } = {}) => {
+const runTodos = ({ run, persons = [], failed = [], managerInvites = [], inputError = false, answersReadyByKey = {} } = {}) => {
   if (run.status === 'canceled' || inputError) {
     return [];
   }
   const nameOf = personId => persons.find(person => String(person.id) === String(personId))?.name || '';
+  const readyOf = (stage, personId) => answersReadyByKey[`${stage}:${personId ? String(personId) : ''}`] === true;
   const todos = failed.map(item => ({
     type: 'failed',
     scope: item.personId ? 'person' : 'role',
@@ -491,6 +515,9 @@ const runTodos = ({ run, persons = [], failed = [], managerInvites = [], inputEr
     const def = getDef('role', run.stage);
     if (def.mode === 'manual') {
       const todo = { type: 'manual', scope: 'role', stage: run.stage, action: def.action || null, personId: null };
+      if (def.action === 'answers') {
+        todo.answersReady = readyOf(run.stage, null);
+      }
       if (run.stage === 'manager_answers' && managerInvites.length) {
         Object.assign(todo, { answered: managerInvites.filter(item => item.status === 'answered').length, total: managerInvites.length });
       }
@@ -503,7 +530,11 @@ const runTodos = ({ run, persons = [], failed = [], managerInvites = [], inputEr
     }
     const def = getDef('person', person.stage);
     if (def.mode === 'manual') {
-      todos.push({ type: 'manual', scope: 'person', stage: person.stage, action: def.action || null, personId: String(person.id), personName: person.name || '' });
+      const todo = { type: 'manual', scope: 'person', stage: person.stage, action: def.action || null, personId: String(person.id), personName: person.name || '' };
+      if (def.action === 'answers') {
+        todo.answersReady = readyOf(person.stage, person.id);
+      }
+      todos.push(todo);
     }
   });
   return todos;

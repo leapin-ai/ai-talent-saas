@@ -391,7 +391,8 @@ module.exports = fp(async (fastify, options) => {
               default: 'draft'
             }
           },
-          required: ['name', 'language', 'locationType', 'tenantOrgId']
+          // 与前端一致：仅名称 + 组织部门必填；language / locationType 选填（服务端有默认值）
+          required: ['name', 'tenantOrgId']
         }
       }
     },
