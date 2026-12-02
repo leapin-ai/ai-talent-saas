@@ -57,10 +57,12 @@ const getPeopleReadinessColumns = ({ onDetail, formatMessage, Avatar }) => {
   ];
 };
 
-const getColumns = ({ onDetail, onPositionDetail, addressRender, formatMessage, withPeopleReadiness, Avatar }) => {
+const getColumns = ({ onDetail, onPositionDetail, addressRender, formatMessage, withPeopleReadiness, listMode, Avatar }) => {
   if (withPeopleReadiness) {
     return getPeopleReadinessColumns({ onDetail, formatMessage, Avatar });
   }
+
+  const isMarket = listMode === 'market';
 
   return [
     {
@@ -108,7 +110,7 @@ const getColumns = ({ onDetail, onPositionDetail, addressRender, formatMessage, 
       title: formatMessage({ id: 'employee.status' }),
       renderType: 'enum',
       moduleName: 'employeeStatus',
-      hidden: true,
+      hidden: !isMarket,
       getValueOf: item => item.status && { moduleName: 'employeeStatus', name: item.status }
     },
     {
@@ -122,12 +124,12 @@ const getColumns = ({ onDetail, onPositionDetail, addressRender, formatMessage, 
     {
       name: 'email',
       title: formatMessage({ id: 'employee.email' }),
-      hidden: true
+      hidden: !isMarket
     },
     {
       name: 'phone',
       title: formatMessage({ id: 'employee.phone' }),
-      hidden: true
+      hidden: !isMarket
     },
     {
       name: 'college',
@@ -158,7 +160,7 @@ const getColumns = ({ onDetail, onPositionDetail, addressRender, formatMessage, 
       name: 'hireDate',
       title: formatMessage({ id: 'employee.hireDate' }),
       format: 'date',
-      hidden: true
+      hidden: !isMarket
     },
     {
       name: 'description',

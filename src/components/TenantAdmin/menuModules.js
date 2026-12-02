@@ -19,16 +19,17 @@ export const isTrainingApp = (app, locale) => {
 
 /**
  * 根据当前 pathname（已去掉 base）推断模块；全局路由返回 null（不强制改模块）。
+ * 兼容旧路径（无模块前缀）以便 redirect 前仍能切对侧栏。
  */
 export const resolveModuleFromPath = (pathname = '') => {
   const path = pathname.startsWith('/') ? pathname : `/${pathname}`;
-  if (path === '/workforce' || path.startsWith('/workforce/') || path === '/position' || path.startsWith('/position/') || path === '/employee' || path.startsWith('/employee/')) {
+  if (path === '/strategy' || path.startsWith('/strategy/') || path === '/workforce' || path.startsWith('/workforce/') || path === '/position' || path.startsWith('/position/') || path === '/employee' || path.startsWith('/employee/')) {
     return MODULE_STRATEGY;
   }
-  if (path === '/market' || path.startsWith('/market/') || path === '/talent-review' || path.startsWith('/talent-review/')) {
+  if (path === '/management' || path.startsWith('/management/') || path === '/market' || path.startsWith('/market/') || path === '/talent-review' || path.startsWith('/talent-review/')) {
     return MODULE_MANAGEMENT;
   }
-  if (path === '/ext' || path.startsWith('/ext/')) {
+  if (path === '/development' || path.startsWith('/development/') || path === '/ext' || path.startsWith('/ext/')) {
     return MODULE_DEVELOPMENT;
   }
   return null;

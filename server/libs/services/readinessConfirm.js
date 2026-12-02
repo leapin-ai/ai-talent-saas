@@ -13,9 +13,9 @@ const MAIL_LANGUAGES = ['zh-CN', 'en-US'];
 const INVALID_LINK_MESSAGE = '确认链接无效或已过期';
 
 /**
- * 确认问卷邮件：一次可发多份待确认问卷；收件人共用一封邮件、一个入口链接。
- * 免登录页内每份问卷仍各自点确认（各自填截止日期），先到先得。
- * 真正的确认动作复用 readiness.confirmQuestionnaire。
+ * 确认问卷邮件：一次可发多份待确认问卷；可同时发给多名收件人。
+ * 各收件人拿到带本人邮箱的短链；页内逐份确认或驳回，先到先得锁定，其他人再提交提示数据已过期。
+ * 真正的确认/驳回动作复用 readiness.confirmQuestionnaire / rejectQuestionnaire。
  */
 module.exports = fp(async (fastify, options) => {
   const { models, services } = fastify[options.name];
@@ -68,13 +68,17 @@ module.exports = fp(async (fastify, options) => {
 
   const publicLanguage = language => (MAIL_LANGUAGES.includes(language) ? language : 'zh-CN');
 
-  /** 当前确认状态：confirmed 以当前版本的确认数据为准（回退后会失效）；驳回仍停在确认阶段 */
-  const confirmState = async ({ run, info, person, stage }) => {
+  /** 当前确认状态：confirmed 以当前版本的确认数据为准（回退后会失效）；同版本驳回仍停在确认阶段并锁定 */
+  const confirmState = async ({ run, info, person, stage, questionnaireVersion }) => {
     if (stage === info.confirmStage) {
       const row = await models.readinessStageData.findOne({
         where: { runId: String(run.id), stage: info.confirmStage, personId: idOrNull(info.scope === 'person' ? person.id : null), isCurrent: true, status: 'succeeded' }
       });
       if (row?.output?.rejected === true) {
+        // 旧版本驳回不锁新版本确认邮件（管理员改题升版本后可再确认）
+        if (questionnaireVersion != null && row.output?.questionnaireVersion != null && Number(row.output.questionnaireVersion) !== Number(questionnaireVersion)) {
+          return { confirmed: false, rejected: false };
+        }
         return {
           confirmed: false,
           rejected: true,
@@ -106,7 +110,7 @@ module.exports = fp(async (fastify, options) => {
 
   const buildItemDetail = async ({ tenantId, runId, kind, personId, questionnaireVersion }) => {
     const { info, run, person, stage, version } = await loadTarget({ tenantId, runId, kind, personId });
-    const state = await confirmState({ run, info, person, stage });
+    const state = await confirmState({ run, info, person, stage, questionnaireVersion });
     const item = {
       key: targetKeyOf({ runId: run.id, kind, personId: person?.id }),
       runId: String(run.id),
@@ -168,10 +172,6 @@ module.exports = fp(async (fastify, options) => {
     }
     if (!valid.length) {
       throw new Error('请至少填写一个有效的收件人邮箱');
-    }
-    const managerOnly = loaded.every(item => item.kind === 'manager');
-    if (managerOnly && valid.length > 1) {
-      throw new Error('经理问卷确认邮件最多只能发送给一位收件人');
     }
     if (valid.length > MAX_RECIPIENTS) {
       throw new Error(`一次最多发送给 ${MAX_RECIPIENTS} 个收件人`);

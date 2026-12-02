@@ -43,6 +43,7 @@ module.exports = fp(async (fastify, options) => {
       type: 'object',
       properties: {
         positionId: { type: 'string' },
+        tenantOrgId: { type: 'string' },
         roleName: { type: 'string' },
         jd: { type: 'string' },
         language: { type: 'string', enum: ['zh-CN', 'en-US'] },

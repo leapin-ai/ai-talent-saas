@@ -15,11 +15,52 @@ import WorkforceOverview from '@components/WorkforceOverview';
 import withLocale from './withLocale';
 import { useIntl } from '@kne/react-intl';
 import { TENANT_ADMIN_PERMISSIONS } from './constants';
+import { TENANT_ROUTE, tenantHref } from './tenantRoutes';
 
 const PositionTalentRedirect = ({ baseUrl }) => {
   const { employeeId } = useParams();
-  return <Navigate to={employeeId ? `${baseUrl}/profile/${employeeId}` : `${baseUrl}/position`} replace />;
+  return <Navigate to={employeeId ? tenantHref(baseUrl, TENANT_ROUTE.strategy.employeeDetail(employeeId)) : tenantHref(baseUrl, TENANT_ROUTE.strategy.position)} replace />;
 };
+
+const LegacyTo = ({ baseUrl, to }) => <Navigate to={tenantHref(baseUrl, to)} replace />;
+
+const LegacyMap = ({ baseUrl, map }) => {
+  const params = useParams();
+  return <Navigate to={tenantHref(baseUrl, map(params))} replace />;
+};
+
+const LegacyTalentReview = ({ baseUrl }) => {
+  const params = useParams();
+  const rest = params['*'] ? `/${params['*']}` : '';
+  return <Navigate to={tenantHref(baseUrl, `${TENANT_ROUTE.management.talentReview}${rest}`)} replace />;
+};
+
+const LegacyExt = ({ baseUrl }) => {
+  const { appName, '*': rest } = useParams();
+  const suffix = rest ? `/${rest}` : '';
+  return <Navigate to={tenantHref(baseUrl, `/development/ext/${appName}${suffix}`)} replace />;
+};
+
+/** 旧路径 → 新模块前缀路径（书签 / 外链兼容） */
+const legacyRedirects = baseUrl =>
+  [
+    { path: 'workforce', element: <LegacyTo baseUrl={baseUrl} to={TENANT_ROUTE.strategy.workforce} /> },
+    { path: 'position/create', element: <LegacyTo baseUrl={baseUrl} to={TENANT_ROUTE.strategy.positionCreate} /> },
+    { path: 'position/:id/edit', element: <LegacyMap baseUrl={baseUrl} map={({ id }) => TENANT_ROUTE.strategy.positionEdit(id)} /> },
+    { path: 'position/:id/invite-records', element: <LegacyMap baseUrl={baseUrl} map={({ id }) => TENANT_ROUTE.strategy.positionInviteRecords(id)} /> },
+    { path: 'position/:id/talent/:employeeId', element: <LegacyMap baseUrl={baseUrl} map={({ employeeId }) => TENANT_ROUTE.strategy.employeeDetail(employeeId)} /> },
+    { path: 'position/:id', element: <LegacyMap baseUrl={baseUrl} map={({ id }) => TENANT_ROUTE.strategy.positionDetail(id)} /> },
+    { path: 'position', element: <LegacyTo baseUrl={baseUrl} to={TENANT_ROUTE.strategy.position} /> },
+    { path: 'employee', element: <LegacyTo baseUrl={baseUrl} to={TENANT_ROUTE.strategy.employee} /> },
+    { path: 'profile/:id', element: <LegacyMap baseUrl={baseUrl} map={({ id }) => TENANT_ROUTE.strategy.employeeDetail(id)} /> },
+    { path: 'market/position/:id', element: <LegacyMap baseUrl={baseUrl} map={({ id }) => TENANT_ROUTE.management.marketPositionDetail(id)} /> },
+    { path: 'market/position', element: <LegacyTo baseUrl={baseUrl} to={TENANT_ROUTE.management.marketPosition} /> },
+    { path: 'market/employee/:id', element: <LegacyMap baseUrl={baseUrl} map={({ id }) => TENANT_ROUTE.management.marketEmployeeDetail(id)} /> },
+    { path: 'market/employee', element: <LegacyTo baseUrl={baseUrl} to={TENANT_ROUTE.management.marketEmployee} /> },
+    { path: 'market', element: <LegacyTo baseUrl={baseUrl} to={TENANT_ROUTE.management.market} /> },
+    { path: 'talent-review/*', element: <LegacyTalentReview baseUrl={baseUrl} /> },
+    { path: 'ext/:appName/*', element: <LegacyExt baseUrl={baseUrl} /> }
+  ].map(item => ({ ...item, title: 'Redirect' }));
 
 const TenantAdmin = createWithRemoteLoader({
   modules: ['components-admin:Tenant@Setting', 'components-core:Global@usePreset', 'components-admin:BizUnit@TablePageRender', 'components-core:File@PrintButton', 'components-core:Permissions']
@@ -30,6 +71,7 @@ const TenantAdmin = createWithRemoteLoader({
     const { apis, capabilities } = usePreset();
     const profileRef = useRef(null);
     const navigate = useNavigate();
+    const href = path => tenantHref(baseUrl, path);
     const settingUserApis = useMemo(
       () => ({
         positionList: apis.talentSaas.tenant.position.list,
@@ -59,6 +101,22 @@ const TenantAdmin = createWithRemoteLoader({
       ),
       []
     );
+
+    const positionApis = Object.assign({}, apis.talentSaas.tenant.position, {
+      orgList: apis.tenant.orgList,
+      userList: Object.assign({}, apis.talentSaas.tenant.userList, {
+        params: { filter: { status: 'open' } }
+      })
+    });
+    const employeeApis = Object.assign({}, apis.talentSaas.tenant.employee, {
+      positionList: apis.talentSaas.tenant.position.list,
+      parseResume: apis.talentSaas.tenant.resume.parseFileId,
+      orgList: apis.tenant.orgList,
+      userList: Object.assign({}, apis.talentSaas.tenant.userList, {
+        params: { filter: { status: 'open' } }
+      })
+    });
+
     return (
       <AppChildrenRouter
         errorPage
@@ -79,82 +137,12 @@ const TenantAdmin = createWithRemoteLoader({
           {
             path: 'home',
             title: formatMessage({ id: 'tenantAdmin.home' }),
-            element: <Navigate to={`${baseUrl}/profile`} replace />
+            element: <Navigate to={href(TENANT_ROUTE.general.profile)} replace />
           },
+
+          // ——— 组织人才战略 /strategy ———
           {
-            path: 'market',
-            title: formatMessage({ id: 'tenantAdmin.internalTalentMarket' }),
-            element: (
-              <Permissions request={TENANT_ADMIN_PERMISSIONS.talentMarketplace} type="error">
-                <Page>
-                  <TalentMarket
-                    baseUrl={baseUrl}
-                    apis={apis.talentSaas.tenant.market}
-                    onMoreProfile={() => {
-                      navigate(`${baseUrl}/employee`);
-                    }}
-                  />
-                </Page>
-              </Permissions>
-            )
-          },
-          {
-            path: 'profile/:id',
-            title: formatMessage({ id: 'tenantAdmin.employeeProfile' }),
-            element: (
-              <Permissions request={TENANT_ADMIN_PERMISSIONS.talent} type="error">
-                <Page title={formatMessage({ id: 'tenantAdmin.employeeProfile' })} back extra={<PrintButton contentRef={profileRef}>{formatMessage({ id: 'tenantAdmin.export' })}</PrintButton>}>
-                  <div ref={profileRef}>
-                    <TalentProfile
-                      baseUrl={baseUrl}
-                      apis={Object.assign({}, apis.talentSaas.tenant.employee, {
-                        positionList: apis.talentSaas.tenant.position.list,
-                        parseResume: apis.talentSaas.tenant.resume.parseFileId,
-                        orgList: apis.tenant.orgList
-                      })}
-                      readinessReadOnly
-                    />
-                  </div>
-                </Page>
-              </Permissions>
-            )
-          },
-          {
-            path: 'employee',
-            title: formatMessage({ id: 'tenantAdmin.peopleReadiness' }),
-            elementProps: {
-              withPeopleReadiness: true,
-              apis: Object.assign({}, apis.talentSaas.tenant.employee, {
-                positionList: apis.talentSaas.tenant.position.list,
-                parseResume: apis.talentSaas.tenant.resume.parseFileId,
-                orgList: apis.tenant.orgList,
-                userList: Object.assign({}, apis.talentSaas.tenant.userList, {
-                  params: {
-                    filter: { status: 'open' }
-                  }
-                })
-              }),
-              onDetail: ({ colItem }) => {
-                navigate(`${baseUrl}/profile/${colItem.id}`);
-              },
-              onPositionDetail: ({ colItem }) => {
-                navigate(`${baseUrl}/position/${colItem.options?.position}`);
-              },
-              children: ({ peopleReadinessPortfolio, ...renderProps }) => (
-                <Permissions request={TENANT_ADMIN_PERMISSIONS.employeeProfile} type="error">
-                  <Page title={formatMessage({ id: 'tenantAdmin.peopleReadiness' })}>
-                    <Flex vertical gap={16} style={{ width: '100%' }}>
-                      {peopleReadinessPortfolio}
-                      <TablePageRender {...renderProps} withPage={false} />
-                    </Flex>
-                  </Page>
-                </Permissions>
-              )
-            },
-            loader: () => import('@components/Employee')
-          },
-          {
-            path: 'workforce',
+            path: 'strategy/workforce',
             title: formatMessage({ id: 'tenantAdmin.workforceOverview' }),
             element: (
               <Permissions request={TENANT_ADMIN_PERMISSIONS.workforceOverview} type="error">
@@ -169,28 +157,16 @@ const TenantAdmin = createWithRemoteLoader({
             )
           },
           {
-            path: 'position',
+            path: 'strategy/position',
             title: 'Position',
             elementProps: {
-              apis: Object.assign({}, apis.talentSaas.tenant.position, {
-                orgList: apis.tenant.orgList,
-                userList: Object.assign({}, apis.talentSaas.tenant.userList, {
-                  params: {
-                    filter: { status: 'open' }
-                  }
-                })
-              }),
+              apis: positionApis,
               baseUrl,
+              listPath: TENANT_ROUTE.strategy.position,
               withInsightBanner: true,
-              onDetail: ({ colItem }) => {
-                navigate(`${baseUrl}/position/${colItem.id}`);
-              },
-              onCreate: () => {
-                navigate(`${baseUrl}/position/create`);
-              },
-              onEdit: ({ data }) => {
-                navigate(`${baseUrl}/position/${data.id}/edit`);
-              },
+              onDetail: ({ colItem }) => navigate(href(TENANT_ROUTE.strategy.positionDetail(colItem.id))),
+              onCreate: () => navigate(href(TENANT_ROUTE.strategy.positionCreate)),
+              onEdit: ({ data }) => navigate(href(TENANT_ROUTE.strategy.positionEdit(data.id))),
               children: ({ insightBanner, workforceKpi, listKey, ...renderProps }) => (
                 <Permissions request={TENANT_ADMIN_PERMISSIONS.positionManagement} type="error">
                   <Page title={formatMessage({ id: 'tenantAdmin.positionManagement' })}>
@@ -206,19 +182,13 @@ const TenantAdmin = createWithRemoteLoader({
             loader: () => import('@components/Position')
           },
           {
-            path: 'position/create',
+            path: 'strategy/position/create',
             title: 'Position/Create',
             elementProps: {
               baseUrl,
+              listPath: TENANT_ROUTE.strategy.position,
               action: 'create',
-              apis: Object.assign({}, apis.talentSaas.tenant.position, {
-                orgList: apis.tenant.orgList,
-                userList: Object.assign({}, apis.talentSaas.tenant.userList, {
-                  params: {
-                    filter: { status: 'open' }
-                  }
-                })
-              }),
+              apis: positionApis,
               children: ({ title, children }) => (
                 <Permissions request={TENANT_ADMIN_PERMISSIONS.positionCreate} type="error">
                   <Page back title={title} noPadding>
@@ -230,14 +200,13 @@ const TenantAdmin = createWithRemoteLoader({
             loader: () => import('@components/Position/Form')
           },
           {
-            path: 'position/:id/edit',
+            path: 'strategy/position/:id/edit',
             title: 'Position/Edit',
             elementProps: {
               baseUrl,
+              listPath: TENANT_ROUTE.strategy.position,
               action: 'edit',
-              apis: Object.assign({}, apis.talentSaas.tenant.position, {
-                orgList: apis.tenant.orgList
-              }),
+              apis: Object.assign({}, apis.talentSaas.tenant.position, { orgList: apis.tenant.orgList }),
               children: ({ title, children }) => (
                 <Permissions request={TENANT_ADMIN_PERMISSIONS.positionEdit} type="error">
                   <Page back title={title} noPadding>
@@ -249,12 +218,12 @@ const TenantAdmin = createWithRemoteLoader({
             loader: () => import('@components/Position/Form')
           },
           {
-            path: 'position/:id/talent/:employeeId',
+            path: 'strategy/position/:id/talent/:employeeId',
             title: formatMessage({ id: 'tenantAdmin.employeeProfile' }),
             element: <PositionTalentRedirect baseUrl={baseUrl} />
           },
           {
-            path: 'position/:id/invite-records',
+            path: 'strategy/position/:id/invite-records',
             title: 'Position/InviteRecords',
             elementProps: {
               baseUrl,
@@ -269,11 +238,12 @@ const TenantAdmin = createWithRemoteLoader({
             loader: () => import('@components/Position/Detail/InviteRecords')
           },
           {
-            path: 'position/:id',
+            path: 'strategy/position/:id',
             title: 'Position/Detail',
             element: (
               <PositionDetail
                 baseUrl={baseUrl}
+                listPath={TENANT_ROUTE.strategy.position}
                 apis={Object.assign({}, apis.talentSaas.tenant.position, {
                   orgList: apis.tenant.orgList,
                   employeeList: apis.talentSaas.tenant.employee.list
@@ -289,6 +259,175 @@ const TenantAdmin = createWithRemoteLoader({
               </PositionDetail>
             )
           },
+          {
+            path: 'strategy/employee/:id',
+            title: formatMessage({ id: 'tenantAdmin.employeeProfile' }),
+            element: (
+              <Permissions request={TENANT_ADMIN_PERMISSIONS.talent} type="error">
+                <Page title={formatMessage({ id: 'tenantAdmin.employeeProfile' })} back extra={<PrintButton contentRef={profileRef}>{formatMessage({ id: 'tenantAdmin.export' })}</PrintButton>}>
+                  <div ref={profileRef}>
+                    <TalentProfile
+                      baseUrl={baseUrl}
+                      positionPath="strategy/position"
+                      apis={Object.assign({}, apis.talentSaas.tenant.employee, {
+                        positionList: apis.talentSaas.tenant.position.list,
+                        parseResume: apis.talentSaas.tenant.resume.parseFileId,
+                        orgList: apis.tenant.orgList
+                      })}
+                      readinessReadOnly
+                    />
+                  </div>
+                </Page>
+              </Permissions>
+            )
+          },
+          {
+            path: 'strategy/employee',
+            title: formatMessage({ id: 'tenantAdmin.peopleReadiness' }),
+            elementProps: {
+              withPeopleReadiness: true,
+              apis: employeeApis,
+              onDetail: ({ colItem }) => navigate(href(TENANT_ROUTE.strategy.employeeDetail(colItem.id))),
+              onPositionDetail: ({ colItem }) => {
+                const positionId = colItem.options?.position?.id || colItem.options?.position;
+                if (positionId) {
+                  navigate(href(TENANT_ROUTE.strategy.positionDetail(positionId)));
+                }
+              },
+              children: ({ peopleReadinessPortfolio, ...renderProps }) => (
+                <Permissions request={TENANT_ADMIN_PERMISSIONS.employeeProfile} type="error">
+                  <Page title={formatMessage({ id: 'tenantAdmin.peopleReadiness' })}>
+                    <Flex vertical gap={16} style={{ width: '100%' }}>
+                      {peopleReadinessPortfolio}
+                      <TablePageRender {...renderProps} withPage={false} />
+                    </Flex>
+                  </Page>
+                </Permissions>
+              )
+            },
+            loader: () => import('@components/Employee')
+          },
+
+          // ——— 人才管理 /management ———
+          {
+            path: 'management/market/position/:id',
+            title: formatMessage({ id: 'tenantAdmin.marketPositionList' }),
+            element: (
+              <PositionDetail
+                baseUrl={baseUrl}
+                listMode="market"
+                listPath={TENANT_ROUTE.management.marketPosition}
+                apis={Object.assign({}, apis.talentSaas.tenant.position, {
+                  orgList: apis.tenant.orgList,
+                  employeeList: apis.talentSaas.tenant.employee.list
+                })}
+              >
+                {({ title, extra, children, noPadding }) => (
+                  <Permissions request={TENANT_ADMIN_PERMISSIONS.marketPosition} type="error">
+                    <Page back title={title} extra={extra} noPadding={noPadding}>
+                      {noPadding ? ({ className, render }) => render({ className, children }) : children}
+                    </Page>
+                  </Permissions>
+                )}
+              </PositionDetail>
+            )
+          },
+          {
+            path: 'management/market/position',
+            title: formatMessage({ id: 'tenantAdmin.marketPositionList' }),
+            elementProps: {
+              apis: positionApis,
+              baseUrl,
+              listMode: 'market',
+              listPath: TENANT_ROUTE.management.marketPosition,
+              withInsightBanner: false,
+              onDetail: ({ colItem }) => navigate(href(TENANT_ROUTE.management.marketPositionDetail(colItem.id))),
+              children: ({ listKey, ...renderProps }) => (
+                <Permissions request={TENANT_ADMIN_PERMISSIONS.marketPosition} type="error">
+                  <Page title={formatMessage({ id: 'tenantAdmin.marketPositionList' })}>
+                    <TablePageRender key={listKey} {...renderProps} withPage={false} />
+                  </Page>
+                </Permissions>
+              )
+            },
+            loader: () => import('@components/Position')
+          },
+          {
+            path: 'management/market/employee/:id',
+            title: formatMessage({ id: 'tenantAdmin.marketEmployeeDetail' }),
+            element: (
+              <Permissions request={TENANT_ADMIN_PERMISSIONS.marketEmployee} type="error">
+                <Page title={formatMessage({ id: 'tenantAdmin.marketEmployeeDetail' })} back extra={<PrintButton contentRef={profileRef}>{formatMessage({ id: 'tenantAdmin.export' })}</PrintButton>}>
+                  <div ref={profileRef}>
+                    <TalentProfile
+                      baseUrl={baseUrl}
+                      hideReadiness
+                      hideProfileData
+                      positionPath="management/market/position"
+                      apis={Object.assign({}, apis.talentSaas.tenant.employee, {
+                        positionList: apis.talentSaas.tenant.position.list,
+                        parseResume: apis.talentSaas.tenant.resume.parseFileId,
+                        orgList: apis.tenant.orgList
+                      })}
+                    />
+                  </div>
+                </Page>
+              </Permissions>
+            )
+          },
+          {
+            path: 'management/market/employee',
+            title: formatMessage({ id: 'tenantAdmin.marketEmployeeList' }),
+            elementProps: {
+              listMode: 'market',
+              withPeopleReadiness: false,
+              apis: employeeApis,
+              onDetail: ({ colItem }) => navigate(href(TENANT_ROUTE.management.marketEmployeeDetail(colItem.id))),
+              onPositionDetail: ({ colItem }) => {
+                const positionId = colItem.options?.position?.id || colItem.options?.position;
+                if (positionId) {
+                  navigate(href(TENANT_ROUTE.management.marketPositionDetail(positionId)));
+                }
+              },
+              children: renderProps => (
+                <Permissions request={TENANT_ADMIN_PERMISSIONS.marketEmployee} type="error">
+                  <Page title={formatMessage({ id: 'tenantAdmin.marketEmployeeList' })}>
+                    <TablePageRender {...renderProps} withPage={false} />
+                  </Page>
+                </Permissions>
+              )
+            },
+            loader: () => import('@components/Employee')
+          },
+          {
+            path: 'management/market',
+            title: formatMessage({ id: 'tenantAdmin.internalTalentMarket' }),
+            element: (
+              <Permissions request={TENANT_ADMIN_PERMISSIONS.talentMarketplace} type="error">
+                <Page>
+                  <TalentMarket baseUrl={baseUrl} apis={apis.talentSaas.tenant.market} onMoreProfile={() => navigate(href(TENANT_ROUTE.management.marketEmployee))} />
+                </Page>
+              </Permissions>
+            )
+          },
+          {
+            path: 'management/talent-review/*',
+            title: 'TalentReview',
+            elementProps: {
+              baseUrl: `${baseUrl}/management/talent-review`,
+              permissions: TENANT_ADMIN_PERMISSIONS
+            },
+            loader: () => import('@components/TalentReview')
+          },
+
+          // ——— 人才发展 /development ———
+          capabilities?.appManager && {
+            path: 'development/ext/:appName/*',
+            title: 'SubApp',
+            element: <SubAppPage baseUrl={baseUrl} routePrefix="development/ext" />
+          },
+
+          // ——— 通用 ———
           capabilities?.appManager && {
             path: 'apps',
             title: formatMessage({ id: 'tenantAdmin.appCenter' }),
@@ -300,25 +439,10 @@ const TenantAdmin = createWithRemoteLoader({
               </Permissions>
             )
           },
-          // 左菜单展示的子应用页面：/ext/{应用}/{菜单}[/子路径]，菜单与权限由应用中心 centerMenus 裁剪
-          capabilities?.appManager && {
-            path: 'ext/:appName/*',
-            title: 'SubApp',
-            element: <SubAppPage baseUrl={baseUrl} />
-          },
           {
             path: 'hiring/*',
             title: 'Hiring',
             loader: () => import('@components/TenantHiring')
-          },
-          {
-            path: 'talent-review/*',
-            title: 'TalentReview',
-            elementProps: {
-              baseUrl: `${baseUrl}/talent-review`,
-              permissions: TENANT_ADMIN_PERMISSIONS
-            },
-            loader: () => import('@components/TalentReview')
           },
           {
             path: 'setting/company',
@@ -343,7 +467,10 @@ const TenantAdmin = createWithRemoteLoader({
             path: 'setting/permission',
             title: 'Setting/Permission',
             element: <Setting.Permission baseUrl={`${baseUrl}/setting`}>{({ title, children }) => <Page title={title}>{children}</Page>}</Setting.Permission>
-          }
+          },
+
+          // 旧路径兼容（放最后，避免盖住新路由）
+          ...legacyRedirects(baseUrl)
         ].filter(Boolean)}
       />
     );

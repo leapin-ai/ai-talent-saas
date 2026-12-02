@@ -189,6 +189,8 @@ const createHarness = async ({ failPaths = [], responseByPath = {} } = {}) => {
     requirement: DataTypes.TEXT,
     language: DataTypes.STRING,
     tenantId: DataTypes.INTEGER,
+    tenantOrgId: DataTypes.STRING,
+    status: { type: DataTypes.STRING(16), allowNull: false, defaultValue: 'draft' },
     assessmentStatus: { type: DataTypes.STRING(32), allowNull: false, defaultValue: 'pending' }
   });
   models.employee = sequelize.define('employee', { name: DataTypes.STRING, email: DataTypes.STRING, tenantUserId: DataTypes.STRING, tenantId: DataTypes.INTEGER });
@@ -214,7 +216,14 @@ const createHarness = async ({ failPaths = [], responseByPath = {} } = {}) => {
     READINESS_PUBLISH_POLL_INTERVAL: 5,
     ALI_ASR_APP_KEY: 'test-app-key'
   });
-  fastify.decorate('tenant', { models: { user: models.tenantUser } });
+  fastify.decorate('tenant', {
+    models: { user: models.tenantUser },
+    services: {
+      org: {
+        enums: async (_auth, { ids = [] } = {}) => (ids || []).filter(Boolean).map(id => ({ value: String(id), description: `org-${id}` }))
+      }
+    }
+  });
   fastify.decorate('fileManager', { services: { getFileUrl: async ({ id }) => `http://files.example.com/${id}` } });
 
   // ---- 假 AI 面试（open-api/admin）：记录调用，转数字人第一次返回 created、之后 existed ----
@@ -228,6 +237,26 @@ const createHarness = async ({ failPaths = [], responseByPath = {} } = {}) => {
   let failProject = false;
   let failDigital = false;
   const aiServices = {
+    // 新建岗位开 readiness 时 createRun 会调 position.create
+    position: {
+      create: async ({ tenantId }, data) => {
+        if (!data?.tenantOrgId) {
+          throw new Error('组织部门不能为空');
+        }
+        if ((await models.position.count({ where: { name: data.name, tenantId } })) > 0) {
+          throw new Error('名称不能重复');
+        }
+        return models.position.create({
+          name: data.name,
+          description: data.description || '',
+          language: data.language || 'zh-CN',
+          tenantId,
+          tenantOrgId: String(data.tenantOrgId),
+          status: data.status || 'draft',
+          assessmentStatus: data.assessmentStatus || 'pending'
+        });
+      }
+    },
     talentReviewSetting: {
       detail: async () => ({ clientId: 'c1', url: 'http://ai.example.com' }),
       getCredentials: async () => ({ apiUrl: 'http://ai.example.com/api/v1', origin: 'http://ai.example.com' }),
@@ -327,7 +356,9 @@ const createHarness = async ({ failPaths = [], responseByPath = {} } = {}) => {
       return [];
     }
   };
+  // 保留前面的 position.create（新建岗位开 readiness）；此处只补 skillAnalysisSave
   aiServices.position = {
+    ...aiServices.position,
     skillAnalysisSave: async (auth, payload) => {
       roleApplyCalls.skillAnalysisSave.push({ auth, payload });
       return { id: `sa-${roleApplyCalls.skillAnalysisSave.length}` };
@@ -500,6 +531,43 @@ const runToManagerConfirm = async h => {
   await h.settle();
   return id;
 };
+
+test('新建岗位开 readiness：须选部门并创建 position，流程挂上 positionId，列表可见', async () => {
+  const h = await createHarness();
+  try {
+    await assert.rejects(
+      () =>
+        h.readiness.createRun(h.auth, {
+          roleName: '产品经理',
+          jd: '负责产品规划',
+          language: 'zh-CN',
+          hasStaffQuestionnaire: false
+        }),
+      /须选择组织部门/
+    );
+
+    const created = await h.readiness.createRun(h.auth, {
+      roleName: '产品经理',
+      jd: '负责产品规划',
+      language: 'zh-CN',
+      tenantOrgId: 'org-1',
+      hasStaffQuestionnaire: false
+    });
+    assert.ok(created.positionId);
+    const position = await h.models.position.findByPk(created.positionId);
+    assert.equal(position.name, '产品经理');
+    assert.equal(position.description, '负责产品规划');
+    assert.equal(String(position.tenantOrgId), 'org-1');
+    assert.equal(position.status, 'draft');
+    assert.equal(position.assessmentStatus, 'interviews_in_progress');
+
+    const run = await h.models.readinessRun.findByPk(created.id);
+    assert.equal(String(run.positionId), String(created.positionId));
+    assert.equal(run.roleName, '产品经理');
+  } finally {
+    await h.close();
+  }
+});
 
 test('创建流程：draft 任务按 input.path/params 调用上游，补全 callback_url，日志完整，经理问卷生成后阻塞等确认', async () => {
   const h = await createHarness();
@@ -1534,14 +1602,15 @@ test('预览面试项目：发布后返回项目详情与远程组件地址；�
   }
 });
 
-test('数字人：确认时选哪个就用哪个；列表按流程语言排序；所选数字人不属于该客户时发布失败', async () => {
+test('数字人：确认时选哪个就用哪个；列表保持上游顺序；所选数字人不属于该客户时发布失败', async () => {
   const h = await createHarness();
   try {
     const id = await runToManagerConfirm(h);
     const { pageData } = await h.readiness.listDigitals(h.auth, { runId: id });
+    // 数字人已多语言，不再按流程语言把 zh 排到前面；保持 adminListDigitals 原序
     assert.deepEqual(pageData, [
-      { id: 'd-zh', name: '小智', language: 'zh-CN' },
-      { id: 'd-en', name: 'Emma', language: 'en-US' }
+      { id: 'd-en', name: 'Emma', language: 'en-US' },
+      { id: 'd-zh', name: '小智', language: 'zh-CN' }
     ]);
 
     await h.readiness.confirm(h.auth, { runId: id, kind: 'manager', deadline: h.deadline, digitalId: 'd-missing' });
@@ -1717,7 +1786,7 @@ test('确认邮件：指定语言时邮件与链接固定该语言；不指定�
   }
 });
 
-test('确认邮件：多个收件人共用一条链接，任意一人确认即生效，其余人再确认会被拒绝', async () => {
+test('确认邮件：可发给多名收件人，任意一人确认即锁定，其余人再确认提示数据已过期', async () => {
   const h = await createHarness();
   try {
     const id = await runToManagerConfirm(h);
@@ -1733,15 +1802,17 @@ test('确认邮件：多个收件人共用一条链接，任意一人确认即�
     assert.equal(result.failed[0].email, 'bad@x.com');
     assert.equal(h.mails.length, 2);
     const urls = h.mails.map(mail => mail.props.sharedConfirmUrl);
-    assert.equal(new Set(urls).size, 1);
+    // 每位收件人单独签发短链（payload 含 email），链接互不相同
+    assert.equal(new Set(urls).size, 2);
     assert.match(urls[0], /^http:\/\/192\.168\.1\.10:3040\/readiness-confirm\?code=/);
     assert.equal(h.mails[0].code, 'READINESSCONFIRM[zh-CN]');
     assert.equal(new URL(urls[0]).searchParams.get('lang'), 'zh-CN');
     const batch = await h.models.readinessSendBatch.findOne({ where: { kind: 'confirm:manager' } });
     assert.deepEqual(batch.runIds, [String(id)]);
 
-    const code = new URL(urls[0]).searchParams.get('code');
-    const detail = await h.confirmService().publicDetail({ code });
+    const codeA = new URL(urls[0]).searchParams.get('code');
+    const codeB = new URL(urls[1]).searchParams.get('code');
+    const detail = await h.confirmService().publicDetail({ code: codeA });
     assert.equal(detail.items.length, 1);
     assert.equal(detail.items[0].confirmed, false);
     assert.equal(detail.items[0].roleName, '前端工程师');
@@ -1750,12 +1821,15 @@ test('确认邮件：多个收件人共用一条链接，任意一人确认即�
     assert.deepEqual(detail.items[0].schema.blocks[0].list[1].visibleWhen, { logic: 'and', conditions: [{ field: 'Q01', operator: 'in', value: ['A'] }] });
     assert.equal(detail.items[0].interview.length, 1);
 
-    await assert.rejects(() => h.confirmService().publicConfirm({ code, deadline: '', key: detail.items[0].key }), /请填写问卷截止日期/);
-    // 并发确认：谁先到谁生效，恰好一个成功
-    const results = await Promise.allSettled([h.confirmService().publicConfirm({ code, deadline: h.deadline, key: detail.items[0].key }), h.confirmService().publicConfirm({ code, deadline: h.deadline, key: detail.items[0].key })]);
+    await assert.rejects(() => h.confirmService().publicConfirm({ code: codeA, deadline: '', key: detail.items[0].key }), /请填写问卷截止日期/);
+    // 并发确认：谁先到谁生效，恰好一个成功；失败者提示数据已过期
+    const results = await Promise.allSettled([
+      h.confirmService().publicConfirm({ code: codeA, deadline: h.deadline, key: detail.items[0].key }),
+      h.confirmService().publicConfirm({ code: codeB, deadline: h.deadline, key: detail.items[0].key })
+    ]);
     assert.equal(results.filter(item => item.status === 'fulfilled').length, 1);
     const rejected = results.find(item => item.status === 'rejected');
-    assert.match(rejected.reason.message, /已被确认/);
+    assert.match(rejected.reason.message, /数据已过期/);
 
     await h.settle();
     assert.equal((await h.reload(id)).stage, 'manager_send');
@@ -1763,11 +1837,45 @@ test('确认邮件：多个收件人共用一条链接，任意一人确认即�
     assert.equal(confirmed.output.via, 'email');
     assert.equal(confirmed.output.deadline, h.deadline);
     // 确认后再打开链接：已确认状态，题目仍可预览
-    const after = await h.confirmService().publicDetail({ code });
+    const after = await h.confirmService().publicDetail({ code: codeB });
     assert.equal(after.items[0].confirmed, true);
     assert.equal(after.items[0].deadline, h.deadline);
     assert.equal(after.items[0].fieldCount, 2);
     assert.equal(after.items[0].schema.blocks[0].list.length, 2);
+  } finally {
+    await h.close();
+  }
+});
+
+test('确认邮件：驳回也锁定结果，其他人再确认或驳回提示数据已过期；管理员仍可直接确认', async () => {
+  const h = await createHarness();
+  try {
+    const id = await runToManagerConfirm(h);
+    await h.confirmService().sendMails(h.auth, {
+      runId: id,
+      kind: 'manager',
+      digitalId: h.digitalId,
+      recipients: [{ email: 'a@x.com' }, { email: 'b@x.com' }],
+      language: 'zh-CN'
+    });
+    const codeA = new URL(h.mails[0].props.sharedConfirmUrl).searchParams.get('code');
+    const codeB = new URL(h.mails[1].props.sharedConfirmUrl).searchParams.get('code');
+    const detail = await h.confirmService().publicDetail({ code: codeA });
+    const key = detail.items[0].key;
+
+    await h.confirmService().publicReject({ code: codeA, comment: '题目需调整', key });
+    const afterReject = await h.confirmService().publicDetail({ code: codeB });
+    assert.equal(afterReject.items[0].rejected, true);
+    assert.equal(afterReject.items[0].rejectComment, '题目需调整');
+    assert.equal((await h.reload(id)).stage, 'manager_confirm');
+
+    await assert.rejects(() => h.confirmService().publicReject({ code: codeB, comment: '再驳一次', key }), /数据已过期/);
+    await assert.rejects(() => h.confirmService().publicConfirm({ code: codeB, deadline: h.deadline, key }), /数据已过期/);
+
+    // 管理员可覆盖驳回并确认
+    await h.readiness.confirm(h.auth, { runId: id, kind: 'manager', deadline: h.deadline, digitalId: h.digitalId });
+    await h.settle();
+    assert.equal((await h.reload(id)).stage, 'manager_send');
   } finally {
     await h.close();
   }

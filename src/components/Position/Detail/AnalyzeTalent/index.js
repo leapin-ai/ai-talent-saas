@@ -150,7 +150,7 @@ const AnalyzeTalent = createWithRemoteLoader({
       if (!item?.id) {
         return;
       }
-      navigate(`${baseUrl}/profile/${item.id}`);
+      navigate(`${baseUrl}/strategy/employee/${item.id}`);
     };
 
     const listApi = useMemo(() => {
