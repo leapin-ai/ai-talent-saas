@@ -1,82 +1,114 @@
 @use '~@kne/responsive-utils/scss' as resp;
 
-.row {
-  align-items: stretch;
+/* 对齐设计稿 RoleReadiness .rr-preview */
+.preview {
+  width: 100%;
+  margin-bottom: 12px;
+  box-sizing: border-box;
 }
 
-.col {
-  display: flex;
+.grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  width: 100%;
+  box-sizing: border-box;
 }
 
 .card {
-  flex: 1 1 auto;
-  width: 100%;
-  height: 100%;
   display: flex;
   flex-direction: column;
+  gap: 8px;
+  min-height: 88px;
+  padding: 14px 16px;
+  border: 1px solid var(--ant-color-border, #e2e8f0);
+  border-radius: 12px;
+  background: var(--ant-color-bg-container, #fff);
+  text-align: left;
   cursor: pointer;
-  transition: background-color 0.2s ease;
+  transition:
+    border-color 0.15s ease,
+    background 0.15s ease;
+  box-sizing: border-box;
+}
 
-  &.active {
-    background: color-mix(in srgb, var(--primary-color) 6%, #fff);
-  }
+.card:hover {
+  border-color: color-mix(in srgb, var(--primary-color, #4183f0) 35%, #fff);
+}
 
-  &:global(.ant-card) :global(.ant-card-body) {
-    flex: 1 1 auto;
-    display: flex;
-    flex-direction: column;
-    padding: 10px 14px;
-  }
+.card.active {
+  border-color: var(--primary-color, #4183f0);
+  background: color-mix(in srgb, var(--primary-color, #4183f0) 6%, #fff);
+}
 
-  :global(.ant-statistic) {
-    flex: 1 1 auto;
-    display: flex;
-    flex-direction: column-reverse;
-    justify-content: space-between;
-    height: 100%;
-    gap: 2px;
-  }
+.cardTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
 
-  :global(.ant-statistic-header) {
-    padding-bottom: 0;
-  }
+.tag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 92px;
+  min-width: 92px;
+  max-width: 92px;
+  height: 26px;
+  padding: 0 6px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+}
 
-  :global(.ant-statistic-title) {
-    margin-bottom: 0;
-    padding-bottom: 1px;
-    overflow: hidden;
-    font-size: 12px;
-    line-height: 18px;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
+.tag-high {
+  color: #0f766e;
+  background: #ccfbf1;
+}
 
-  :global(.ant-statistic-content) {
-    font-size: 22px;
-    line-height: 28px;
-  }
+.tag-medium {
+  color: #1d4ed8;
+  background: #dbeafe;
+}
+
+.tag-low {
+  color: #0369a1;
+  background: #e0f2fe;
+}
+
+.tag-unpublished {
+  color: #64748b;
+  background: #f1f5f9;
+}
+
+.count {
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--ant-color-text, #0f172a);
+  font-variant-numeric: tabular-nums;
+}
+
+.names {
+  margin: 0;
+  min-height: 36px;
+  color: var(--ant-color-text-secondary, #64748b);
+  font-size: 12px;
+  line-height: 18px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-word;
 }
 
 @include resp.mobile-container {
-  .col {
-    flex: 0 0 50%;
-    max-width: 50%;
+  .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-}
-
-.titleTip {
-  cursor: help;
-  border-bottom: 1px dashed currentColor;
-}
-
-.valueChange :global(.ant-statistic-content) {
-  color: #4654d9;
-}
-
-.valueHigh :global(.ant-statistic-content) {
-  color: #cc4b4b;
-}
-
-.valueRemaining :global(.ant-statistic-content) {
-  color: #edb80c;
 }

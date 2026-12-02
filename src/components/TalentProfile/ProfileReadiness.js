@@ -53,22 +53,33 @@ const resolveStatus = row => {
 };
 
 const STATUS_META = {
-  critical: { tone: 'status-critical', labelKey: 'talentProfile.statusCritical' },
-  gap: { tone: 'status-gap', labelKey: 'talentProfile.statusGap' },
-  onTarget: { tone: 'status-on-target', labelKey: 'talentProfile.statusOnTarget' },
-  above: { tone: 'status-above', labelKey: 'talentProfile.statusAbove' },
+  critical: { tone: 'status-critical', labelKey: 'talentProfile.statusBuilding' },
+  gap: { tone: 'status-gap', labelKey: 'talentProfile.statusBuilding' },
+  onTarget: { tone: 'status-on-target', labelKey: 'talentProfile.statusOnTrack' },
+  above: { tone: 'status-above', labelKey: 'talentProfile.statusAhead' },
   unknown: { tone: 'status-unknown', labelKey: 'talentProfile.statusUnknown' }
 };
 
-const STATUS_FILTER_KEYS = ['critical', 'gap', 'onTarget', 'above', 'unknown'];
+// 筛选条与设计稿一致：领先 / 正轨 / 建设中 / 未知（建设中=严重差距+差距）
+const STATUS_FILTER_KEYS = ['ahead', 'on_track', 'building', 'unknown'];
 
-// 顶部指标一次筛多个状态
-const METRIC_STATUS_GROUPS = {
-  belowTarget: ['critical', 'gap'],
-  atOrAbove: ['onTarget', 'above']
+const STATUS_FILTER_META = {
+  ahead: { tone: 'status-above', labelKey: 'talentProfile.statusAhead', statuses: ['above'] },
+  on_track: { tone: 'status-on-target', labelKey: 'talentProfile.statusOnTrack', statuses: ['onTarget'] },
+  building: { tone: 'status-gap', labelKey: 'talentProfile.statusBuilding', statuses: ['critical', 'gap'] },
+  unknown: { tone: 'status-unknown', labelKey: 'talentProfile.statusUnknown', statuses: ['unknown'] }
 };
 
-const resolveFilterStatuses = filter => METRIC_STATUS_GROUPS[filter] || [filter];
+// 顶部指标 / 筛选一次可对应多个底层状态
+const METRIC_STATUS_GROUPS = {
+  belowTarget: ['critical', 'gap'],
+  atOrAbove: ['onTarget', 'above'],
+  ahead: STATUS_FILTER_META.ahead.statuses,
+  on_track: STATUS_FILTER_META.on_track.statuses,
+  building: STATUS_FILTER_META.building.statuses
+};
+
+const resolveFilterStatuses = filter => METRIC_STATUS_GROUPS[filter] || STATUS_FILTER_META[filter]?.statuses || [filter];
 
 const CONFIDENCE_KEYS = {
   high: 'talentProfile.confidenceHigh',
@@ -372,21 +383,34 @@ const ProfileReadiness = createWithRemoteLoader({
       });
     }, [rows, overrideSkillRows, effectiveAnalysis, hasDraftSkills]);
 
-    const statusCounts = useMemo(() => {
-      const counts = STATUS_FILTER_KEYS.reduce((acc, key) => Object.assign(acc, { [key]: 0 }), {});
+    const rawStatusCounts = useMemo(() => {
+      const counts = { critical: 0, gap: 0, onTarget: 0, above: 0, unknown: 0 };
       (displayRows || []).forEach(item => {
-        counts[resolveStatus(item)] += 1;
+        const key = resolveStatus(item);
+        if (counts[key] != null) {
+          counts[key] += 1;
+        }
       });
       return counts;
     }, [displayRows]);
 
-    // 关键差距 / 达标或以上 只按未来任务状态实时计算，不读 skillAnalysis.metrics 里存的值
+    const statusCounts = useMemo(
+      () => ({
+        ahead: rawStatusCounts.above,
+        on_track: rawStatusCounts.onTarget,
+        building: rawStatusCounts.critical + rawStatusCounts.gap,
+        unknown: rawStatusCounts.unknown
+      }),
+      [rawStatusCounts]
+    );
+
+    // 建设中 / 已对齐 只按未来任务状态实时计算，不读 skillAnalysis.metrics 里存的值
     const taskMetrics = useMemo(
       () => ({
-        criticalGaps: statusCounts.critical + statusCounts.gap,
-        atOrAbove: statusCounts.onTarget + statusCounts.above
+        criticalGaps: rawStatusCounts.critical + rawStatusCounts.gap,
+        atOrAbove: rawStatusCounts.onTarget + rawStatusCounts.above
       }),
-      [statusCounts]
+      [rawStatusCounts]
     );
     const displayMetrics = Object.assign({}, metrics, taskMetrics);
 
@@ -975,7 +999,14 @@ const ProfileReadiness = createWithRemoteLoader({
               {(displayRows || []).length ? (
                 <div className={style['status-filters']}>
                   {[{ key: 'all', label: formatMessage({ id: 'talentProfile.statusFilterAll' }), count: (displayRows || []).length }]
-                    .concat(STATUS_FILTER_KEYS.map(key => ({ key, label: formatMessage({ id: STATUS_META[key].labelKey }), count: statusCounts[key], tone: STATUS_META[key].tone })))
+                    .concat(
+                      STATUS_FILTER_KEYS.map(key => ({
+                        key,
+                        label: formatMessage({ id: STATUS_FILTER_META[key].labelKey }),
+                        count: statusCounts[key],
+                        tone: STATUS_FILTER_META[key].tone
+                      }))
+                    )
                     .map(item => {
                       const selected = item.key === 'all' ? statusFilter === 'all' : statusFilter !== 'all' && resolveFilterStatuses(statusFilter).includes(item.key);
                       return (

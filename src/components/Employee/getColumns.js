@@ -1,4 +1,67 @@
-const getColumns = ({ onDetail, onPositionDetail, addressRender, formatMessage }) => {
+import React from 'react';
+import { PersonCell, ReadinessBar, CompletionRing, ProgressTag } from './PeopleReadinessCells';
+
+const resolvePositionMeta = (item, data = {}) => {
+  const positionId = item.options?.position?.id || item.options?.position;
+  if (!positionId) {
+    return { positionName: null, departmentName: null };
+  }
+  const position = data.positionEnums?.find(target => String(target.value) === String(positionId));
+  const positionName = position?.description || item.options?.position?.name || null;
+  if (!position?.tenantOrgId) {
+    return { positionName, departmentName: null };
+  }
+  const org = data.orgEnums?.find(target => String(target.value) === String(position.tenantOrgId));
+  return { positionName, departmentName: org?.description || null };
+};
+
+const getPeopleReadinessColumns = ({ onDetail, formatMessage, Avatar }) => {
+  return [
+    {
+      name: 'person',
+      title: formatMessage({ id: 'employee.peopleReadiness.col.name' }),
+      type: 'other',
+      width: 220,
+      getValueOf: (item, { context } = {}) => {
+        const { positionName, departmentName } = resolvePositionMeta(item, context?.data || {});
+        const subtitle = [positionName, departmentName].filter(Boolean).join(' · ');
+        return <PersonCell Avatar={Avatar} item={item} subtitle={subtitle || null} onOpen={row => onDetail && onDetail({ colItem: row })} />;
+      }
+    },
+    {
+      name: 'readiness',
+      title: formatMessage({ id: 'employee.peopleReadiness.col.readiness' }),
+      type: 'other',
+      getValueOf: item => {
+        const show = (item.lastAssessment === 'assessed' || item.lastAssessment === 'outdated') && item.positionPublished !== false && item.readiness != null && item.readiness !== '';
+        return <ReadinessBar value={item.readiness} show={show} />;
+      }
+    },
+    {
+      name: 'profileCompletion',
+      title: formatMessage({ id: 'employee.peopleReadiness.col.profile' }),
+      type: 'other',
+      width: 140,
+      getValueOf: item => {
+        const show = item.lastAssessment !== 'never' && item.lastAssessment !== 'inProgress';
+        return <CompletionRing value={item.profileCompletionPercent} show={show} />;
+      }
+    },
+    {
+      name: 'progress',
+      title: formatMessage({ id: 'employee.peopleReadiness.col.progress' }),
+      type: 'other',
+      width: 120,
+      getValueOf: item => <ProgressTag item={item} />
+    }
+  ];
+};
+
+const getColumns = ({ onDetail, onPositionDetail, addressRender, formatMessage, withPeopleReadiness, Avatar }) => {
+  if (withPeopleReadiness) {
+    return getPeopleReadinessColumns({ onDetail, formatMessage, Avatar });
+  }
+
   return [
     {
       name: 'avatar',
@@ -107,4 +170,4 @@ const getColumns = ({ onDetail, onPositionDetail, addressRender, formatMessage }
   ];
 };
 
-module.exports = getColumns;
+export default getColumns;

@@ -332,14 +332,18 @@ const ReadinessFlows = createWithRemoteLoader({
       }
     ];
 
-    const renderCards = ({ dataSource = [], renderToolbar, getSelectionProps, getRowKey }) => (
+    const renderCards = ({ dataSource = [], renderToolbar, getSelectionProps, getRowKey, empty }) => (
       <div>
-        {renderToolbar?.()}
-        <div className={flowsStyle.grid}>
-          {dataSource.map(item => (
-            <FlowCard key={getRowKey(item)} t={t} item={item} selection={getSelectionProps?.(item)} busy={busyKey === String(item.id) || busyKey === 'batch'} onOpen={row => onOpenDetail?.(String(row.id))} onTodoAction={onTodoAction} />
-          ))}
-        </div>
+        {dataSource.length > 0 ? renderToolbar?.() : null}
+        {dataSource.length === 0 ? (
+          empty
+        ) : (
+          <div className={flowsStyle.grid}>
+            {dataSource.map(item => (
+              <FlowCard key={getRowKey(item)} t={t} item={item} selection={getSelectionProps?.(item)} busy={busyKey === String(item.id) || busyKey === 'batch'} onOpen={row => onOpenDetail?.(String(row.id))} onTodoAction={onTodoAction} />
+            ))}
+          </div>
+        )}
       </div>
     );
 

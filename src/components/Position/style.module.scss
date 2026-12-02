@@ -10,3 +10,45 @@
     background: var(--ant-color-error-bg-hover, #ffece8) !important;
   }
 }
+
+.roleMeta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.roleName {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--primary-color, #4183f0);
+  font: inherit;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+
+.roleName:hover {
+  text-decoration: underline;
+}
+
+.roleSub {
+  color: var(--ant-color-text-secondary, #64748b);
+  font-size: 12px;
+  line-height: 18px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.statusAssess {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.statusPeople {
+  font-variant-numeric: tabular-nums;
+  opacity: 0.85;
+}

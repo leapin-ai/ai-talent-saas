@@ -7,6 +7,11 @@
   vertical-align: middle;
 }
 
+.stretch {
+  width: 100%;
+  max-width: none;
+}
+
 .bar {
   display: flex;
   width: 100%;

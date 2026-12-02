@@ -1,4 +1,5 @@
 import React from 'react';
+import classnames from 'classnames';
 import { useIntl } from '@kne/react-intl';
 import style from './aiMixCell.module.scss';
 
@@ -8,7 +9,7 @@ const SEGMENTS = [
   { key: 'humanLed', color: '#f59e0b' }
 ];
 
-const AiMixCell = ({ value }) => {
+const AiMixCell = ({ value, className, stretch }) => {
   const { formatMessage } = useIntl();
   if (!value || !value.total) {
     return <span className={style.empty}>—</span>;
@@ -17,7 +18,7 @@ const AiMixCell = ({ value }) => {
   const title = SEGMENTS.map(item => `${formatMessage({ id: `position.aiMix.${item.key}` })} ${value[item.key]}%`).join(' / ');
 
   return (
-    <div className={style.root} title={title}>
+    <div className={classnames(style.root, stretch && style.stretch, className)} title={title}>
       <span className={style.bar}>
         {SEGMENTS.map(item => {
           const percent = value[item.key] || 0;

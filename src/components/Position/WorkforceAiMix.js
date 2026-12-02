@@ -219,7 +219,8 @@ const WorkforceAiMix = createWithRemoteLoader({
       };
     }, [ajax, apis?.workforceAiMix, orgIds]);
 
-    const roles = useMemo(() => (data?.roles || []).filter(item => item.total > 0).sort((a, b) => (b.aiEfficiencyGain || 0) - (a.aiEfficiencyGain || 0) || b.total - a.total), [data]);
+    // 按岗位列表只展示已评估；未评估仍计入整体 mix.unassessed，不出现在右侧行
+    const roles = useMemo(() => (data?.roles || []).filter(item => item.total > 0 && sumAssessed(item) > 0).sort((a, b) => (b.aiEfficiencyGain || 0) - (a.aiEfficiencyGain || 0) || b.total - a.total), [data]);
     const maxGain = useMemo(() => roles.reduce((max, role) => Math.max(max, role.aiEfficiencyGain || 0), 0), [roles]);
 
     if (!apis?.workforceAiMix) {
@@ -284,14 +285,13 @@ const WorkforceAiMix = createWithRemoteLoader({
                       <span className={style['role-head-capacity']}>{formatMessage({ id: 'position.aiMix.capacityByRole' })}</span>
                     </div>
                     {roles.map(role => {
-                      const assessed = sumAssessed(role) > 0;
                       const hasGain = role.aiEfficiencyGain != null;
                       return (
-                        <div className={classnames(style['role-row'], !assessed && style['role-row-muted'])} key={role.id}>
+                        <div className={style['role-row']} key={role.id}>
                           <span className={style['role-name']} title={role.name}>
                             {role.name}
                           </span>
-                          {assessed ? <StackedBar role={role} formatMessage={formatMessage} /> : <span className={style['stack-empty']}>{formatMessage({ id: 'position.aiMix.unassessed' })}</span>}
+                          <StackedBar role={role} formatMessage={formatMessage} />
                           <span className={style['capacity-cell']}>
                             <span className={style['capacity-track']}>{hasGain ? <span className={style['capacity-bar']} style={{ width: `${maxGain ? (role.aiEfficiencyGain / maxGain) * 100 : 0}%` }} /> : null}</span>
                             <span className={classnames(style['role-total'], hasGain && style['role-total-value'])}>

@@ -151,6 +151,7 @@ const TaskValueEffortChart = ({ points, focusedId = null, onPointClick }) => {
         <div className={style.yaxis} aria-hidden="true">
           <span>{formatMessage({ id: 'position.taskValueEffortHigh' })}</span>
           <span className={style['axis-title']}>{formatMessage({ id: 'position.taskValueEffortAxisEffort' })}</span>
+          <span>{formatMessage({ id: 'position.taskValueEffortLow' })}</span>
         </div>
         <div className={style['plot-wrap']}>
           <div className={style.plot} role="group" aria-label={`${formatMessage({ id: 'position.taskValueEffortAxisValue' })} / ${formatMessage({ id: 'position.taskValueEffortAxisEffort' })}`} onMouseLeave={() => setHover(null)}>
