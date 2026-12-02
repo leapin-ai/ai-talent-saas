@@ -12,9 +12,9 @@ export const buildConfirmBody = ({ kind, personId }, formData) => ({
   digitalId: formData.digitalId
 });
 
-/** 邮件模式入参：可一次带多份 targets，共用一封邮件与一个入口链接 */
-export const buildConfirmMailBody = (targets, formData, { singleRecipient = false } = {}) => {
-  const emails = singleRecipient ? [formData.email].filter(Boolean) : formData.emails || [];
+/** 邮件模式入参：可一次带多份 targets；多名收件人各自收到带本人邮箱的确认链接 */
+export const buildConfirmMailBody = (targets, formData) => {
+  const emails = formData.emails || [];
   return {
     targets: (targets || []).map(item => ({
       runId: String(item.runId),
@@ -27,11 +27,11 @@ export const buildConfirmMailBody = (targets, formData, { singleRecipient = fals
   };
 };
 
-/** 确认问卷弹窗表单：管理员直接确认（须填截止日期）或把确认链接发给有关人；经理问卷邮件收件人最多一人 */
+/** 确认问卷弹窗表单：管理员直接确认（须填截止日期）或把确认链接发给有关人（可多人，先到先得） */
 const ConfirmFormInner = createWithRemoteLoader({
   modules: ['components-core:FormInfo']
 })(
-  withLocale(({ remoteModules, digitals = [], batchCount = 1, singleRecipient = false }) => {
+  withLocale(({ remoteModules, digitals = [], batchCount = 1 }) => {
     const [FormInfo] = remoteModules;
     const { useFormContext, MultiField } = FormInfo;
     const { RadioGroup, Input, DatePicker, Select } = FormInfo.fields;
@@ -39,7 +39,7 @@ const ConfirmFormInner = createWithRemoteLoader({
     const { formatMessage } = useIntl();
     const t = (id, values) => formatMessage({ id: `tenantAdmin.readiness.${id}` }, values);
     const isMail = formData?.mode === 'mail';
-    const mailTip = isMail ? (singleRecipient ? (batchCount > 1 ? 'confirmMailBatchTipManager' : 'confirmMailTipManager') : batchCount > 1 ? 'confirmMailBatchTip' : 'confirmMailTip') : 'confirmDirectTip';
+    const mailTip = isMail ? (batchCount > 1 ? 'confirmMailBatchTip' : 'confirmMailTip') : 'confirmDirectTip';
 
     return (
       <Flex vertical gap={12}>
@@ -61,19 +61,9 @@ const ConfirmFormInner = createWithRemoteLoader({
         <FormInfo
           column={1}
           list={[
-            <Select
-              name="digitalId"
-              label={t('confirmDigital')}
-              rule="REQ"
-              placeholder={t('confirmDigitalPlaceholder')}
-              options={digitals.map(item => ({ label: `${item.name || item.id}${item.language ? `（${item.language}）` : ''}`, value: String(item.id) }))}
-            />,
+            <Select name="digitalId" label={t('confirmDigital')} rule="REQ" placeholder={t('confirmDigitalPlaceholder')} options={digitals.map(item => ({ label: item.name || item.id, value: String(item.id) }))} />,
             isMail ? (
-              singleRecipient ? (
-                <Input name="email" label={t('recipients')} rule="REQ EMAIL" placeholder={t('recipientsPlaceholder')} />
-              ) : (
-                <MultiField name="emails" label={t('recipients')} rule="REQ EMAIL" field={Input} placeholder={t('recipientsPlaceholder')} />
-              )
+              <MultiField name="emails" label={t('recipients')} rule="REQ EMAIL" field={Input} placeholder={t('recipientsPlaceholder')} />
             ) : (
               <DatePicker name="deadline" label={t('questionnaireDeadline')} rule="REQ" disabledDate={current => current && current.isBefore(dayjs().startOf('day'))} />
             ),

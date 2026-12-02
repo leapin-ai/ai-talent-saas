@@ -3,7 +3,7 @@
  * code 路径含分组前缀，例如 tenant-admin:strategy:position-management:view。
  *
  * - 组织人才战略 strategy：总览 / 岗位转型 / 人员就绪度
- * - 人才管理 management：内部人才市场 / 人才盘点
+ * - 人才管理 management：内部人才市场（发现 / 岗位列表 / 员工列表）/ 人才盘点
  * - 人才发展 development：AI入职（培训类应用菜单入口）
  * - 通用 general：个人档案（含 Card/Tab 显示）/ 应用中心
  * - 人员就绪度下 talent「人才」：人才详情查看（与「个人档案」分离；不再按 Card/Tab 细拆）
@@ -129,6 +129,60 @@ module.exports = {
                 {
                   name: '查看',
                   code: 'view'
+                }
+              ],
+              modules: [
+                {
+                  name: '岗位列表',
+                  code: 'position',
+                  permissions: [
+                    {
+                      name: '创建',
+                      code: 'create'
+                    },
+                    {
+                      name: '查看',
+                      code: 'view'
+                    },
+                    {
+                      name: '编辑',
+                      code: 'edit'
+                    },
+                    {
+                      name: '发布',
+                      code: 'publish'
+                    },
+                    {
+                      name: '删除',
+                      code: 'remove'
+                    }
+                  ]
+                },
+                {
+                  name: '员工列表',
+                  code: 'employee',
+                  permissions: [
+                    {
+                      name: '创建',
+                      code: 'create'
+                    },
+                    {
+                      name: '查看',
+                      code: 'view'
+                    },
+                    {
+                      name: '编辑',
+                      code: 'edit'
+                    },
+                    {
+                      name: '关联用户',
+                      code: 'link-user'
+                    },
+                    {
+                      name: '删除',
+                      code: 'remove'
+                    }
+                  ]
                 }
               ]
             },

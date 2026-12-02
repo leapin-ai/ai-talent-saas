@@ -13,14 +13,14 @@ const PriorityActions = ({ roles, baseUrl = '' }) => {
 
   const openAction = action => {
     if (action.reason === 'move') {
-      navigate(`${baseUrl}/market`);
+      navigate(`${baseUrl}/management/market`);
       return;
     }
     if (action.reason === 'hire') {
-      navigate(`${baseUrl}/employee`);
+      navigate(`${baseUrl}/strategy/employee`);
       return;
     }
-    navigate(`${baseUrl}/position/${action.roleId}`);
+    navigate(`${baseUrl}/strategy/position/${action.roleId}`);
   };
 
   return (

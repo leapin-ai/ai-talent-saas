@@ -20,6 +20,47 @@ const pickPositionName = position => {
   return position.label || position.name || '';
 };
 
+/** OpenAPI batch-add 用 libphonenumber 校验；非法号码宁可不传（有邮箱时仍可通过 emailOrPhone），避免整批失败 */
+const normalizeSyncEmail = email => {
+  if (email == null) {
+    return undefined;
+  }
+  const value = String(email).trim().toLowerCase();
+  if (!value || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) {
+    return undefined;
+  }
+  return value;
+};
+
+const normalizeSyncPhone = phone => {
+  if (phone == null) {
+    return undefined;
+  }
+  const raw = String(phone).trim();
+  if (!raw) {
+    return undefined;
+  }
+  const digits = raw.replace(/\D/g, '');
+  // 本地号（无 +）：国内 11 位补 +86；已带 86 前缀则只加 +
+  if (!raw.startsWith('+')) {
+    if (/^1\d{10}$/.test(digits)) {
+      return `+86${digits}`;
+    }
+    if (/^86\d{11}$/.test(digits)) {
+      return `+${digits}`;
+    }
+    return undefined;
+  }
+  // 国际号：压成 +digits；过滤 NANP 虚构 555（OpenAPI libphonenumber 必拒）
+  if (digits.length >= 10 && digits.length <= 15) {
+    if (/^1\d{3}555\d{4}$/.test(digits)) {
+      return undefined;
+    }
+    return `+${digits}`;
+  }
+  return undefined;
+};
+
 module.exports = fp(async (fastify, options) => {
   const { services } = fastify[options.name];
   const models = fastify[options.name].models;
@@ -296,8 +337,8 @@ module.exports = fp(async (fastify, options) => {
           orgPath,
           name: employee.name,
           employeeNo: employee.id,
-          email: employee.email || undefined,
-          phone: employee.phone || undefined,
+          email: normalizeSyncEmail(employee.email),
+          phone: normalizeSyncPhone(employee.phone),
           position: employee.position || undefined,
           isLeader
         };

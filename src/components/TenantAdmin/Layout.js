@@ -15,6 +15,7 @@ import { SubAppMenusProvider, flattenMenus } from './SubAppMenus';
 import ModuleSwitcher from './ModuleSwitcher';
 import moduleSwitcherStyle from './moduleSwitcher.module.scss';
 import { MODULE_DEVELOPMENT, MODULE_KEYS, MODULE_MANAGEMENT, MODULE_STRATEGY, firstNavigablePath, isTrainingApp, readStoredModule, resolveLandingTarget, resolveModuleFromPath, writeStoredModule } from './menuModules';
+import { TENANT_ROUTE } from './tenantRoutes';
 import {
   WorkforceMenuIcon,
   TalentsMenuIcon,
@@ -112,6 +113,8 @@ const TenantAdminMenu = ({ baseUrl, appManagerEnabled, subApps, locale, talentRe
   const navigate = useNavigate();
   const allowHome = usePermissionsPass({ request: TENANT_ADMIN_PERMISSIONS.home });
   const allowTalentMarketplace = usePermissionsPass({ request: TENANT_ADMIN_PERMISSIONS.talentMarketplace });
+  const allowMarketPosition = usePermissionsPass({ request: TENANT_ADMIN_PERMISSIONS.marketPosition });
+  const allowMarketEmployee = usePermissionsPass({ request: TENANT_ADMIN_PERMISSIONS.marketEmployee });
   const allowWorkforceOverview = usePermissionsPass({ request: TENANT_ADMIN_PERMISSIONS.workforceOverview });
   const allowPositionManagement = usePermissionsPass({ request: TENANT_ADMIN_PERMISSIONS.positionManagement });
   const allowEmployeeProfile = usePermissionsPass({ request: TENANT_ADMIN_PERMISSIONS.employeeProfile });
@@ -125,6 +128,11 @@ const TenantAdminMenu = ({ baseUrl, appManagerEnabled, subApps, locale, talentRe
 
   const t = (id, values) => formatMessage({ id: `tenantAdmin.${id}`, defaultMessage: id }, values);
 
+  const marketMenuGroup = {
+    group: 'internalTalentMarket',
+    groupLabel: t('internalTalentMarket')
+  };
+
   const talentReviewGroup = {
     group: 'talentIntelligence',
     groupLabel: t('talentIntelligence')
@@ -136,7 +144,7 @@ const TenantAdminMenu = ({ baseUrl, appManagerEnabled, subApps, locale, talentRe
         allowWorkforceOverview
           ? {
               label: t('workforceOverview'),
-              path: '/workforce',
+              path: TENANT_ROUTE.strategy.workforce,
               toolbar: true,
               icon: <WorkforceOverviewMenuIcon />
             }
@@ -144,14 +152,14 @@ const TenantAdminMenu = ({ baseUrl, appManagerEnabled, subApps, locale, talentRe
         allowPositionManagement
           ? {
               label: t('workforceReadiness'),
-              path: '/position',
+              path: TENANT_ROUTE.strategy.position,
               icon: <WorkforceMenuIcon />
             }
           : null,
         allowEmployeeProfile
           ? {
               label: t('peopleReadiness'),
-              path: '/employee',
+              path: TENANT_ROUTE.strategy.employee,
               icon: <TalentsMenuIcon />
             }
           : null
@@ -164,37 +172,51 @@ const TenantAdminMenu = ({ baseUrl, appManagerEnabled, subApps, locale, talentRe
     () =>
       [
         allowTalentMarketplace
-          ? {
-              path: '/market',
-              label: t('internalTalentMarket'),
+          ? Object.assign({}, marketMenuGroup, {
+              path: TENANT_ROUTE.management.market,
+              label: t('marketDiscover'),
               toolbar: true,
               icon: <MarketMenuIcon />
-            }
+            })
+          : null,
+        allowMarketPosition
+          ? Object.assign({}, marketMenuGroup, {
+              path: TENANT_ROUTE.management.marketPosition,
+              label: t('marketPositionList'),
+              icon: <WorkforceMenuIcon />
+            })
+          : null,
+        allowMarketEmployee
+          ? Object.assign({}, marketMenuGroup, {
+              path: TENANT_ROUTE.management.marketEmployee,
+              label: t('marketEmployeeList'),
+              icon: <TalentsMenuIcon />
+            })
           : null,
         showTalentReview
           ? Object.assign({}, talentReviewGroup, {
               label: t('talentReviewProjects'),
-              path: '/talent-review/projects',
+              path: TENANT_ROUTE.management.talentReviewProjects,
               icon: <TalentReviewProjectsMenuIcon />
             })
           : null,
         showTalentReview
           ? Object.assign({}, talentReviewGroup, {
               label: t('talentReviewParticipants'),
-              path: '/talent-review/participants',
+              path: TENANT_ROUTE.management.talentReviewParticipants,
               icon: <TalentReviewParticipantsMenuIcon />
             })
           : null,
         showTalentReview
           ? Object.assign({}, talentReviewGroup, {
               label: t('talentReviewModels'),
-              path: '/talent-review/models',
+              path: TENANT_ROUTE.management.talentReviewModels,
               icon: <TalentReviewModelsMenuIcon />
             })
           : null
       ].filter(Boolean),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [allowTalentMarketplace, showTalentReview, locale]
+    [allowTalentMarketplace, allowMarketPosition, allowMarketEmployee, showTalentReview, locale]
   );
 
   const developmentItems = useMemo(() => {
@@ -208,7 +230,7 @@ const TenantAdminMenu = ({ baseUrl, appManagerEnabled, subApps, locale, talentRe
         menu,
         parent,
         label,
-        path: `/ext/${app.name}/${menu.fullKey}`,
+        path: TENANT_ROUTE.development.ext(app.name, menu.fullKey),
         // 关联应用用 baseUrl（前端站）；勿优先 remote.url。/app 网关对 linked 走 apiBaseUrl，静态图标会 404
         icon: resolveSubAppMenuIcon(menu.icon || parent?.icon, app.baseUrl || app.remote?.url)
       }))

@@ -2,7 +2,18 @@ const myArchiveCard = code => [`tenant-admin:general:home:${code}`, `tenant-admi
 
 export const TENANT_ADMIN_PERMISSIONS = {
   home: ['tenant-admin:general:home', 'tenant-admin:general:home:view'],
+  /** 内部人才市场 · 发现页（旧入口）；列表见 marketPosition / marketEmployee */
   talentMarketplace: ['tenant-admin:management:talent-marketplace', 'tenant-admin:management:talent-marketplace:view'],
+  marketPosition: ['tenant-admin:management:talent-marketplace:position', 'tenant-admin:management:talent-marketplace:position:view'],
+  marketPositionCreate: ['tenant-admin:management:talent-marketplace:position:create'],
+  marketPositionEdit: ['tenant-admin:management:talent-marketplace:position:edit'],
+  marketPositionPublish: ['tenant-admin:management:talent-marketplace:position:publish'],
+  marketPositionRemove: ['tenant-admin:management:talent-marketplace:position:remove'],
+  marketEmployee: ['tenant-admin:management:talent-marketplace:employee', 'tenant-admin:management:talent-marketplace:employee:view'],
+  marketEmployeeCreate: ['tenant-admin:management:talent-marketplace:employee:create'],
+  marketEmployeeEdit: ['tenant-admin:management:talent-marketplace:employee:edit'],
+  marketEmployeeRemove: ['tenant-admin:management:talent-marketplace:employee:remove'],
+  marketEmployeeLinkUser: ['tenant-admin:management:talent-marketplace:employee:link-user'],
   /** 组织人才战略 · 总览（与岗位转型解耦） */
   workforceOverview: ['tenant-admin:strategy:workforce-overview', 'tenant-admin:strategy:workforce-overview:view'],
   positionManagement: ['tenant-admin:strategy:position-management', 'tenant-admin:strategy:position-management:view'],
@@ -39,6 +50,9 @@ export const TENANT_ADMIN_PERMISSIONS = {
   orgSetting: ['setting:org', 'setting:org:view'],
   userManagement: ['setting:user-manager', 'setting:user-manager:view']
 };
+
+/** 战略或市场任一即可（详情 / 表单共用页） */
+export const orPermissions = (...groups) => groups.flat();
 
 /** 「个人档案」各 Card/Tab 显示权限；传给 Home 页 TalentProfile，未传的 Card 默认展示 */
 export const TALENT_PROFILE_CARD_PERMISSIONS = {

@@ -56,7 +56,7 @@ const RoleImpactOverview = ({ roles, baseUrl = '' }) => {
             {detail ? (
               <div className={style['detail-body']} key={detail.roleId}>
                 <div className={style['detail-head']}>
-                  <button type="button" className={style['detail-name']} onClick={() => navigate(`${baseUrl}/position/${detail.roleId}`)}>
+                  <button type="button" className={style['detail-name']} onClick={() => navigate(`${baseUrl}/strategy/position/${detail.roleId}`)}>
                     {detail.title}
                   </button>
                   <div className={style['detail-meta']}>
@@ -110,7 +110,7 @@ const RoleImpactOverview = ({ roles, baseUrl = '' }) => {
                   </div>
                 </div>
 
-                <button type="button" className={style['detail-open']} onClick={() => navigate(`${baseUrl}/position/${detail.roleId}`)}>
+                <button type="button" className={style['detail-open']} onClick={() => navigate(`${baseUrl}/strategy/position/${detail.roleId}`)}>
                   {formatMessage({ id: 'workforceOverview.impact.detail.open' })}
                   <span aria-hidden="true">→</span>
                 </button>

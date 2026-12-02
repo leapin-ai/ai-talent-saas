@@ -23,8 +23,6 @@ const useConfirmReadiness = ({ useFormModal, call, api, onDone }) => {
       params.language,
       targets.map(item => item.language)
     );
-    // 经理问卷：确认邮件收件人最多一人
-    const singleRecipient = targets.length > 0 && targets.every(item => item.kind === 'manager');
     let digitals = [];
     try {
       const res = await call(api.confirmDigitals, { runId: first.runId });
@@ -41,12 +39,12 @@ const useConfirmReadiness = ({ useFormModal, call, api, onDone }) => {
       title: targets.length > 1 ? t('batchConfirmTitle', { count: targets.length }) : t('confirmQuestionnaire'),
       size: 'small',
       formProps: {
-        data: { mode: 'direct', language: defaultLanguage, emails: [], email: '' },
+        data: { mode: 'direct', language: defaultLanguage, emails: [] },
         onSubmit: async formData => {
           const mail = formData.mode === 'mail';
           if (mail) {
             try {
-              const result = await call(api.confirmMailSend, buildConfirmMailBody(targets, formData, { singleRecipient }));
+              const result = await call(api.confirmMailSend, buildConfirmMailBody(targets, formData));
               if (result.failed?.length) {
                 message.warning(`${t('confirmMailPartial')}${[...new Set(result.failed.map(item => item.email))].join('、')}`);
               } else {
@@ -87,7 +85,7 @@ const useConfirmReadiness = ({ useFormModal, call, api, onDone }) => {
       children: (
         <Fragment>
           {targets.length > 1 ? <Alert type="info" showIcon style={{ marginBottom: 12 }} message={t('batchConfirmTip', { count: targets.length })} /> : null}
-          <ConfirmFormInner digitals={digitals} batchCount={targets.length} singleRecipient={singleRecipient} />
+          <ConfirmFormInner digitals={digitals} batchCount={targets.length} />
         </Fragment>
       )
     });

@@ -65,7 +65,7 @@ const CreateFormInner = createWithRemoteLoader({
   withLocale(({ remoteModules, positions = [], tenantId, fixedPosition, orgApi, userApi }) => {
     const [FormInfo, usePreset, TenantUserSelect] = remoteModules;
     const { useFormContext, TableList } = FormInfo;
-    const { Select, RadioGroup, Switch, Input, TextArea } = FormInfo.fields;
+    const { Select, RadioGroup, Switch, Input, TextArea, SuperSelectTree } = FormInfo.fields;
     const { formData, openApi } = useFormContext();
     const { apis } = usePreset();
     const { formatMessage } = useIntl();
@@ -129,6 +129,7 @@ const CreateFormInner = createWithRemoteLoader({
         openApi.setFields(
           [
             { name: 'positionId', value: undefined },
+            { name: 'tenantOrgId', value: undefined },
             { name: 'roleName', value: '' },
             { name: 'jd', value: '' }
           ],
@@ -136,6 +137,7 @@ const CreateFormInner = createWithRemoteLoader({
         );
         return;
       }
+      openApi.setFields([{ name: 'tenantOrgId', value: undefined }], { runValidate: false });
       const position = positions.find(item => String(item.id) === String(formData?.positionId));
       if (position) {
         applyPositionFields(position);
@@ -165,6 +167,7 @@ const CreateFormInner = createWithRemoteLoader({
               />
             ),
             locked || isNewRole ? null : <Select name="positionId" label={t('position')} rule="REQ" options={positions.map(item => ({ label: item.name, value: String(item.id) }))} onChange={onPositionChange} />,
+            isNewRole ? <SuperSelectTree name="tenantOrgId" label={t('department')} rule="REQ" api={resolvedOrgApi} valueKey="id" labelKey="name" single interceptor="object-output-value" /> : null,
             <Input name="roleName" label={t('roleName')} rule={locked ? undefined : 'REQ'} placeholder={t('roleNamePlaceholder')} disabled={locked} />,
             <TextArea name="jd" label={t('jd')} rule={locked ? undefined : 'REQ'} placeholder={t('jdPlaceholder')} autoSize={{ minRows: 4, maxRows: 12 }} disabled={locked} />,
             <RadioGroup
