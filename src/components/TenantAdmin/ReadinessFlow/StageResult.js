@@ -105,6 +105,9 @@ const TaskListResult = ({ output, tr }) => {
 };
 
 const schemaOfResult = result => {
+  if (isFormCreatorSchema(result?.schema)) {
+    return result.schema;
+  }
   if (isFormCreatorSchema(result?.questionnaire)) {
     return result.questionnaire;
   }
@@ -113,6 +116,10 @@ const schemaOfResult = result => {
   }
   if (isFormCreatorSchema(result?.reassess)) {
     return result.reassess;
+  }
+  // stageDetail 的 questionnaireOf 已是 { schema, questionnaire, interview }
+  if (isFormCreatorSchema(result)) {
+    return result;
   }
   return null;
 };
@@ -287,24 +294,35 @@ const ProfileCollectResult = createWithRemoteLoader({
 const AnswersBody = ({ output, questionnaire, tr }) => {
   const answers = output?.answers || {};
   const videos = asArray(output?.videoAnswers);
-  const schema = questionnaire?.schema || schemaOfResult(questionnaire) || null;
+  const schema = schemaOfResult(questionnaire);
   const interview = asArray(questionnaire?.interview);
   const fieldCount = countSchemaFields(schema);
   const answeredCount = Object.values(answers).filter(value => value !== undefined && value !== null && value !== '').length;
+  // FormCreator schema 解析失败时不要展示「44 / 0」；退回已作答数或仅显示答卷数
+  const questionTotal = fieldCount > 0 ? fieldCount : answeredCount;
 
-  if (fieldCount || interview.length) {
+  if (fieldCount || interview.length || answeredCount) {
     const videoOf = (item, index) => videos.find(video => video.title && video.title === item.question) || videos[index];
     const matched = new Set(interview.map(videoOf).filter(Boolean));
     const extraVideos = videos.filter(video => !matched.has(video));
+    const answeredStat = fieldCount > 0 ? [tr('answeredOf', { total: questionTotal }), answeredCount] : answeredCount ? [tr('answers'), answeredCount] : null;
     return (
       <>
         <Stats
-          items={[
-            [tr('answeredOf', { total: fieldCount }), answeredCount],
-            interview.length || videos.length ? [tr('videoAnsweredOf', { total: interview.length || videos.length }), videos.filter(video => asArray(video.files).length).length] : null
-          ]}
+          items={[answeredStat, interview.length || videos.length ? [tr('videoAnsweredOf', { total: interview.length || videos.length }), videos.filter(video => asArray(video.files).length || asArray(video.fileIds).length).length] : null]}
         />
-        <ConfirmQuestionnaire schema={schema} interview={interview} answers={answers} renderInterviewAnswer={(item, index) => <VideoAnswer video={videoOf(item, index)} tr={tr} />} />
+        {fieldCount || interview.length ? (
+          <ConfirmQuestionnaire schema={schema} interview={interview} answers={answers} renderInterviewAnswer={(item, index) => <VideoAnswer video={videoOf(item, index)} tr={tr} />} />
+        ) : (
+          <div className={style.answerGrid}>
+            {Object.entries(answers).map(([key, value]) => (
+              <div key={key} className={style.answer}>
+                <span className={style.questionNo}>{key}</span>
+                <span className={style.answerValue}>{answerText(value)}</span>
+              </div>
+            ))}
+          </div>
+        )}
         {extraVideos.map((video, index) => (
           <div key={video.questionId || index} className={style.question}>
             <div className={style.questionText}>{video.title}</div>

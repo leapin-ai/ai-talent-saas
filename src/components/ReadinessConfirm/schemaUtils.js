@@ -20,10 +20,21 @@ const walkSchemaFields = (blocks, visit) => {
   });
 };
 
+const fieldKey = field => {
+  if (field?.name != null && String(field.name).trim()) {
+    return String(field.name).trim();
+  }
+  // FormCreator 部分字段以 id 作为答卷键
+  if (field?.id != null && String(field.id).trim()) {
+    return String(field.id).trim();
+  }
+  return '';
+};
+
 export const countSchemaFields = schema => {
   let count = 0;
   walkSchemaFields(schema?.blocks, field => {
-    if (field?.name != null && String(field.name).trim()) {
+    if (fieldKey(field)) {
       count += 1;
     }
   });
@@ -33,7 +44,7 @@ export const countSchemaFields = schema => {
 export const collectSchemaFields = schema => {
   const fields = [];
   walkSchemaFields(schema?.blocks, field => {
-    if (field?.name != null && String(field.name).trim()) {
+    if (fieldKey(field)) {
       fields.push(field);
     }
   });

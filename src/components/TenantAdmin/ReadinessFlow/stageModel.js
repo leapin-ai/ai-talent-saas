@@ -101,17 +101,13 @@ export const buildStageRows = ({ t, scope, stages, currentStage, person, run, ro
         primary.push({ children: t('goSend'), onClick: () => actions.openSend(kind) });
       }
       if (isCurrent && stage.action === 'answers') {
-        // 回收答卷阶段始终露出确认（含各员工个人流程）；未回收/访谈未齐由 advanceAnswers 服务端拦截
-        // 未齐套时隐藏「获取结果」，交给定时同步继续补采
+        // 确认 / 获取结果始终露出：未齐套时仍需「获取结果」补采视频，确认由 advanceAnswers 服务端拦截
         const hasSucceeded = current.some(item => item.status === 'succeeded');
-        const answersReady = current.some(item => item.status === 'succeeded' && item.answersReady !== false);
         primary.push({ children: t('confirmNextStage'), onClick: () => actions.advanceAnswers({ kind, personId }) });
         if (hasSucceeded) {
           primary.push({ children: t('reanswer'), onClick: () => actions.reanswer({ kind, personId }) });
         }
-        if (!hasSucceeded || answersReady) {
-          primary.push({ children: t('fetchResult'), onClick: actions.fetchResult });
-        }
+        primary.push({ children: t('fetchResult'), onClick: actions.fetchResult });
         primary.push({ children: t('enterAnswers'), onClick: () => actions.openAnswers({ kind, personId }) });
       }
       if (isCurrent && stage.action === 'trigger') {
