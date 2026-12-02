@@ -315,12 +315,26 @@ $track: rgba(79, 70, 229, 0.08);
 }
 
 .role-name {
+  display: block;
   overflow: hidden;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
   font-size: 13px;
   line-height: 20px;
   color: $item-title;
+  text-align: left;
+  text-decoration: none;
   text-overflow: ellipsis;
   white-space: nowrap;
+  cursor: pointer;
+
+  &:hover {
+    color: $primary;
+    text-decoration: none;
+  }
 }
 
 .capacity-cell {

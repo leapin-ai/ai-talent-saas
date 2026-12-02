@@ -170,7 +170,7 @@ const zhCN = {
   hrWeightTip: '权重大于 0 时需指定 HR 评价人，必填规则与原评价角色一致',
   hrWeight: 'HR',
   noParticipants: '暂未选择参与人',
-  noParticipantsDesc: '从左侧组织中选择参与人',
+  noParticipantsDesc: '请在上方组织中选择参与人',
   reviewDeadline: '盘点截止时间',
   expiresAfterEnd: '邀请截止日期不能晚于项目盘点结束日',
   assessmentDeadline: '评估截止时间',
