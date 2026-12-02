@@ -1,0 +1,109 @@
+@use '~@kne/responsive-utils/scss' as resp;
+
+/* 与 WorkforceAiMix top-strip 的 stat / capacity 同色同结构 */
+$primary: #4f46e5;
+$title: #161431;
+$muted: #67658c;
+$item-bg: #fcfcfe;
+$item-border: rgba(79, 70, 229, 0.12);
+$panel-from: rgba(79, 70, 229, 0.1);
+$panel-to: rgba(79, 70, 229, 0.02);
+
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  width: 100%;
+  align-items: stretch;
+  box-sizing: border-box;
+}
+
+.metric,
+.capacity {
+  box-sizing: border-box;
+  min-height: 100px;
+  padding: 14px 16px;
+  border: 1px solid $item-border;
+  border-radius: 12px;
+  background: $item-bg;
+}
+
+.metric {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+
+  &::before {
+    content: '';
+    display: block;
+    height: 18px;
+    flex-shrink: 0;
+  }
+}
+
+.metric-value {
+  display: flex;
+  align-items: flex-end;
+  min-height: 32px;
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 32px;
+  color: $title;
+}
+
+.metric-value-ratio {
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+
+.metric-label {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  min-height: 18px;
+  margin-top: 2px;
+  font-size: 12px;
+  line-height: 18px;
+  color: $muted;
+  border-bottom: 1px dashed transparent;
+  cursor: help;
+
+  &:hover {
+    border-bottom-color: rgba(15, 23, 42, 0.25);
+  }
+}
+
+.capacity {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  background: linear-gradient(135deg, $panel-from 0%, $panel-to 100%);
+}
+
+.capacity-label {
+  font-size: 12px;
+  line-height: 18px;
+  color: $muted;
+}
+
+.capacity-value {
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 32px;
+  color: $primary;
+}
+
+.capacity-hint {
+  margin-top: 2px;
+  font-size: 12px;
+  line-height: 18px;
+  color: $muted;
+}
+
+@include resp.mobile-container {
+  .metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

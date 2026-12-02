@@ -34,6 +34,7 @@
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: space-between;
   padding-bottom: 22px;
   font-size: 11px;
   color: #94a3b8;
@@ -103,18 +104,18 @@
 }
 
 .q-quick_wins {
-  background: #e3e6fb;
+  background: color-mix(in srgb, var(--primary-color, #4183f0) 14%, #fff);
 
   .quad-label {
-    color: #2b3494;
+    color: var(--theme-primary-emphasis, var(--primary-color, #4183f0));
   }
 }
 
 .q-big_bets {
-  background: #eef0fc;
+  background: color-mix(in srgb, var(--primary-color, #4183f0) 8%, #fff);
 
   .quad-label {
-    color: #3a46c4;
+    color: var(--primary-color, #4183f0);
   }
 }
 
@@ -171,7 +172,7 @@
 
   &.enhance,
   &.stable {
-    background: #4654d9;
+    background: var(--primary-color, #4183f0);
   }
 
   &.decline {
@@ -248,8 +249,8 @@
   font-weight: 500;
 
   &.enhance {
-    background: #eef0fc;
-    color: #3a46c4;
+    background: color-mix(in srgb, var(--primary-color, #4183f0) 8%, #fff);
+    color: var(--primary-color, #4183f0);
   }
 
   &.stable {

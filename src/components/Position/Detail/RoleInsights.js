@@ -15,7 +15,18 @@ const TAG_TO_CHANGE = {
   decreasing: 'declining'
 };
 
-const taskToSkill = task => {
+const LEVELS = ['high', 'medium', 'low'];
+
+const resolveAiExposure = (...candidates) => {
+  for (const value of candidates) {
+    if (LEVELS.includes(value)) {
+      return value;
+    }
+  }
+  return 'medium';
+};
+
+const taskToSkill = (task, skillByTitle = null) => {
   const detail = task?.detail && typeof task.detail === 'object' ? task.detail : {};
   const fromItems = Array.isArray(detail.contentItems) ? detail.contentItems : Array.isArray(detail.evidence) ? detail.evidence : Array.isArray(detail.evidenceItems) ? detail.evidenceItems : null;
 
@@ -39,9 +50,11 @@ const taskToSkill = task => {
 
   const activityGroup = task.activityGroup || '';
   const activityMatch = String(activityGroup).match(/^([A-Za-z]?\d{1,3})\s*[·.\-–—:]?\s*(.*)$/);
+  const title = task.title || '';
+  const matchedSkill = skillByTitle?.get(String(title).trim()) || null;
   return {
     id: String(task.id),
-    name: task.title || '',
+    name: title,
     activityGroup,
     activityCode: activityMatch?.[1] ? activityMatch[1].toUpperCase() : '',
     activityTitle: activityMatch?.[2] ? activityMatch[2].trim() : activityGroup,
@@ -50,7 +63,8 @@ const taskToSkill = task => {
     importanceYear: task.importanceFuture,
     change: TAG_TO_CHANGE[task.changeTag] || 'stable',
     confidence: task.confidence || 'medium',
-    aiExposure: detail.aiExposure || 'medium',
+    // 与列表 deriveAiMix(position.skill) 对齐：优先 task.detail，缺省回落到 position.skill
+    aiExposure: resolveAiExposure(detail.aiExposure, task.aiExposure, matchedSkill?.aiExposure),
     contentItems
   };
 };
@@ -136,8 +150,16 @@ const RoleInsights = createWithRemoteLoader({
       if (!Array.isArray(tasks) || !tasks.length) {
         return [];
       }
-      return tasks.map(taskToSkill);
-    }, [tasks]);
+      // 列表 AI 构成来自 position.skill；历史 task.detail 可能缺 aiExposure，按标题回填
+      const skillByTitle = new Map();
+      (Array.isArray(position?.skill) ? position.skill : []).forEach(item => {
+        const name = typeof item?.name === 'string' ? item.name.trim() : typeof item?.title === 'string' ? item.title.trim() : '';
+        if (name && !skillByTitle.has(name)) {
+          skillByTitle.set(name, item);
+        }
+      });
+      return tasks.map(task => taskToSkill(task, skillByTitle));
+    }, [tasks, position?.skill]);
 
     const strategies = Array.isArray(position?.workforceStrategy) ? position.workforceStrategy : [];
     const magnitude = position?.changeMagnitude || 'low';

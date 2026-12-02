@@ -14,7 +14,7 @@ import TenantHomeRedirect from './TenantHomeRedirect';
 import WorkforceOverview from '@components/WorkforceOverview';
 import withLocale from './withLocale';
 import { useIntl } from '@kne/react-intl';
-import { TENANT_ADMIN_PERMISSIONS, TALENT_PROFILE_CARD_PERMISSIONS } from './constants';
+import { TENANT_ADMIN_PERMISSIONS } from './constants';
 
 const PositionTalentRedirect = ({ baseUrl }) => {
   const { employeeId } = useParams();
@@ -72,9 +72,14 @@ const TenantAdmin = createWithRemoteLoader({
             element: <TenantHomeRedirect baseUrl={baseUrl} />
           },
           {
-            path: 'home',
+            path: 'profile',
             title: formatMessage({ id: 'tenantAdmin.home' }),
             element: <Home baseUrl={baseUrl} />
+          },
+          {
+            path: 'home',
+            title: formatMessage({ id: 'tenantAdmin.home' }),
+            element: <Navigate to={`${baseUrl}/profile`} replace />
           },
           {
             path: 'market',
@@ -97,7 +102,7 @@ const TenantAdmin = createWithRemoteLoader({
             path: 'profile/:id',
             title: formatMessage({ id: 'tenantAdmin.employeeProfile' }),
             element: (
-              <Permissions request={TENANT_ADMIN_PERMISSIONS.employeeProfile} type="error">
+              <Permissions request={TENANT_ADMIN_PERMISSIONS.talent} type="error">
                 <Page title={formatMessage({ id: 'tenantAdmin.employeeProfile' })} back extra={<PrintButton contentRef={profileRef}>{formatMessage({ id: 'tenantAdmin.export' })}</PrintButton>}>
                   <div ref={profileRef}>
                     <TalentProfile
@@ -107,7 +112,6 @@ const TenantAdmin = createWithRemoteLoader({
                         parseResume: apis.talentSaas.tenant.resume.parseFileId,
                         orgList: apis.tenant.orgList
                       })}
-                      permissions={TALENT_PROFILE_CARD_PERMISSIONS}
                       readinessReadOnly
                     />
                   </div>
@@ -153,12 +157,15 @@ const TenantAdmin = createWithRemoteLoader({
             path: 'workforce',
             title: formatMessage({ id: 'tenantAdmin.workforceOverview' }),
             element: (
-              <WorkforceOverview
-                baseUrl={baseUrl}
-                apis={Object.assign({}, apis.talentSaas.tenant.position, {
-                  orgList: apis.tenant.orgList
-                })}
-              />
+              <Permissions request={TENANT_ADMIN_PERMISSIONS.workforceOverview} type="error">
+                <WorkforceOverview
+                  baseUrl={baseUrl}
+                  apis={Object.assign({}, apis.talentSaas.tenant.position, {
+                    orgList: apis.tenant.orgList,
+                    workforcePeopleSummary: apis.talentSaas.tenant.employee.workforcePeopleSummary
+                  })}
+                />
+              </Permissions>
             )
           },
           {

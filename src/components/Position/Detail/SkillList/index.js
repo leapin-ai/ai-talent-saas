@@ -116,6 +116,35 @@ const SkillList = withLocale(({ skill, filter: controlledFilter, onFilterChange,
     setBoardPage(nearest);
   }, []);
 
+  // 竖向滚轮转为横向滚动（需非 passive，才能 preventDefault）
+  useEffect(() => {
+    if (!isBoard) {
+      return;
+    }
+    const strip = boardStripRef.current;
+    if (!strip) {
+      return;
+    }
+    const onWheel = event => {
+      const maxScroll = strip.scrollWidth - strip.clientWidth;
+      if (maxScroll <= 0) {
+        return;
+      }
+      const delta = Math.abs(event.deltaY) >= Math.abs(event.deltaX) ? event.deltaY : event.deltaX;
+      if (!delta) {
+        return;
+      }
+      const next = Math.min(maxScroll, Math.max(0, strip.scrollLeft + delta));
+      if (next === strip.scrollLeft) {
+        return;
+      }
+      event.preventDefault();
+      strip.scrollLeft = next;
+    };
+    strip.addEventListener('wheel', onWheel, { passive: false });
+    return () => strip.removeEventListener('wheel', onWheel);
+  }, [isBoard, boardColumns.length]);
+
   useEffect(() => {
     if (selectableSkills.length === 0) {
       setSelectedId(null);

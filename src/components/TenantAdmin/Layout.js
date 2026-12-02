@@ -1,6 +1,7 @@
+import { useEffect, useMemo, useState } from 'react';
 import { createWithRemoteLoader } from '@kne/remote-loader';
 import SystemLayout from '@kne/system-layout';
-import { Outlet } from 'react-router-dom';
+import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import '@kne/system-layout/dist/index.css';
 import withLocale from './withLocale';
 import { useIntl } from '@kne/react-intl';
@@ -11,10 +12,13 @@ import { withPublicUrl } from '../../commons/publicUrl';
 import { getOidcClient } from '../../commons/oidcClient';
 import { useFetch } from '@kne/react-fetch';
 import { SubAppMenusProvider, flattenMenus } from './SubAppMenus';
+import ModuleSwitcher from './ModuleSwitcher';
+import moduleSwitcherStyle from './moduleSwitcher.module.scss';
+import { MODULE_DEVELOPMENT, MODULE_KEYS, MODULE_MANAGEMENT, MODULE_STRATEGY, firstNavigablePath, isTrainingApp, readStoredModule, resolveModuleFromPath, writeStoredModule } from './menuModules';
 import {
   WorkforceMenuIcon,
   TalentsMenuIcon,
-  HomeMenuIcon,
+  ProfileMenuIcon,
   MarketMenuIcon,
   AppCenterMenuIcon,
   resolveSubAppMenuIcon,
@@ -26,7 +30,10 @@ import {
   TalentReviewProjectsMenuIcon,
   TalentReviewParticipantsMenuIcon,
   TalentReviewModelsMenuIcon,
-  WorkforceOverviewMenuIcon
+  WorkforceOverviewMenuIcon,
+  StrategyModuleIcon,
+  ManagementModuleIcon,
+  DevelopmentModuleIcon
 } from './MenuIcons';
 
 const Layout = createWithRemoteLoader({
@@ -83,151 +90,319 @@ const Layout = createWithRemoteLoader({
   })
 );
 
+const stripBasePath = (pathname, baseUrl) => {
+  if (!baseUrl) {
+    return pathname || '';
+  }
+  const base = baseUrl.replace(/\/$/, '');
+  if (!base) {
+    return pathname || '';
+  }
+  if (pathname === base) {
+    return '/';
+  }
+  if (pathname.startsWith(`${base}/`)) {
+    return pathname.slice(base.length) || '/';
+  }
+  return pathname || '';
+};
+
 const TenantAdminMenu = ({ baseUrl, appManagerEnabled, subApps, locale, talentReviewEnabled, tenant, tenantUserInfo, logout, formatMessage, usePermissionsPass, Language, children }) => {
+  const location = useLocation();
+  const navigate = useNavigate();
   const allowHome = usePermissionsPass({ request: TENANT_ADMIN_PERMISSIONS.home });
   const allowTalentMarketplace = usePermissionsPass({ request: TENANT_ADMIN_PERMISSIONS.talentMarketplace });
+  const allowWorkforceOverview = usePermissionsPass({ request: TENANT_ADMIN_PERMISSIONS.workforceOverview });
   const allowPositionManagement = usePermissionsPass({ request: TENANT_ADMIN_PERMISSIONS.positionManagement });
   const allowEmployeeProfile = usePermissionsPass({ request: TENANT_ADMIN_PERMISSIONS.employeeProfile });
   const allowAppCenter = usePermissionsPass({ request: TENANT_ADMIN_PERMISSIONS.appCenter });
+  const allowAiOnboarding = usePermissionsPass({ request: TENANT_ADMIN_PERMISSIONS.aiOnboarding });
   const allowTalentReview = usePermissionsPass({ request: TENANT_ADMIN_PERMISSIONS.talentReview });
   const showTalentReview = talentReviewEnabled && allowTalentReview;
-  const talentReviewGroup = {
-    group: 'talentIntelligence',
-    groupLabel: formatMessage({ id: 'tenantAdmin.talentIntelligence' })
-  };
-  const workforceStrategyGroup = {
-    group: 'workforceStrategy',
-    groupLabel: formatMessage({ id: 'tenantAdmin.workforceStrategy' })
-  };
   const allowCompanySetting = usePermissionsPass({ request: TENANT_ADMIN_PERMISSIONS.companySetting });
   const allowOrgSetting = usePermissionsPass({ request: TENANT_ADMIN_PERMISSIONS.orgSetting });
   const allowUserManagement = usePermissionsPass({ request: TENANT_ADMIN_PERMISSIONS.userManagement });
 
-  const menuItems = [
-    allowHome
-      ? {
-          path: '/home',
-          label: formatMessage({ id: 'tenantAdmin.myProfile' }),
-          toolbar: true,
-          icon: <HomeMenuIcon />
-        }
-      : null,
-    allowTalentMarketplace
-      ? {
-          path: '/market',
-          label: formatMessage({ id: 'tenantAdmin.internalTalentMarket' }),
-          toolbar: true,
-          icon: <MarketMenuIcon />
-        }
-      : null,
-    allowPositionManagement
-      ? Object.assign({}, workforceStrategyGroup, {
-          label: formatMessage({ id: 'tenantAdmin.workforceOverview' }),
-          path: '/workforce',
-          toolbar: true,
-          icon: <WorkforceOverviewMenuIcon />
-        })
-      : null,
-    allowPositionManagement
-      ? Object.assign({}, workforceStrategyGroup, {
-          label: formatMessage({ id: 'tenantAdmin.workforceReadiness' }),
-          path: '/position',
-          icon: <WorkforceMenuIcon />
-        })
-      : null,
-    allowEmployeeProfile
-      ? Object.assign({}, workforceStrategyGroup, {
-          label: formatMessage({ id: 'tenantAdmin.peopleReadiness' }),
-          path: '/employee',
-          icon: <TalentsMenuIcon />
-        })
-      : null,
-    appManagerEnabled && allowAppCenter
-      ? {
-          label: formatMessage({ id: 'tenantAdmin.appCenter' }),
-          path: '/apps',
-          icon: <AppCenterMenuIcon />
-        }
-      : null,
-    showTalentReview
-      ? Object.assign({}, talentReviewGroup, {
-          label: formatMessage({ id: 'tenantAdmin.talentReviewProjects' }),
-          path: '/talent-review/projects',
-          icon: <TalentReviewProjectsMenuIcon />
-        })
-      : null,
-    showTalentReview
-      ? Object.assign({}, talentReviewGroup, {
-          label: formatMessage({ id: 'tenantAdmin.talentReviewParticipants' }),
-          path: '/talent-review/participants',
-          icon: <TalentReviewParticipantsMenuIcon />
-        })
-      : null,
-    showTalentReview
-      ? Object.assign({}, talentReviewGroup, {
-          label: formatMessage({ id: 'tenantAdmin.talentReviewModels' }),
-          path: '/talent-review/models',
-          icon: <TalentReviewModelsMenuIcon />
-        })
-      : null,
-    // 展示方式为「左菜单」的应用：每个应用一组，菜单项指向 /ext/{应用}/{菜单}，由 AppEmbed 渲染
-    ...(allowAppCenter
-      ? subApps.flatMap(app =>
-          flattenMenus(app.menus, locale).map(({ menu, parent, label }) => ({
-            group: `ext:${app.name}`,
-            // 应用名称按当前语言取（租户、应用中心、子应用声明合并后的 labelI18n），没有则用默认名称
-            groupLabel: app.labelI18n?.[locale] || app.label || app.name,
-            label,
-            path: `/ext/${app.name}/${menu.fullKey}`,
-            icon: resolveSubAppMenuIcon(menu.icon || parent?.icon, app.remote?.url || app.baseUrl)
-          }))
-        )
-      : []),
-    allowCompanySetting
-      ? {
-          group: 'tenantSetting',
-          groupLabel: formatMessage({ id: 'tenantAdmin.settings' }),
-          label: formatMessage({ id: 'tenantAdmin.companyInfo' }),
-          path: '/setting/company',
-          icon: <CompanyMenuIcon />
-        }
-      : null,
-    allowOrgSetting
-      ? {
-          group: 'tenantSetting',
-          groupLabel: formatMessage({ id: 'tenantAdmin.settings' }),
-          label: formatMessage({ id: 'tenantAdmin.orgStructure' }),
-          path: '/setting/org',
-          icon: <OrgMenuIcon />
-        }
-      : null,
-    allowUserManagement
-      ? {
-          group: 'tenantSetting',
-          groupLabel: formatMessage({ id: 'tenantAdmin.settings' }),
-          label: formatMessage({ id: 'tenantAdmin.userManagement' }),
-          path: '/setting/user',
-          toolbar: true,
-          icon: <UserMenuIcon />
-        }
-      : null,
-    {
-      group: 'account',
-      groupLabel: formatMessage({ id: 'tenantAdmin.account' }),
-      label: formatMessage({ id: 'tenantAdmin.switchTenant' }),
-      icon: <SwitchTenantMenuIcon />,
-      onClick: () => {
-        window.location.href = withPublicUrl('/login-tenant');
-      }
-    },
-    {
-      group: 'account',
-      groupLabel: formatMessage({ id: 'tenantAdmin.account' }),
-      label: formatMessage({ id: 'tenantAdmin.logout' }),
-      icon: <LogoutMenuIcon />,
-      onClick: logout
+  const t = (id, values) => formatMessage({ id: `tenantAdmin.${id}`, defaultMessage: id }, values);
+
+  const talentReviewGroup = {
+    group: 'talentIntelligence',
+    groupLabel: t('talentIntelligence')
+  };
+
+  const strategyItems = useMemo(
+    () =>
+      [
+        allowWorkforceOverview
+          ? {
+              label: t('workforceOverview'),
+              path: '/workforce',
+              toolbar: true,
+              icon: <WorkforceOverviewMenuIcon />
+            }
+          : null,
+        allowPositionManagement
+          ? {
+              label: t('workforceReadiness'),
+              path: '/position',
+              icon: <WorkforceMenuIcon />
+            }
+          : null,
+        allowEmployeeProfile
+          ? {
+              label: t('peopleReadiness'),
+              path: '/employee',
+              icon: <TalentsMenuIcon />
+            }
+          : null
+      ].filter(Boolean),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- formatMessage/t stable enough per locale
+    [allowWorkforceOverview, allowPositionManagement, allowEmployeeProfile, locale]
+  );
+
+  const managementItems = useMemo(
+    () =>
+      [
+        allowTalentMarketplace
+          ? {
+              path: '/market',
+              label: t('internalTalentMarket'),
+              toolbar: true,
+              icon: <MarketMenuIcon />
+            }
+          : null,
+        showTalentReview
+          ? Object.assign({}, talentReviewGroup, {
+              label: t('talentReviewProjects'),
+              path: '/talent-review/projects',
+              icon: <TalentReviewProjectsMenuIcon />
+            })
+          : null,
+        showTalentReview
+          ? Object.assign({}, talentReviewGroup, {
+              label: t('talentReviewParticipants'),
+              path: '/talent-review/participants',
+              icon: <TalentReviewParticipantsMenuIcon />
+            })
+          : null,
+        showTalentReview
+          ? Object.assign({}, talentReviewGroup, {
+              label: t('talentReviewModels'),
+              path: '/talent-review/models',
+              icon: <TalentReviewModelsMenuIcon />
+            })
+          : null
+      ].filter(Boolean),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [allowTalentMarketplace, showTalentReview, locale]
+  );
+
+  const developmentItems = useMemo(() => {
+    if (!(allowAiOnboarding && appManagerEnabled)) {
+      return [];
     }
-  ].filter(Boolean);
+    const trainingApps = (subApps || []).filter(app => isTrainingApp(app, locale));
+    const leaves = trainingApps.flatMap(app =>
+      flattenMenus(app.menus, locale).map(({ menu, parent, label }) => ({
+        app,
+        menu,
+        parent,
+        label,
+        path: `/ext/${app.name}/${menu.fullKey}`,
+        // 关联应用用 baseUrl（前端站）；勿优先 remote.url。/app 网关对 linked 走 apiBaseUrl，静态图标会 404
+        icon: resolveSubAppMenuIcon(menu.icon || parent?.icon, app.baseUrl || app.remote?.url)
+      }))
+    );
+    if (!leaves.length) {
+      return [
+        {
+          key: 'ai-onboarding-empty',
+          label: t('aiOnboardingEmpty'),
+          onClick: () => {}
+        }
+      ];
+    }
+    if (leaves.length === 1) {
+      const only = leaves[0];
+      return [
+        {
+          path: only.path,
+          label: t('aiOnboarding'),
+          icon: only.icon
+        }
+      ];
+    }
+    return leaves.map(item => ({
+      group: 'aiOnboarding',
+      groupLabel: t('aiOnboarding'),
+      label: item.label,
+      path: item.path,
+      icon: item.icon
+    }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [allowAiOnboarding, appManagerEnabled, subApps, locale]);
+
+  const globalMenus = useMemo(
+    () =>
+      [
+        allowHome
+          ? {
+              group: 'global',
+              groupLabel: t('globalNav'),
+              path: '/profile',
+              label: t('myProfile'),
+              toolbar: true,
+              icon: <ProfileMenuIcon />
+            }
+          : null,
+        appManagerEnabled && allowAppCenter
+          ? {
+              group: 'global',
+              groupLabel: t('globalNav'),
+              label: t('appCenter'),
+              path: '/apps',
+              icon: <AppCenterMenuIcon />
+            }
+          : null,
+        allowCompanySetting
+          ? {
+              group: 'tenantSetting',
+              groupLabel: t('settings'),
+              label: t('companyInfo'),
+              path: '/setting/company',
+              icon: <CompanyMenuIcon />
+            }
+          : null,
+        allowOrgSetting
+          ? {
+              group: 'tenantSetting',
+              groupLabel: t('settings'),
+              label: t('orgStructure'),
+              path: '/setting/org',
+              icon: <OrgMenuIcon />
+            }
+          : null,
+        allowUserManagement
+          ? {
+              group: 'tenantSetting',
+              groupLabel: t('settings'),
+              label: t('userManagement'),
+              path: '/setting/user',
+              toolbar: true,
+              icon: <UserMenuIcon />
+            }
+          : null,
+        {
+          group: 'account',
+          groupLabel: t('account'),
+          label: t('switchTenant'),
+          icon: <SwitchTenantMenuIcon />,
+          onClick: () => {
+            window.location.href = withPublicUrl('/login-tenant');
+          }
+        },
+        {
+          group: 'account',
+          groupLabel: t('account'),
+          label: t('logout'),
+          icon: <LogoutMenuIcon />,
+          onClick: logout
+        }
+      ].filter(Boolean),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [allowHome, appManagerEnabled, allowAppCenter, allowCompanySetting, allowOrgSetting, allowUserManagement, locale, logout]
+  );
+
+  const moduleItemsMap = useMemo(
+    () => ({
+      [MODULE_STRATEGY]: strategyItems,
+      [MODULE_MANAGEMENT]: managementItems,
+      [MODULE_DEVELOPMENT]: developmentItems
+    }),
+    [strategyItems, managementItems, developmentItems]
+  );
+
+  const availableModules = useMemo(() => {
+    const defs = [
+      {
+        key: MODULE_STRATEGY,
+        label: t('moduleStrategy'),
+        description: t('moduleStrategyDesc'),
+        icon: <StrategyModuleIcon />,
+        tone: 'indigo',
+        items: strategyItems
+      },
+      {
+        key: MODULE_MANAGEMENT,
+        label: t('moduleManagement'),
+        description: t('moduleManagementDesc'),
+        icon: <ManagementModuleIcon />,
+        tone: 'teal',
+        items: managementItems
+      },
+      {
+        key: MODULE_DEVELOPMENT,
+        label: t('moduleDevelopment'),
+        description: t('moduleDevelopmentDesc'),
+        icon: <DevelopmentModuleIcon />,
+        tone: 'amber',
+        items: developmentItems,
+        // 有 AI入职 权限即可出现在模块切换（无培训应用时仍展示空态项）
+        always: allowAiOnboarding && appManagerEnabled
+      }
+    ];
+    return defs.filter(item => item.always || (item.items && item.items.some(row => row.path))).map(({ always, items, ...rest }) => rest);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [strategyItems, managementItems, developmentItems, allowAiOnboarding, appManagerEnabled, locale]);
+
+  const relativePath = stripBasePath(location.pathname, baseUrl);
+  const pathModule = useMemo(() => {
+    const raw = resolveModuleFromPath(relativePath);
+    // 非培训/入职类 /ext 路由（如从应用中心进入）不强制切到「人才发展」
+    if (raw === MODULE_DEVELOPMENT) {
+      const hit = developmentItems.some(item => item.path && (relativePath === item.path || relativePath.startsWith(`${item.path}/`)));
+      return hit ? MODULE_DEVELOPMENT : null;
+    }
+    return raw;
+  }, [relativePath, developmentItems]);
+
+  const [activeModule, setActiveModule] = useState(() => {
+    const fromPath = resolveModuleFromPath(stripBasePath(typeof window !== 'undefined' ? window.location.pathname : '', baseUrl));
+    if (fromPath) {
+      return fromPath;
+    }
+    return readStoredModule() || MODULE_STRATEGY;
+  });
+
+  // 仅在路由变化导致模块推断变化时同步；勿依赖 activeModule，否则用户手动切换会被当前 path 立刻拽回
+  useEffect(() => {
+    if (pathModule) {
+      setActiveModule(pathModule);
+      writeStoredModule(pathModule);
+    }
+  }, [pathModule]);
+
+  useEffect(() => {
+    if (!availableModules.some(item => item.key === activeModule) && availableModules[0]) {
+      setActiveModule(availableModules[0].key);
+      writeStoredModule(availableModules[0].key);
+    }
+  }, [availableModules, activeModule]);
+
+  const menuItems = useMemo(() => [...(moduleItemsMap[activeModule] || []), ...globalMenus], [moduleItemsMap, activeModule, globalMenus]);
+
+  const handleModuleChange = key => {
+    if (!MODULE_KEYS.includes(key) || key === activeModule) {
+      return;
+    }
+    setActiveModule(key);
+    writeStoredModule(key);
+    const nextPath = firstNavigablePath(moduleItemsMap[key]);
+    if (nextPath) {
+      const prefix = (baseUrl || '').replace(/\/$/, '');
+      navigate(`${prefix}${nextPath}`);
+    }
+  };
 
   return (
     <SystemLayout
@@ -241,6 +416,12 @@ const TenantAdminMenu = ({ baseUrl, appManagerEnabled, subApps, locale, talentRe
           </div>
         )
       }}
+      menuHeader={({ menuOpen, userCard }) => (
+        <div className={menuOpen ? moduleSwitcherStyle.headerStack : `${moduleSwitcherStyle.headerStack} ${moduleSwitcherStyle.headerStackCollapsed}`}>
+          {userCard}
+          <ModuleSwitcher menuOpen={menuOpen} modules={availableModules} activeKey={activeModule} onChange={handleModuleChange} currentHint={t('moduleCurrentHint')} switchCaption={t('moduleSwitchCaption')} />
+        </div>
+      )}
       menu={{
         base: baseUrl,
         items: menuItems
