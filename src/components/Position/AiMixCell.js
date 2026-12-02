@@ -17,7 +17,7 @@ const AiMixCell = ({ value, className, stretch }) => {
 
   const title = SEGMENTS.map(item => `${formatMessage({ id: `position.aiMix.${item.key}` })} ${value[item.key]}%`).join(' / ');
 
-  return (
+  const node = (
     <div className={classnames(style.root, stretch && style.stretch, className)} title={title}>
       <span className={style.bar}>
         {SEGMENTS.map(item => {
@@ -37,6 +37,8 @@ const AiMixCell = ({ value, className, stretch }) => {
       </span>
     </div>
   );
+
+  return stretch ? <div className={style.stretchWrap}>{node}</div> : node;
 };
 
 export default AiMixCell;
