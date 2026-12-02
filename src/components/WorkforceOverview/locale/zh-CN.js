@@ -1,5 +1,5 @@
 const zhCN = {
-  'workforceOverview.title': '劳动力机会',
+  'workforceOverview.title': '组织人才机会',
   'workforceOverview.cta.create': '添加岗位',
   'workforceOverview.cta.roles': '查看岗位列表',
   'workforceOverview.cta.talents': '查看人才',

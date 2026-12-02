@@ -129,6 +129,7 @@ const zhCN = {
   'position.aiMix.capacityByRole': '释放产能',
   'position.aiMix.colRole': '岗位',
   'position.aiMix.colMix': '任务 AI 构成',
+  'position.aiMix.colCapacity': '释放产能',
   'position.aiMix.empty': '暂无数据',
   'position.aiMix.tasksUnit': '项任务',
   'position.roleOutlook': '岗位展望',

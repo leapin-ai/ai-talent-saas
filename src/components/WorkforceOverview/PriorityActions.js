@@ -34,7 +34,7 @@ const PriorityActions = ({ roles, baseUrl = '' }) => {
           {actions.map(action => (
             <article
               key={action.id}
-              className={classnames(style['action-card'], style.glass)}
+              className={style['action-card']}
               onClick={() => openAction(action)}
               onKeyDown={event => {
                 if (event.key === 'Enter' || event.key === ' ') {
