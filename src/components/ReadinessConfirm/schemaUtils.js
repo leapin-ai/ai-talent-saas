@@ -441,18 +441,8 @@ export const flattenStepsBlocksForPreview = (blocks, locale = 'zh-CN') => {
   return { blocks: out, flattenedSteps };
 };
 
-/**
- * 预览态：保留 steps（含 stepsStyle=focus 等特殊样式），只清合成标题 / 空壳；
- * 条件字段全部展开并把 visibleWhen 写成 description；强制 showIndex。
- * 返回 { schema, flattenedSteps }（flattenedSteps 恒为 false，平铺函数仅保留兼容）。
- */
-export const prepareSchemaForPreview = (schema, locale = 'zh-CN') => {
-  if (!isFormCreatorSchema(schema)) {
-    return { schema, flattenedSteps: false };
-  }
-  const sanitized = sanitizePreviewBlocks(schema.blocks);
-  const base = withForcedShowIndex({ ...schema, blocks: sanitized });
-  const fieldLookup = buildFieldConditionLookup(base);
+const annotateVisibleWhenOnSchema = (schema, locale = 'zh-CN') => {
+  const fieldLookup = buildFieldConditionLookup(schema);
   const annotateField = field => {
     if (!field || !Array.isArray(field.visibleWhen?.conditions) || !field.visibleWhen.conditions.length) {
       return field;
@@ -463,9 +453,74 @@ export const prepareSchemaForPreview = (schema, locale = 'zh-CN') => {
     delete next.visibleWhen;
     return next;
   };
+  return { ...schema, blocks: mapBlocks(schema.blocks, annotateField) };
+};
+
+/**
+ * 顶层唯一 focus steps：拆成「FocusSteps 同款 header + 该步表单」多段预览（全量展示、header 与填写态一致）。
+ * 非 focus / 与其它模块混排时返回 null，走普通平铺。
+ */
+export const buildFocusStepPreviews = (schema, locale = 'zh-CN') => {
+  if (!isFormCreatorSchema(schema)) {
+    return null;
+  }
+  const blocks = asArray(schema.blocks);
+  if (blocks.length !== 1 || blocks[0]?.kind !== 'steps' || blocks[0]?.stepsStyle !== 'focus') {
+    return null;
+  }
+  const stepsBlock = blocks[0];
+  const items = asArray(stepsBlock.items);
+  if (!items.length) {
+    return null;
+  }
+  const total = items.length;
+  return items.map((step, index) => {
+    const nested = flattenStepsBlocksForPreview(step?.blocks, locale);
+    const formInfo = {
+      id: step?.id || `${stepsBlock.id || 'steps'}-step-${index}`,
+      kind: 'formInfo',
+      column: step?.column || 1,
+      gap: stepsBlock.gap,
+      bordered: false,
+      showIndex: true,
+      list: asArray(step?.list),
+      blocks: nested.blocks
+    };
+    const stepSchema = annotateVisibleWhenOnSchema(
+      withForcedShowIndex({
+        ...schema,
+        blocks: [formInfo],
+        actions: { ...(schema.actions || {}), showSubmit: false, showReset: false }
+      }),
+      locale
+    );
+    const title = resolveText(step?.title) || defaultStepTitle(index, locale);
+    const nextTitle = index < total - 1 ? resolveText(items[index + 1]?.title) || defaultStepTitle(index + 1, locale) : null;
+    return { id: formInfo.id, index, total, title, nextTitle, schema: stepSchema };
+  });
+};
+
+/**
+ * 确认/预览态：focus steps 按步拆开并带与填写态一致的 header；其它情况把 steps 平铺成 formInfo。
+ * 清合成标题 / 空壳；条件字段全部展开并把 visibleWhen 写成 description；强制 showIndex。
+ * 正式填写页仍用原始 schema 分步；仅预览走本函数。
+ */
+export const prepareSchemaForPreview = (schema, locale = 'zh-CN') => {
+  if (!isFormCreatorSchema(schema)) {
+    return { schema, flattenedSteps: false, focusStepPreviews: null };
+  }
+  const sanitized = sanitizePreviewBlocks(schema.blocks);
+  const baseSchema = { ...schema, blocks: sanitized };
+  const focusStepPreviews = buildFocusStepPreviews(baseSchema, locale);
+  if (focusStepPreviews?.length) {
+    return { schema: null, flattenedSteps: true, focusStepPreviews };
+  }
+  const { blocks: flatBlocks, flattenedSteps } = flattenStepsBlocksForPreview(sanitized, locale);
+  const base = withForcedShowIndex({ ...schema, blocks: flatBlocks });
   return {
-    schema: { ...base, blocks: mapBlocks(base.blocks, annotateField) },
-    flattenedSteps: false
+    schema: annotateVisibleWhenOnSchema(base, locale),
+    flattenedSteps,
+    focusStepPreviews: null
   };
 };
 

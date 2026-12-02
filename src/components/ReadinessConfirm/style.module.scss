@@ -122,6 +122,137 @@ $subtle: #f6f8fb;
   margin-bottom: 12px;
 }
 
+/* 确认预览：整块禁用填写；遮罩在 inert 外，才能稳定出 not-allowed 光标 */
+.schema-preview-locked {
+  position: relative;
+  user-select: none;
+}
+
+.schema-preview-locked-body {
+  pointer-events: none;
+}
+
+.schema-preview-locked-mask {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  cursor: not-allowed !important;
+  background: transparent;
+}
+
+/* 确认预览：与 form-creator FocusSteps header 对齐（只读，无跳步） */
+.focus-step-previews {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.focus-step-preview-body {
+  margin-top: 12px;
+}
+
+.steps-focus-header {
+  --fc-step-primary: var(--ant-color-primary, #1677ff);
+  --fc-step-text: var(--ant-color-text, rgba(0, 0, 0, 0.88));
+  --fc-step-text-tertiary: var(--ant-color-text-tertiary, rgba(0, 0, 0, 0.45));
+  --fc-step-track: var(--ant-color-fill-secondary, rgba(0, 0, 0, 0.06));
+
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 20px 18px;
+  border-radius: 12px;
+  background: radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--fc-step-primary) 9%, transparent) 0%, transparent 60%), var(--ant-color-fill-quaternary, rgba(0, 0, 0, 0.02));
+  border: 1px solid color-mix(in srgb, var(--fc-step-primary) 12%, transparent);
+  text-align: left;
+}
+
+.steps-focus-meta {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  min-width: 0;
+}
+
+.steps-focus-count {
+  flex: none;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+}
+
+.steps-focus-count-current {
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--fc-step-primary);
+}
+
+.steps-focus-count-total {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--fc-step-text-tertiary);
+}
+
+.steps-focus-next {
+  min-width: 0;
+  max-width: 60%;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--fc-step-text-tertiary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.steps-focus-title {
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.45;
+  color: var(--fc-step-text);
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+
+.steps-focus-track {
+  display: flex;
+  gap: 4px;
+  margin-top: 2px;
+}
+
+.steps-focus-segment {
+  flex: 1 1 0;
+  min-width: 6px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--fc-step-track);
+
+  &.is-done {
+    background: color-mix(in srgb, var(--fc-step-primary) 45%, transparent);
+  }
+
+  &.is-current {
+    background: var(--fc-step-primary);
+  }
+}
+
+@include resp.mobile-container {
+  .steps-focus-header {
+    padding: 14px 14px 16px;
+  }
+
+  .steps-focus-title {
+    font-size: 16px;
+  }
+
+  .steps-focus-next {
+    max-width: 55%;
+  }
+}
+
 .section {
   padding: 20px 24px;
 }
@@ -141,6 +272,13 @@ $subtle: #f6f8fb;
   justify-content: space-between;
   gap: 12px;
   margin-bottom: 12px;
+}
+
+/* StageResult 等 plain 模式：问卷下方访谈区加分隔，避免和问卷题粘在一起 */
+.interview-block {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid $border;
 }
 
 .section-title {
