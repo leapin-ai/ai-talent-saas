@@ -282,7 +282,7 @@ const WorkforceAiMix = createWithRemoteLoader({
                     <div className={classnames(style['role-row'], style['role-row-head'])}>
                       <span>{formatMessage({ id: 'position.aiMix.colRole' })}</span>
                       <span>{formatMessage({ id: 'position.aiMix.colMix' })}</span>
-                      <span className={style['role-head-capacity']}>{formatMessage({ id: 'position.aiMix.capacityByRole' })}</span>
+                      <span className={style['role-head-capacity']}>{formatMessage({ id: 'position.aiMix.colCapacity' })}</span>
                     </div>
                     {roles.map(role => {
                       const hasGain = role.aiEfficiencyGain != null;
