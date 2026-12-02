@@ -60,8 +60,8 @@ test('READINESSQUESTIONNAIRE 邮件派生：标题、按钮文案与链接', () 
   assert.match(zh.itemsHtml, /前端 &lt;工程师&gt;/);
   assert.match(zh.itemsText, /http:\/\/i\/invite\?nl=def/);
   const en = prepareMessageProps({ code: 'READINESSQUESTIONNAIRE[en-US]', props });
-  assert.match(en.itemsHtml, /Fill in questionnaire/);
-  assert.match(en.subjectText, /Role Readiness Questionnaire/);
+  assert.match(en.itemsHtml, /Complete survey/);
+  assert.match(en.subjectText, /Role Readiness Survey/);
 });
 
 test('READINESSCONFIRM 邮件派生：共用入口按钮与岗位列表', () => {
@@ -82,5 +82,5 @@ test('READINESSCONFIRM 邮件派生：共用入口按钮与岗位列表', () => 
   assert.match(zh.confirmCtaHtml, /readiness-confirm\?code=abc/);
   assert.match(zh.itemsText, /确认问卷：http:\/\/i\/readiness-confirm\?code=abc/);
   const en = prepareMessageProps({ code: 'READINESSCONFIRM[en-US]', props });
-  assert.match(en.confirmCtaHtml, /Confirm questionnaire/);
+  assert.match(en.confirmCtaHtml, /Confirm survey/);
 });

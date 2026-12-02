@@ -564,6 +564,19 @@ test('新建岗位开 readiness：须选部门并创建 position，流程挂上 
     const run = await h.models.readinessRun.findByPk(created.id);
     assert.equal(String(run.positionId), String(created.positionId));
     assert.equal(run.roleName, '产品经理');
+
+    // 同名再建：应直接报名称重复，而不是「已有进行中就绪度」
+    await assert.rejects(
+      () =>
+        h.readiness.createRun(h.auth, {
+          roleName: '产品经理',
+          jd: '另一份描述',
+          language: 'zh-CN',
+          tenantOrgId: 'org-1',
+          hasStaffQuestionnaire: false
+        }),
+      /名称不能重复/
+    );
   } finally {
     await h.close();
   }
@@ -621,7 +634,10 @@ test('无员工问卷：人工确认/发送/答卷 → revise → 触发报告 �
     assert.equal((await h.reload(id)).stage, 'manager_answers');
     await h.readiness.submitAnswers(h.auth, { runId: id, kind: 'manager', answers: { 1: 'a' } });
     await h.settle();
-    // revise 的请求体带上了经理问卷与答卷
+    // 经理答卷后先走与员工相同的 /person/claims，再 revise
+    const claims = h.received.find(item => item.path === '/person/claims');
+    assert.equal(claims.body.respondent_type, 'manager');
+    assert.deepEqual(claims.body.answers, { 1: 'a' });
     const revise = h.received.find(item => item.path === '/role/revise');
     assert.deepEqual(revise.body.answers, { 1: 'a' });
     assert.equal(revise.body.questionnaire.blocks[0].list.length, 2);
@@ -634,7 +650,7 @@ test('无员工问卷：人工确认/发送/答卷 → revise → 触发报告 �
     assert.equal(run.status, 'done');
     assert.deepEqual(
       h.received.map(item => item.path),
-      ['/role/draft', '/role/question/manager', '/role/revise', '/role/recall', '/role/skills', '/role/forecast', '/role/report']
+      ['/role/draft', '/role/question/manager', '/person/claims', '/role/revise', '/role/recall', '/role/skills', '/role/forecast', '/role/report']
     );
   } finally {
     await h.close();
@@ -868,7 +884,8 @@ test('有员工问卷：补卷分支（完整度 50 < 80）→ reassess → asse
     const paths = h.received.map(item => item.path);
     assert.deepEqual(
       paths.filter(item => item.startsWith('/person/')),
-      ['/person/assess', '/person/question/reassess', '/person/assess/update', '/person/claims', '/person/report']
+      // 经理答卷后先 /person/claims，员工侧再 assess → … → claims → report
+      ['/person/claims', '/person/assess', '/person/question/reassess', '/person/assess/update', '/person/claims', '/person/report']
     );
     // person_reports 的请求体用的是补评后的评估结果
     assert.equal(h.received.find(item => item.path === '/person/report').body.assess.profile_completion_pct, 90);
@@ -1323,6 +1340,33 @@ test('发送问卷：拿不到项目有效期或项目已过期时不发送', as
     result = await h.sendService().send(h.auth, { kind: 'manager', runIds: [String(id)], recipients: [{ email: 'a@example.com' }], language: 'zh-CN' });
     assert.match(result.skipped[0].reason, /问卷项目已过期/);
     assert.equal(h.inviteCalls.length, 0);
+  } finally {
+    await h.close();
+  }
+});
+
+test('重发邀请：邮件语言沿用上次发送（未传 language 时不默认中文）', async () => {
+  const h = await createHarness();
+  try {
+    const { id } = await sendManager(h, { language: 'en-US' });
+    const invite = await h.models.readinessInvite.findOne({ where: { runId: String(id), isCurrent: true } });
+    assert.equal(invite.language, 'en-US');
+    assert.match(h.mails.at(-1).code, /READINESSQUESTIONNAIRE\[en-US\]/);
+
+    const mailCount = h.mails.length;
+    await h.sendService().resend(h.auth, { inviteIds: [String(invite.id)] });
+    assert.equal(h.mails.length, mailCount + 1);
+    assert.match(h.mails.at(-1).code, /READINESSQUESTIONNAIRE\[en-US\]/);
+    assert.match(h.mails.at(-1).subject, /Role Readiness Survey/);
+
+    // 历史邀请无 language 时回退到 run.language
+    await invite.update({ language: null });
+    const run = await h.models.readinessRun.findByPk(String(id));
+    await run.update({ language: 'en-US' });
+    await h.sendService().resend(h.auth, { inviteIds: [String(invite.id)] });
+    assert.match(h.mails.at(-1).code, /READINESSQUESTIONNAIRE\[en-US\]/);
+    await invite.reload();
+    assert.equal(invite.language, 'en-US');
   } finally {
     await h.close();
   }

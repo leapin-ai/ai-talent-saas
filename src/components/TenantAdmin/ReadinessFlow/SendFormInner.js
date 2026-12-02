@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Flex, Typography } from 'antd';
 import classnames from 'classnames';
 import dayjs from 'dayjs';
@@ -95,7 +95,7 @@ const hasMemberValue = (formData, runId) => {
   });
 };
 
-const RecipientBlock = ({ FormInfo, TenantUserSelect, TableList, Input, CheckboxGroup, Typography, kind, run, persons, withTenant, apis, t, perRun, formData, openApi }) => {
+const RecipientBlock = ({ FormInfo, TenantUserSelect, TableList, Input, CheckboxGroup, Typography, kind, run, persons, orgApi, userApi, t, perRun, formData, openApi }) => {
   const runId = perRun ? String(run.id) : '';
   const title = perRun ? `${run.roleName || runId}` : t('sendRecipients');
   const managerPicked = kind === 'manager' && hasMemberValue(formData, runId);
@@ -131,8 +131,8 @@ const RecipientBlock = ({ FormInfo, TenantUserSelect, TableList, Input, Checkbox
               label={kind === 'manager' ? t('selectManagers') : t('selectEmployees')}
               single={kind === 'manager'}
               userStatus="open"
-              orgApi={withTenant(apis.talentSaas.tenantAdmin.orgList)}
-              userApi={withTenant(apis.talentSaas.tenantAdmin.userList)}
+              orgApi={orgApi}
+              userApi={userApi}
               height={perRun ? 320 : 420}
               showSelectedFooter
             />
@@ -171,8 +171,21 @@ const SendFormInner = createWithRemoteLoader({
     const t = (id, values) => formatMessage({ id: `tenantAdmin.readiness.${id}` }, values);
     const kind = fixedKind || formData?.kind;
     const tenantId = runs[0]?.tenantId;
-    const withTenant = api => ({ ...api, params: { ...api.params, tenantId } });
     const perRun = runs.length > 1 && (kind === 'manager' || kind === 'staff');
+    const runIdsKey = runs.map(run => String(run.id)).join(',');
+    // TenantUserSelect 对 api 引用敏感：每次 render new 对象会反复打 org/user 列表
+    const orgApi = useMemo(() => {
+      const base = apis?.talentSaas?.tenantAdmin?.orgList || {};
+      return { ...base, params: { ...base.params, tenantId } };
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [tenantId, apis?.talentSaas?.tenantAdmin?.orgList?.url]);
+    const userApi = useMemo(() => {
+      const base = apis?.talentSaas?.tenantAdmin?.userList || {};
+      return { ...base, params: { ...base.params, tenantId } };
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [tenantId, apis?.talentSaas?.tenantAdmin?.userList?.url]);
+    // formData 引用常变；用规范化后的 body 指纹驱动预览，避免无内容变化时狂打 sendPreview
+    const previewKey = kind ? JSON.stringify(buildSendBody(runs, formData, fixedKind)) : '';
 
     useEffect(() => {
       if (!runs.some(run => String(run.id) === activeRunId)) {
@@ -186,7 +199,7 @@ const SendFormInner = createWithRemoteLoader({
         return undefined;
       }
       let cancelled = false;
-      call(api.sendPreview, { kind, runIds: runs.map(run => String(run.id)) })
+      call(api.sendPreview, { kind, runIds: runIdsKey.split(',').filter(Boolean) })
         .then(res => {
           if (cancelled) {
             return;
@@ -202,7 +215,7 @@ const SendFormInner = createWithRemoteLoader({
         cancelled = true;
       };
       // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [kind]);
+    }, [kind, runIdsKey]);
 
     // 仅在首次拉到某 Role 的可发参与人时默认全选；之后用户取消勾选不得被再次覆盖
     const primedPersonRunsRef = useRef(new Set());
@@ -226,13 +239,13 @@ const SendFormInner = createWithRemoteLoader({
 
     // 经理 / 员工发送共用：去掉「预览」按钮，表单变化后自动刷新将发送名单（失败静默，避免填表时狂弹错）
     useEffect(() => {
-      if (!kind) {
+      if (!kind || !previewKey) {
         setPreview(null);
         return undefined;
       }
       let cancelled = false;
       const timer = setTimeout(() => {
-        call(api.sendPreview, buildSendBody(runs, formData, fixedKind))
+        call(api.sendPreview, JSON.parse(previewKey))
           .then(res => {
             if (!cancelled) {
               setPreview(res);
@@ -249,7 +262,7 @@ const SendFormInner = createWithRemoteLoader({
         clearTimeout(timer);
       };
       // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [kind, formData, runs, fixedKind]);
+    }, [kind, previewKey]);
 
     const roleColumn = { name: 'roleName', title: t('role') };
     const reasonColumn = { name: 'reason', title: t('reason') };
@@ -270,8 +283,8 @@ const SendFormInner = createWithRemoteLoader({
               kind={kind}
               run={run}
               persons={personsByRun[runId] || []}
-              withTenant={withTenant}
-              apis={apis}
+              orgApi={orgApi}
+              userApi={userApi}
               t={t}
               perRun={perRun}
               formData={formData}

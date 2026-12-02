@@ -17,7 +17,7 @@ test('问卷与采集邀请：主题与机构名派生', () => {
   const questionnaire = prepareMessageProps({ code: 'EMPLOYEEQUESTIONNAIRE[en-US]', props: { tenantName: 'T', projectName: 'P' } });
   assert.equal(questionnaire.orgName, 'T');
   assert.equal(questionnaire.teamDisplay, 'T');
-  assert.equal(questionnaire.subjectText, 'T | Questionnaire: P');
+  assert.equal(questionnaire.subjectText, 'T | Survey: P');
 
   const collect = prepareMessageProps({ code: 'INVITETALENTCOLLECT[zh-CN]', props: { companyName: 'C', tenantName: 'T', isManager: true } });
   assert.equal(collect.orgName, 'C');

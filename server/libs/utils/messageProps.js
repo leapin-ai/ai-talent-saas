@@ -18,8 +18,8 @@ const firstChar = (value, fallback, upper) => {
 const SHARE_ITEM_VARIANTS = {
   SHARETALENTREPORT: { avatarRadius: 22, tagFields: ['positionName', 'department'], tagMargin: 'margin:0 6px 4px 0;' },
   SHAREPOSITIONREPORT: { avatarRadius: 12, tagFields: ['department'], tagMargin: '' },
-  READINESSQUESTIONNAIRE: { avatarRadius: 12, tagFields: [], tagMargin: '', viewLabel: { 'zh-CN': '填写问卷', 'en-US': 'Fill in questionnaire' } },
-  READINESSCONFIRM: { avatarRadius: 12, tagFields: [], tagMargin: '', viewLabel: { 'zh-CN': '确认问卷', 'en-US': 'Confirm questionnaire' } }
+  READINESSQUESTIONNAIRE: { avatarRadius: 12, tagFields: [], tagMargin: '', viewLabel: { 'zh-CN': '填写问卷', 'en-US': 'Complete survey' } },
+  READINESSCONFIRM: { avatarRadius: 12, tagFields: [], tagMargin: '', viewLabel: { 'zh-CN': '确认问卷', 'en-US': 'Confirm survey' } }
 };
 
 const getViewLabel = ({ family, isEn }) => SHARE_ITEM_VARIANTS[family].viewLabel?.[isEn ? 'en-US' : 'zh-CN'] || (isEn ? 'View report' : '查看报告');
@@ -88,11 +88,11 @@ const SHARE_SUBJECTS = {
   },
   READINESSQUESTIONNAIRE: {
     'zh-CN': () => '岗位就绪度问卷',
-    'en-US': () => 'Role Readiness Questionnaire'
+    'en-US': () => 'Role Readiness Survey'
   },
   READINESSCONFIRM: {
     'zh-CN': () => '请确认岗位就绪度问卷',
-    'en-US': () => 'Please confirm the Role Readiness Questionnaire'
+    'en-US': () => 'Please confirm the Role Readiness Survey'
   }
 };
 
@@ -106,7 +106,7 @@ const derivers = {
     return {
       orgName,
       teamDisplay: props.teamName || orgName,
-      subjectText: props.subject || (isEn ? `${orgName} | Questionnaire: ${props.projectName}` : `${orgName} | 问卷邀请：${props.projectName}`)
+      subjectText: props.subject || (isEn ? `${orgName} | Survey: ${props.projectName}` : `${orgName} | 问卷邀请：${props.projectName}`)
     };
   },
   INVITETALENTCOLLECT: ({ props, isEn }) => {

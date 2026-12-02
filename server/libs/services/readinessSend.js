@@ -63,7 +63,7 @@ module.exports = fp(async (fastify, options) => {
 
   const subjectOf = ({ companyName, count, language }) => {
     const prefix = companyName ? `${companyName} ` : '';
-    return language === 'zh-CN' ? `${prefix}岗位就绪度问卷（${count} 个岗位）` : `${prefix}Role Readiness Questionnaire (${count} role${count > 1 ? 's' : ''})`;
+    return language === 'zh-CN' ? `${prefix}岗位就绪度问卷（${count} 个岗位）` : `${prefix}Role Readiness Survey (${count} role${count > 1 ? 's' : ''})`;
   };
 
   /** 确认后「发布」阶段的产出：AI 面试项目 ID、截止日期、对应问卷版本 */
@@ -465,6 +465,7 @@ module.exports = fp(async (fastify, options) => {
               runId: String(run.id),
               personId: idOrNull(target.person?.id),
               kind,
+              language: mailLanguage,
               questionnaireVersion: version,
               name: target.name,
               email: target.email,
@@ -603,6 +604,12 @@ module.exports = fp(async (fastify, options) => {
     }
   };
 
+  /** 重发邮件语言：优先邀请上记录的上次发送语言，其次流程语言，最后才用入参（避免 UI 未传时默认成中文） */
+  const resendMailLanguage = (invite, run, language) => {
+    const candidates = [invite?.language, run?.language, language];
+    return candidates.find(item => MAIL_LANGUAGES.includes(item)) || 'zh-CN';
+  };
+
   /** 重发邮件：未过期沿用原链接；传 deadline 时先延期项目并重签采集链接再发（经理/员工/补充问卷共用） */
   const resend = async ({ tenantId, userId }, { inviteIds, language, deadline }) => {
     const ids = (inviteIds || []).map(String);
@@ -620,16 +627,38 @@ module.exports = fp(async (fastify, options) => {
     if (!valid.length) {
       throw new Error(invites.some(item => item.url) ? '邀请已过期，请设置新的有效期后重发' : '没有可重发的邀请');
     }
-    const entries = valid.map(item => ({
-      email: String(item.email).toLowerCase(),
-      name: item.name,
-      runId: String(item.runId),
-      roleName: runMap.get(String(item.runId))?.roleName || '',
-      url: item.url,
-      invite: item,
-      expires: item.expiresAt ? dayjs(item.expiresAt).valueOf() : 0
-    }));
-    const mailResult = await sendGroupedMails({ tenantId, entries, language: MAIL_LANGUAGES.includes(language) ? language : 'zh-CN' });
+    const entries = valid.map(item => {
+      const run = runMap.get(String(item.runId));
+      const mailLanguage = resendMailLanguage(item, run, language);
+      return {
+        email: String(item.email).toLowerCase(),
+        name: item.name,
+        runId: String(item.runId),
+        roleName: run?.roleName || '',
+        url: item.url,
+        invite: item,
+        expires: item.expiresAt ? dayjs(item.expiresAt).valueOf() : 0,
+        language: mailLanguage
+      };
+    });
+    // 按邮件语言分组发送（同批可能跨多个 Role / 语言）
+    const byLanguage = new Map();
+    for (const entry of entries) {
+      const list = byLanguage.get(entry.language) || [];
+      list.push(entry);
+      byLanguage.set(entry.language, list);
+    }
+    const mailResult = { sent: [], failed: [] };
+    for (const [mailLanguage, list] of byLanguage) {
+      const part = await sendGroupedMails({ tenantId, entries: list, language: mailLanguage });
+      mailResult.sent.push(...part.sent);
+      mailResult.failed.push(...part.failed);
+      // 历史邀请可能没有 language 字段，重发成功后回写，下次继续沿用
+      await markInvites(
+        list.map(entry => entry.invite).filter(invite => invite.language !== mailLanguage),
+        { language: mailLanguage }
+      );
+    }
     // 仍停在发送阶段时：邀请已在即推进（与 send 一致，不因邮件失败卡住）
     const advanced = new Set();
     for (const invite of valid) {
