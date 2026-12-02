@@ -8,6 +8,7 @@ import { useLocation, useMatch, useNavigate, useParams, useSearchParams } from '
 import { Page } from '@kne/system-layout';
 import { TENANT_ADMIN_PERMISSIONS } from '@components/TenantAdmin/constants';
 import ReportGuideLink from '../../../commons/ReportGuideLink';
+import openMarketPositionForm from '../openMarketPositionForm';
 import AnalyzeTalent from './AnalyzeTalent';
 import RoleInsights from './RoleInsights';
 import PositionInfoPanel from './PositionInfoPanel';
@@ -21,12 +22,20 @@ const resolvePositionId = ({ paramId, pathname, baseUrl = '' }) => {
   if (paramId) {
     return String(paramId);
   }
-  const prefix = `${String(baseUrl).replace(/\/$/, '')}/position/`;
+  const base = String(baseUrl).replace(/\/$/, '');
   const path = String(pathname || '');
-  const fromPrefix = path.startsWith(prefix) ? path.slice(prefix.length).split('/')[0] : '';
+  for (const segment of ['/management/market/position/', '/strategy/position/', '/market/position/', '/position/']) {
+    const prefix = `${base}${segment}`;
+    if (path.startsWith(prefix)) {
+      const candidate = path.slice(prefix.length).split('/')[0];
+      if (candidate && candidate !== 'create') {
+        return candidate;
+      }
+    }
+  }
   const segments = path.split('/').filter(Boolean);
   const positionIndex = segments.lastIndexOf('position');
-  const candidate = fromPrefix || (positionIndex >= 0 ? segments[positionIndex + 1] : '');
+  const candidate = positionIndex >= 0 ? segments[positionIndex + 1] : '';
   if (!candidate || candidate === 'create') {
     return undefined;
   }
@@ -34,17 +43,26 @@ const resolvePositionId = ({ paramId, pathname, baseUrl = '' }) => {
 };
 
 const Detail = createWithRemoteLoader({
-  modules: ['components-core:Permissions@usePermissionsPass']
+  modules: ['components-core:Permissions@usePermissionsPass', 'components-core:Global@usePreset', 'components-core:FormInfo@useFormModal']
 })(
-  withLocale(({ remoteModules, baseUrl = '', apis, children }) => {
-    const [usePermissionsPass] = remoteModules;
+  withLocale(({ remoteModules, baseUrl = '', apis, listMode, listPath, children }) => {
+    const [usePermissionsPass, usePreset, useFormModal] = remoteModules;
     const { formatMessage } = useIntl();
     const navigate = useNavigate();
     const { pathname } = useLocation();
     const [searchParams, setSearchParams] = useSearchParams();
-    const canEdit = usePermissionsPass({ request: TENANT_ADMIN_PERMISSIONS.positionManagement });
+    const { ajax } = usePreset();
+    const formModal = useFormModal();
+    const isMarket = listMode === 'market';
+    const resolvedListPath = String(listPath || (isMarket ? '/management/market/position' : '/strategy/position')).replace(/\/$/, '');
+    const canEdit = usePermissionsPass({
+      request: isMarket ? TENANT_ADMIN_PERMISSIONS.marketPositionEdit : TENANT_ADMIN_PERMISSIONS.positionManagement
+    });
     const { id: paramId } = useParams();
-    const detailMatch = useMatch({ path: `${String(baseUrl).replace(/\/$/, '')}/position/:id`, end: true });
+    const detailMatch = useMatch({
+      path: `${String(baseUrl).replace(/\/$/, '')}${resolvedListPath}/:id`,
+      end: true
+    });
     const id = resolvePositionId({ paramId: paramId || detailMatch?.params?.id, pathname, baseUrl });
     const tabFromUrl = searchParams.get('tab');
     const activeTab = DETAIL_TAB_KEYS.includes(tabFromUrl) ? tabFromUrl : DEFAULT_DETAIL_TAB;
@@ -77,7 +95,7 @@ const Detail = createWithRemoteLoader({
     };
 
     const statusContent = content => <div className={style['detail-status']}>{content}</div>;
-    const { data, error } = useFetch({
+    const { data, error, reload } = useFetch({
       ...apis.detail,
       params: { id },
       cache: false,
@@ -102,11 +120,34 @@ const Detail = createWithRemoteLoader({
       });
     }
 
+    const openEdit = () => {
+      if (isMarket) {
+        openMarketPositionForm({
+          formModal,
+          ajax,
+          apis,
+          formatMessage,
+          record: data,
+          onSuccess: () => reload?.()
+        });
+        return;
+      }
+      navigate(`${String(baseUrl).replace(/\/$/, '')}${resolvedListPath}/${data.id}/edit`);
+    };
+
     const editExtra = canEdit ? (
-      <Button type="link" className={style['edit-btn']} icon={<EditOutlined />} onClick={() => navigate(`${baseUrl}/position/${data.id}/edit`)}>
+      <Button type={isMarket ? 'primary' : 'link'} className={isMarket ? undefined : style['edit-btn']} icon={<EditOutlined />} onClick={openEdit}>
         {formatMessage({ id: 'action.edit' })}
       </Button>
     ) : null;
+
+    if (isMarket) {
+      return renderShell({
+        title: data.name,
+        extra: editExtra,
+        content: <PositionInfoPanel data={data} />
+      });
+    }
 
     const content = (
       <Tabs

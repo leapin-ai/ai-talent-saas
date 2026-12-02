@@ -20,6 +20,11 @@ import './index.scss';
 const FORM_INFO_CLASS = 'position-form-info';
 const DEFAULT_PRIMARY = '#4183F0';
 
+const positionListPath = (baseUrl, listPath) => {
+  const suffix = listPath || '/strategy/position';
+  return baseUrl ? `${baseUrl}${suffix}` : suffix;
+};
+
 const stripRichTextToPlain = value => {
   if (value == null || value === '') {
     return value;
@@ -132,7 +137,7 @@ const CreateSteps = ({ step, formatMessage }) => {
   );
 };
 
-const InviteAfterCreate = ({ FormInfo, ajax, apis, position, baseUrl, cardColor, presetApis }) => {
+const InviteAfterCreate = ({ FormInfo, ajax, apis, position, baseUrl, cardColor, presetApis, listPath }) => {
   const { Form, SubmitButton } = FormInfo;
   const { message } = App.useApp();
   const { formatMessage, locale } = useIntl();
@@ -143,11 +148,11 @@ const InviteAfterCreate = ({ FormInfo, ajax, apis, position, baseUrl, cardColor,
   const userListApi = apis.userList || presetApis?.talentSaas?.tenant?.userList;
 
   const goList = () => {
-    navigate(baseUrl ? `${baseUrl}/position` : '/position', { replace: true });
+    navigate(positionListPath(baseUrl, listPath), { replace: true });
   };
 
   const goDetail = () => {
-    navigate(baseUrl ? `${baseUrl}/position/${position.id}` : `/position/${position.id}`, { replace: true });
+    navigate(`${positionListPath(baseUrl, listPath)}/${position.id}`, { replace: true });
   };
 
   const onSubmit = async formData => {
@@ -222,7 +227,7 @@ const InviteAfterCreate = ({ FormInfo, ajax, apis, position, baseUrl, cardColor,
   );
 };
 
-const FormPageInner = ({ FormInfo, useFormModal, ajax, apis, action, baseUrl, data, cardColor, setPageShell, canInvite, presetApis, createdPosition, setCreatedPosition }) => {
+const FormPageInner = ({ FormInfo, useFormModal, ajax, apis, action, baseUrl, listPath, data, cardColor, setPageShell, canInvite, presetApis, createdPosition, setCreatedPosition }) => {
   const { Form, SubmitButton } = FormInfo;
   const formModal = useFormModal();
   const { message } = App.useApp();
@@ -231,9 +236,10 @@ const FormPageInner = ({ FormInfo, useFormModal, ajax, apis, action, baseUrl, da
   const isMobile = useIsMobile();
   const isEdit = action === 'edit';
   const themeColor = cardColor || DEFAULT_PRIMARY;
+  const resolvedListPath = listPath || '/strategy/position';
 
   const goBack = () => {
-    navigate(baseUrl ? `${baseUrl}/position` : -1);
+    navigate(positionListPath(baseUrl, resolvedListPath));
   };
 
   const formData = typeof data === 'object' && data ? data : undefined;
@@ -279,7 +285,7 @@ const FormPageInner = ({ FormInfo, useFormModal, ajax, apis, action, baseUrl, da
           setCreatedPosition(snapshot);
           return;
         }
-        navigate(baseUrl ? `${baseUrl}/position` : '/position', { replace: true });
+        navigate(positionListPath(baseUrl, resolvedListPath), { replace: true });
         return;
       }
     }
@@ -287,7 +293,7 @@ const FormPageInner = ({ FormInfo, useFormModal, ajax, apis, action, baseUrl, da
   };
 
   if (!isEdit && createdPosition) {
-    return <InviteAfterCreate FormInfo={FormInfo} ajax={ajax} apis={apis} position={createdPosition} baseUrl={baseUrl} cardColor={cardColor} presetApis={presetApis} />;
+    return <InviteAfterCreate FormInfo={FormInfo} ajax={ajax} apis={apis} position={createdPosition} baseUrl={baseUrl} cardColor={cardColor} presetApis={presetApis} listPath={resolvedListPath} />;
   }
 
   const tips = [formatMessage({ id: 'position.formTip1' }), formatMessage({ id: 'position.formTip2' }), formatMessage({ id: 'position.formTip3' }), formatMessage({ id: 'position.formTip4' })];
@@ -351,11 +357,24 @@ const FormPageInner = ({ FormInfo, useFormModal, ajax, apis, action, baseUrl, da
   );
 };
 
-const EditFormPageShell = ({ data, FormInfo, useFormModal, ajax, apis, action, baseUrl, cardColor, shellChildren, pageTitle, canInvite, presetApis }) => {
+const EditFormPageShell = ({ data, FormInfo, useFormModal, ajax, apis, action, baseUrl, listPath, cardColor, shellChildren, pageTitle, canInvite, presetApis }) => {
   const [pageShell, setPageShell] = useState({ title: data?.name });
 
   const content = (
-    <FormPageInner FormInfo={FormInfo} useFormModal={useFormModal} ajax={ajax} apis={apis} action={action} baseUrl={baseUrl} data={data} cardColor={cardColor} setPageShell={setPageShell} canInvite={canInvite} presetApis={presetApis} />
+    <FormPageInner
+      FormInfo={FormInfo}
+      useFormModal={useFormModal}
+      ajax={ajax}
+      apis={apis}
+      action={action}
+      baseUrl={baseUrl}
+      listPath={listPath}
+      data={data}
+      cardColor={cardColor}
+      setPageShell={setPageShell}
+      canInvite={canInvite}
+      presetApis={presetApis}
+    />
   );
 
   if (typeof shellChildren === 'function') {
@@ -366,7 +385,7 @@ const EditFormPageShell = ({ data, FormInfo, useFormModal, ajax, apis, action, b
   return content;
 };
 
-const CreateFormPageShell = ({ FormInfo, useFormModal, ajax, apis, action, baseUrl, data, cardColor, shellChildren, pageTitle, canInvite, presetApis }) => {
+const CreateFormPageShell = ({ FormInfo, useFormModal, ajax, apis, action, baseUrl, listPath, data, cardColor, shellChildren, pageTitle, canInvite, presetApis }) => {
   const [createdPosition, setCreatedPosition] = useState(null);
   const { formatMessage } = useIntl();
   const title = createdPosition ? formatMessage({ id: 'position.createInviteTitle' }) : pageTitle;
@@ -379,6 +398,7 @@ const CreateFormPageShell = ({ FormInfo, useFormModal, ajax, apis, action, baseU
       apis={apis}
       action={action}
       baseUrl={baseUrl}
+      listPath={listPath}
       data={data}
       cardColor={cardColor}
       canInvite={canInvite}
@@ -398,7 +418,7 @@ const CreateFormPageShell = ({ FormInfo, useFormModal, ajax, apis, action, baseU
 const FormPage = createWithRemoteLoader({
   modules: ['components-core:FormInfo', 'components-core:FormInfo@useFormModal', 'components-core:Global@usePreset', 'components-core:Global@useGlobalValue', 'components-core:Permissions@usePermissionsPass']
 })(
-  withLocale(({ remoteModules, apis, baseUrl, action: actionProp, children }) => {
+  withLocale(({ remoteModules, apis, baseUrl, listPath, action: actionProp, children }) => {
     const [FormInfo, useFormModal, usePreset, useGlobalValue, usePermissionsPass] = remoteModules;
     const { ajax, apis: presetApis } = usePreset();
     const themeToken = useGlobalValue('themeToken') || {};
@@ -420,6 +440,7 @@ const FormPage = createWithRemoteLoader({
             apis={apis}
             action={action}
             baseUrl={baseUrl}
+            listPath={listPath}
             cardColor={cardColor}
             shellChildren={children}
             pageTitle={pageTitle}
@@ -437,6 +458,7 @@ const FormPage = createWithRemoteLoader({
           apis={apis}
           action={action}
           baseUrl={baseUrl}
+          listPath={listPath}
           data={data}
           cardColor={cardColor}
           shellChildren={children}
