@@ -193,7 +193,7 @@ module.exports = fp(async (fastify, options) => {
     const subject =
       mailLanguage === 'zh-CN'
         ? `${context.companyName ? `${context.companyName} ` : ''}请确认岗位就绪度问卷${names.length > 1 ? `（${names.length}）` : `：${names[0]}`}`
-        : `${context.companyName ? `${context.companyName} ` : ''}Please confirm the Role Readiness Questionnaire${names.length > 1 ? ` (${names.length})` : `: ${names[0]}`}`;
+        : `${context.companyName ? `${context.companyName} ` : ''}Please confirm the Role Readiness Survey${names.length > 1 ? ` (${names.length})` : `: ${names[0]}`}`;
 
     const items = names.map(name => ({ name }));
     const sent = [];

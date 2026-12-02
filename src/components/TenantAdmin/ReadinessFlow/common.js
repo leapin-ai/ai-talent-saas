@@ -11,8 +11,10 @@ export const useReadinessCall = (ajax, extra) =>
       const payload = Object.assign({}, extra || {}, data || {});
       const { data: res } = await ajax(Object.assign({}, api, api.method === 'GET' ? { params: payload } : { data: payload }));
       if (res.code !== 0) {
-        // 业务错误已由 preset 的 ajax errorHandler 提示，标记后避免重复 toast
-        throw Object.assign(new Error(res.msg || 'Request failed'), { handled: true });
+        // 部分入口（如 webhook/网关包装）不会走 preset toast，这里主动提示业务文案
+        const msg = res.msg || 'Request failed';
+        message.error(msg);
+        throw Object.assign(new Error(msg), { handled: true });
       }
       return res.data;
     },
@@ -82,6 +84,7 @@ export const ROLE_STAGE_FILTER_OPTIONS = [
   'manager_publish',
   'manager_send',
   'manager_answers',
+  'manager_claims',
   'revise',
   'staff_questionnaire',
   'staff_confirm',

@@ -18,6 +18,11 @@ module.exports = ({ DataTypes, definePrimaryType, options }) => {
         comment: 'manager|staff|reassess',
         allowNull: false
       },
+      language: {
+        type: DataTypes.STRING(16),
+        comment: '邮件语言 zh-CN|en-US（与首次发送一致，重发沿用）',
+        allowNull: true
+      },
       questionnaireVersion: {
         type: DataTypes.INTEGER,
         comment: '对应问卷阶段数据版本',

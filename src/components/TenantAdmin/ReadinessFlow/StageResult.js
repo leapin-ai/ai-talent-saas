@@ -548,19 +548,72 @@ const ForecastResult = ({ output, tr }) => {
   );
 };
 
-/** 能力声明 */
-const ClaimsResult = ({ output, tr }) => {
+const CLAIM_TYPE_COLOR = {
+  role_change: 'processing',
+  ai_impact: 'purple',
+  skill_gap: 'warning',
+  capability: 'blue'
+};
+
+/** 能力声明：按类型 / 来源 / 任务可视化，不再 dump JSON */
+const ClaimsResult = ({ output, input, tr }) => {
   const internal = asArray(resultOf(output).internal);
+  const names = taskNamesOf(input);
+  const typeCounts = new Map();
+  internal.forEach(item => {
+    if (!item || typeof item === 'string') {
+      return;
+    }
+    const key = item.claim_type || item.type;
+    if (key) {
+      typeCounts.set(key, (typeCounts.get(key) || 0) + 1);
+    }
+  });
+  const typeStats = [...typeCounts.entries()].map(([type, count]) => [tr(`claimType.${type}`), count]);
+
   return (
     <>
-      <Stats items={[[tr('claims'), internal.length]]} />
+      <Stats items={[[tr('claims'), internal.length], ...typeStats]} />
       {internal.length ? (
         <div className={style.evidenceList}>
-          {internal.map((item, index) => (
-            <div key={index} className={style.evidence}>
-              {typeof item === 'string' ? item : item.claim || item.text || item.statement || JSON.stringify(item)}
-            </div>
-          ))}
+          {internal.map((item, index) => {
+            if (typeof item === 'string') {
+              return (
+                <div key={index} className={style.evidence}>
+                  <div className={style.claimSummary}>{item}</div>
+                </div>
+              );
+            }
+            const claimType = item.claim_type || item.type || '';
+            const title =
+              (typeof item.title === 'string' && item.title.trim()) ||
+              (typeof item.claim === 'string' && item.claim.trim()) ||
+              (typeof item.text === 'string' && item.text.trim()) ||
+              (typeof item.statement === 'string' && item.statement.trim()) ||
+              '';
+            const summary = (typeof item.summary === 'string' && item.summary.trim()) || (!title ? item.claim || item.text || item.statement || '' : '');
+            const taskName = item.task_id ? names.get(item.task_id) : null;
+            const heading = title || tr('claimIndex', { index: index + 1 });
+            return (
+              <div key={item.task_id ? `${item.task_id}-${index}` : index} className={style.evidence}>
+                <div className={style.questionHead}>
+                  <span className={style.evidenceTitle}>{heading}</span>
+                  {claimType ? (
+                    <Tag bordered={false} color={CLAIM_TYPE_COLOR[claimType] || 'default'}>
+                      {tr(`claimType.${claimType}`)}
+                    </Tag>
+                  ) : null}
+                  {item.source ? <Tag bordered={false}>{item.source}</Tag> : null}
+                </div>
+                {taskName || item.task_id ? (
+                  <div className={style.muted}>
+                    {tr('claimTask')}: {taskName || item.task_id}
+                  </div>
+                ) : null}
+                {summary ? <div className={style.claimSummary}>{summary}</div> : null}
+              </div>
+            );
+          })}
         </div>
       ) : (
         <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={tr('noClaims')} />
@@ -664,6 +717,7 @@ const RESULT_VIEWS = {
   skills: SkillsResult,
   forecast: ForecastResult,
   claims: ClaimsResult,
+  manager_claims: ClaimsResult,
   manager_confirm: FieldsResult,
   staff_confirm: FieldsResult,
   reassess_confirm: FieldsResult,

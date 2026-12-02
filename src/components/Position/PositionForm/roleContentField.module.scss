@@ -4,6 +4,11 @@
   gap: 8px;
   width: 100%;
   margin-bottom: 20px;
+
+  /* 与普通 FormInfo 字段一致：错误文案落在输入框下方，不挤进壳内 */
+  &:has(:global(.react-form__field-error)) {
+    margin-bottom: 36px;
+  }
 }
 
 .label-row {
@@ -62,6 +67,10 @@
     padding-bottom: 12px;
   }
 
+  :global(.react-form__field) {
+    margin-bottom: 0 !important;
+  }
+
   :global(.ant-form-item) {
     margin-bottom: 0 !important;
   }
@@ -72,6 +81,17 @@
 
   :global(.ant-form-item-control-input-content) {
     background: transparent !important;
+  }
+
+  :global(.react-form__field-error),
+  :global(.ant-form-item-explain),
+  :global(.ant-form-item-explain-error) {
+    position: absolute;
+    left: 0;
+    top: calc(100% + 4px);
+    margin: 0 !important;
+    padding: 0;
+    white-space: nowrap;
   }
 }
 

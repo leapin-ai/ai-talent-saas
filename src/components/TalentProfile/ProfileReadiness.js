@@ -941,13 +941,13 @@ const ProfileReadiness = createWithRemoteLoader({
             className={style['gaps-card']}
             theme="inset"
             hover={false}
-            title={formatMessage({ id: 'talentProfile.priorityGaps' })}
-            extra={
-              <Flex align="center" gap={4}>
+            title={
+              <span className={style['gaps-title']}>
+                <span>{formatMessage({ id: 'talentProfile.priorityGaps' })}</span>
                 <span className={style['gaps-badge']}>{formatMessage({ id: 'talentProfile.topGaps' }, { count: Math.min(3, priorityGaps.length || 3) })}</span>
-                {priorityGapsEditButton}
-              </Flex>
+              </span>
             }
+            extra={priorityGapsEditButton}
           >
             {priorityGaps.length === 0 ? (
               <Empty description={formatMessage({ id: 'talentProfile.noGaps' })} />
