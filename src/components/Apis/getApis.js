@@ -16,16 +16,6 @@ const getApis = options => {
           url: `${prefix}/tenant/admin/send-org-message`,
           method: 'POST'
         },
-        homeSetting: {
-          detail: {
-            url: `${prefix}/tenant/admin/home-setting`,
-            method: 'GET'
-          },
-          save: {
-            url: `${prefix}/tenant/admin/home-setting-save`,
-            method: 'POST'
-          }
-        },
         talentReviewSetting: {
           detail: {
             url: `${prefix}/tenant/admin/talent-review-setting`,
@@ -349,12 +339,6 @@ const getApis = options => {
           },
           list: {
             url: `${prefix}/tenant/resume/list`,
-            method: 'GET'
-          }
-        },
-        homeSetting: {
-          detail: {
-            url: `${prefix}/tenant/home-setting`,
             method: 'GET'
           }
         },

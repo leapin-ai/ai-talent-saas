@@ -1,5 +1,5 @@
 const enUS = {
-  'tenantAdmin.myProfile': 'My Profile',
+  'tenantAdmin.myProfile': 'Personal Profile',
   'tenantAdmin.workforceStrategy': 'Org Talent Strategy',
   'tenantAdmin.workforceOverview': 'Overview',
   'tenantAdmin.workforceReadiness': 'Role Transformation',
@@ -8,15 +8,7 @@ const enUS = {
   'tenantAdmin.aiAssistant': 'AI Assistant',
   'tenantAdmin.aiAssistantPlaceholder': 'AI Assistant is available. Conversation will be connected later.',
   'tenantAdmin.home': 'Home',
-  'tenantAdmin.homeSetting': 'Home Settings',
-  'tenantAdmin.homeSettingBasic': 'Home Path',
-  'tenantAdmin.homePath': 'Default Path',
-  'tenantAdmin.homePathDesc': 'Visiting / redirects to /tenant + this path. Default is /profile (/tenant/profile)',
-  'tenantAdmin.homeSettingSaveSuccess': 'Saved',
-  'tenantAdmin.homeSettingSave': 'Save',
-  'tenantAdmin.homeSettingCancel': 'Cancel',
-  'tenantAdmin.homeSettingEdit': 'Edit',
-  'tenantAdmin.myEmployeeProfile': 'Profile',
+  'tenantAdmin.myEmployeeProfile': 'Personal Profile',
 
   'tenantAdmin.completeStepUpload': 'Add Career Information',
   'tenantAdmin.completeStepReview': 'Review details',

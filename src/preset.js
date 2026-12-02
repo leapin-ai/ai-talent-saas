@@ -1,6 +1,6 @@
 import React from 'react';
 import { preset as fetchPreset } from '@kne/react-fetch';
-import { Spin, Empty, message } from 'antd';
+import { Empty, Spin, message } from 'antd';
 import { preset as remoteLoaderPreset, loadModule } from '@kne/remote-loader';
 import { preset as boxPreset } from '@kne/react-box';
 import createAjax from '@kne/axios-fetch';
@@ -60,17 +60,7 @@ export const globalInit = async () => {
     defaultVersion: '0.7.12'
   };
   remoteLoaderPreset({
-    fallback: (
-      <Spin
-        delay={500}
-        style={{
-          position: 'absolute',
-          left: '50%',
-          padding: '10px',
-          transform: 'translateX(-50%)'
-        }}
-      />
-    ),
+    fallback: null,
     error: <Empty description="Failed to load remote module" />,
     remotes: {
       default: componentsCoreRemote,
@@ -222,11 +212,6 @@ export const globalInit = async () => {
       admin: {
         tenant: {
           appendSettingMenus: [
-            {
-              key: 'home',
-              label: '首页设置',
-              component: loadable(() => import('@components/HomeSetting'))
-            },
             {
               key: 'ai-interview',
               label: 'AI面试设置',

@@ -26,7 +26,7 @@ export const TENANT_ADMIN_PERMISSIONS = {
   employeeLinkUser: ['tenant-admin:strategy:employee-profile:link-user'],
   /** 人才列表：多选分享就绪度报告 */
   employeeShare: ['tenant-admin:strategy:employee-profile:share'],
-  /** 人员就绪度 · 人才详情（与「我的档案」分离；不再按 Card/Tab 细拆） */
+  /** 人员就绪度 · 人才详情（与「个人档案」分离；不再按 Card/Tab 细拆） */
   talent: ['tenant-admin:strategy:employee-profile:talent', 'tenant-admin:strategy:employee-profile:talent:view'],
   /** 应用中心（通用入口） */
   appCenter: ['tenant-admin:general:app-center', 'tenant-admin:general:app-center:view'],
@@ -37,11 +37,10 @@ export const TENANT_ADMIN_PERMISSIONS = {
   talentReviewInvite: ['tenant-admin:management:talent-review:invite'],
   companySetting: ['setting:company-setting', 'setting:company-setting:view'],
   orgSetting: ['setting:org', 'setting:org:view'],
-  userManagement: ['setting:user-manager', 'setting:user-manager:view'],
-  homeSetting: ['setting:home-setting', 'setting:home-setting:view']
+  userManagement: ['setting:user-manager', 'setting:user-manager:view']
 };
 
-/** 「我的档案」各 Card/Tab 显示权限；传给 Home 页 TalentProfile，未传的 Card 默认展示 */
+/** 「个人档案」各 Card/Tab 显示权限；传给 Home 页 TalentProfile，未传的 Card 默认展示 */
 export const TALENT_PROFILE_CARD_PERMISSIONS = {
   header: myArchiveCard('header'),
   /** 控制个人信息卡右侧「档案数据与详情」（完成度环、说明与查看来源） */
@@ -61,28 +60,4 @@ export const TALENT_PROFILE_CARD_PERMISSIONS = {
   careerPlan: myArchiveCard('career-plan'),
   /** 控制整个「岗位匹配」Tab */
   aiRecommend: myArchiveCard('ai-recommend')
-};
-
-export const DEFAULT_HOME_PATH = '/profile';
-
-export const normalizeHomePath = value => {
-  let path = value == null || value === '' ? DEFAULT_HOME_PATH : String(value).trim();
-  if (!path.startsWith('/')) {
-    path = `/${path}`;
-  }
-  if (path.length > 1 && path.endsWith('/')) {
-    path = path.replace(/\/+$/, '');
-  }
-  // 兼容旧配置：首页曾挂在 /tenant/ 或 /tenant/home，统一迁到 /tenant/profile
-  if (!path || path === '/' || path === '/home') {
-    return DEFAULT_HOME_PATH;
-  }
-  return path;
-};
-
-/** baseUrl 一般为 '' 或带前缀；homePath 如 /profile 或 /market → /tenant/profile 或 /tenant/market */
-export const resolveTenantHomeUrl = (baseUrl = '', homePath = DEFAULT_HOME_PATH) => {
-  const path = normalizeHomePath(homePath);
-  const tenantBase = `${baseUrl || ''}/tenant`.replace(/\/{2,}/g, '/').replace(/\/$/, '') || '/tenant';
-  return `${tenantBase}${path}`;
 };

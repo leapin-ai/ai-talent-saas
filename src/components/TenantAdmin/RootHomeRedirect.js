@@ -1,24 +1,14 @@
 import { Navigate } from 'react-router-dom';
 import { createWithRemoteLoader } from '@kne/remote-loader';
-import Fetch from '@kne/react-fetch';
-import { resolveTenantHomeUrl, DEFAULT_HOME_PATH } from './constants';
 
+/** 站点根路径 /：进入租户区，具体落地页由 TenantAdmin Layout 按当前模块权限决定 */
 const RootHomeRedirect = createWithRemoteLoader({
-  modules: ['components-admin:Tenant@Authenticate', 'components-core:Global@usePreset']
+  modules: ['components-admin:Tenant@Authenticate']
 })(({ remoteModules, baseUrl = '' }) => {
-  const [Authenticate, usePreset] = remoteModules;
-  const { apis } = usePreset();
-  return (
-    <Authenticate>
-      {() => (
-        <Fetch
-          {...apis.talentSaas.tenant.homeSetting.detail}
-          error={<Navigate to={`${baseUrl}/tenant/profile`} replace />}
-          render={({ data }) => <Navigate to={resolveTenantHomeUrl(baseUrl, data?.homePath || DEFAULT_HOME_PATH)} replace />}
-        />
-      )}
-    </Authenticate>
-  );
+  const [Authenticate] = remoteModules;
+  const prefix = String(baseUrl || '').replace(/\/+$/, '');
+  const to = `${prefix}/tenant`.replace(/\/{2,}/g, '/') || '/tenant';
+  return <Authenticate>{() => <Navigate to={to} replace />}</Authenticate>;
 });
 
 export default RootHomeRedirect;

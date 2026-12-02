@@ -1,5 +1,5 @@
 const zhCN = {
-  'tenantAdmin.myProfile': '我的档案',
+  'tenantAdmin.myProfile': '个人档案',
   'tenantAdmin.workforceStrategy': '组织人才战略',
   'tenantAdmin.workforceOverview': '总览',
   'tenantAdmin.workforceReadiness': '岗位转型',
@@ -8,15 +8,7 @@ const zhCN = {
   'tenantAdmin.aiAssistant': 'AI 助手',
   'tenantAdmin.aiAssistantPlaceholder': 'AI 助手入口已打开。具体对话能力随后接入。',
   'tenantAdmin.home': '首页',
-  'tenantAdmin.homeSetting': '首页设置',
-  'tenantAdmin.homeSettingBasic': '首页路径',
-  'tenantAdmin.homePath': '默认路径',
-  'tenantAdmin.homePathDesc': '访问站点根路径 / 时，将跳转到 /tenant + 该路径，默认为 /profile（即 /tenant/profile）',
-  'tenantAdmin.homeSettingSaveSuccess': '保存成功',
-  'tenantAdmin.homeSettingSave': '保存',
-  'tenantAdmin.homeSettingCancel': '取消',
-  'tenantAdmin.homeSettingEdit': '编辑',
-  'tenantAdmin.myEmployeeProfile': '员工档案',
+  'tenantAdmin.myEmployeeProfile': '个人档案',
 
   'tenantAdmin.completeStepUpload': '添加职业信息',
   'tenantAdmin.completeStepReview': '核对信息',
