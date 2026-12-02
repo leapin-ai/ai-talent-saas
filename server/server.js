@@ -99,6 +99,7 @@ const createServer = () => {
         ALI_ASR_ENDPOINT: { type: 'string' },
 
         APP_MANAGER_ENABLED: { type: 'boolean', default: true },
+        WEBHOOK_ENABLED: { type: 'boolean', default: true },
         APPS_ROOT: { type: 'string', default: '' },
         APPS_DB_DATABASE: { type: 'string', default: '' }
       }
@@ -186,9 +187,11 @@ const createServer = () => {
         isTest: true,
         prefix: `${options.prefix}`,
         dbTableNamePrefix: tablePrefix ? `${tablePrefix}account_` : 't_account_',
-        // 超管 getSuperAdminInfo.setting：平台管理用 mcpEnabled 控制「MCP管理」菜单
+        // 超管 getSuperAdminInfo.setting：平台管理 / Webhook 菜单显隐
         getAdminSetting: ({ fastify: app }) => ({
-          mcpEnabled: !!app.mcp
+          appManagerEnabled: !!app.config.APP_MANAGER_ENABLED,
+          mcpEnabled: !!app.mcp,
+          webhookEnabled: !!app.webhook
         }),
         getUserAuthenticate: () => fastify.oidc.authenticate.user,
         sendMessage: async ({ name, type, messageType, props }) => {
@@ -297,6 +300,18 @@ const createServer = () => {
       fastify.register(require('@kne/fastify-signature'), {
         prefix: `${options.prefix}/signature`
       });
+
+      if (fastify.config.WEBHOOK_ENABLED) {
+        fastify.register(require('@kne/fastify-webhook'), {
+          prefix: `${options.prefix}/webhook`,
+          publicPrefix: `${options.prefix}/webhook`,
+          dbTableNamePrefix: tablePrefix ? `${tablePrefix}webhook_` : 't_webhook_',
+          getAuthenticate: () => {
+            const { authenticate } = fastify.account;
+            return [authenticate.user, authenticate.admin];
+          }
+        });
+      }
 
       fastify.register(require('@kne/fastify-task'), {
         prefix: `${options.prefix}/task`,
