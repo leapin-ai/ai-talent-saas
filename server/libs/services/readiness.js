@@ -1199,7 +1199,8 @@ module.exports = fp(async (fastify, options) => {
     if (row?.output?.answersReady === true) {
       return;
     }
-    const expectedVideos = row?.output?.expectedVideos ?? (await loadExpectedVideos({ run, kind, personId }));
+    // 以当前问卷访谈题数为准，避免 output.expectedVideos 陈旧偏大卡住推进
+    const expectedVideos = await loadExpectedVideos({ run, kind, personId });
     if (!answersCollectionReady({ expectedVideos, videoAnswers: row?.output?.videoAnswers })) {
       throw new Error('问卷已回收，但仍有访谈题未完成 AI 数据采集，不能进入下一阶段');
     }

@@ -159,10 +159,12 @@ test('questionnaireOf 读取 form-creator schema（不再兼容旧题数组 / re
   assert.equal(stages.questionnaireOf({ result: { reassess: { rows: [{ no: 'Q01' }] } } }).schema, null);
 });
 
-test('answersCollectionReady：有访谈题时须视频作答齐套', () => {
+test('answersCollectionReady：有访谈题时须有效视频作答齐套', () => {
   assert.equal(stages.answersCollectionReady({ expectedVideos: 0, videoAnswers: [] }), true);
   assert.equal(stages.answersCollectionReady({ expectedVideos: 2, videoAnswers: [{}] }), false);
-  assert.equal(stages.answersCollectionReady({ expectedVideos: 2, videoAnswers: [{}, {}] }), true);
+  assert.equal(stages.answersCollectionReady({ expectedVideos: 2, videoAnswers: [{}, {}] }), false);
+  assert.equal(stages.answersCollectionReady({ expectedVideos: 2, videoAnswers: [{ submitted: true }, { fileIds: ['f1'] }] }), true);
+  assert.equal(stages.answersCollectionReady({ expectedVideos: 1, videoAnswers: [{ transcript: '已作答' }] }), true);
   assert.equal(stages.expectedInterviewCountOf({ result: { interview: [{ no: 'I1' }, { no: 'I2' }] } }), 2);
 });
 
