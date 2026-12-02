@@ -127,7 +127,7 @@ const WorkforceOverview = createWithRemoteLoader({
             <Flex vertical gap={16} className={style.stack}>
               <OpportunityMetrics apis={apis} />
               <RoleImpactOverview roles={roles} baseUrl={baseUrl} />
-              <WorkforceAiMix apis={apis} showTopStrip={false} />
+              <WorkforceAiMix apis={apis} baseUrl={baseUrl} showTopStrip={false} />
               <PriorityActions roles={roles} baseUrl={baseUrl} />
             </Flex>
           </Spin>

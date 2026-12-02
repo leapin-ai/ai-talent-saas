@@ -170,7 +170,7 @@ const enUS = {
   hrWeightTip: 'When the weight is greater than 0, an HR evaluator is required, following the existing role rule',
   hrWeight: 'HR',
   noParticipants: 'No Participants Invited',
-  noParticipantsDesc: 'Invited Participants to Get Started',
+  noParticipantsDesc: 'Select participants from the organization above',
   reviewDeadline: 'Talent Review Deadline',
   expiresAfterEnd: 'The invitation deadline cannot be later than the project end date',
   assessmentDeadline: 'Assessment Deadline',

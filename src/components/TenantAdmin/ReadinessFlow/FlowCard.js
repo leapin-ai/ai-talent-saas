@@ -55,9 +55,11 @@ const TodoActions = ({ t, item, todo, busy, onAction }) => {
     );
   }
   if (todo.action === 'answers') {
+    // 参与人待办没有 answered/total，仍需露出确认；经理侧仍按邀请回收进度
+    const showAdvance = todo.scope === 'person' || (todo.total && todo.answered >= todo.total);
     return (
       <Space size={0}>
-        {todo.total && todo.answered >= todo.total ? (
+        {showAdvance ? (
           <>
             <Button type="link" size="small" loading={busy} onClick={e => run('advance', e)}>
               {t('confirmNextStage')}

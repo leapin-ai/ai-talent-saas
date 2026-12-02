@@ -724,13 +724,14 @@ $accent: var(--primary-color);
 
 /* ---------- 邀请 ---------- */
 .invite-layout {
-  display: grid;
-  grid-template-columns: 260px minmax(0, 1fr);
+  display: flex;
+  flex-direction: column;
   gap: 12px;
   min-height: 420px;
 }
 
 .org-panel {
+  min-width: 0;
   padding: 16px;
   border-radius: 12px;
   background: #fff;
@@ -830,8 +831,7 @@ $accent: var(--primary-color);
     grid-template-columns: repeat(1, minmax(0, 1fr));
   }
 
-  .dimension-layout,
-  .invite-layout {
+  .dimension-layout {
     grid-template-columns: minmax(0, 1fr);
   }
 

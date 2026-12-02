@@ -3,6 +3,7 @@ import { Card, Col, Empty, Flex, Row, Spin, Tooltip } from 'antd';
 import classnames from 'classnames';
 import { createWithRemoteLoader } from '@kne/remote-loader';
 import { useIntl } from '@kne/react-intl';
+import { useNavigate } from 'react-router-dom';
 import withLocale from './withLocale';
 import style from './workforceAiMix.module.scss';
 
@@ -180,14 +181,16 @@ export const WorkforceAiMixTopStrip = createWithRemoteLoader({
 const WorkforceAiMix = createWithRemoteLoader({
   modules: ['components-core:Global@usePreset', 'components-core:Common@SuperSelectTreeField']
 })(
-  withLocale(({ remoteModules, apis, showTopStrip = false }) => {
+  withLocale(({ remoteModules, apis, baseUrl = '', showTopStrip = false }) => {
     const [usePreset, SuperSelectTreeField] = remoteModules;
     const { ajax } = usePreset();
     const { formatMessage } = useIntl();
+    const navigate = useNavigate();
     const [orgValue, setOrgValue] = useState([]);
     const [data, setData] = useState(null);
     const [loading, setLoading] = useState(false);
     const orgIds = useMemo(() => orgValue.map(item => item.id), [orgValue]);
+    const positionDetailPath = id => `${String(baseUrl).replace(/\/$/, '')}/strategy/position/${id}`;
 
     useEffect(() => {
       if (!apis?.workforceAiMix) {
@@ -288,9 +291,9 @@ const WorkforceAiMix = createWithRemoteLoader({
                       const hasGain = role.aiEfficiencyGain != null;
                       return (
                         <div className={style['role-row']} key={role.id}>
-                          <span className={style['role-name']} title={role.name}>
+                          <button type="button" className={style['role-name']} title={role.name} onClick={() => navigate(positionDetailPath(role.id))}>
                             {role.name}
-                          </span>
+                          </button>
                           <StackedBar role={role} formatMessage={formatMessage} />
                           <span className={style['capacity-cell']}>
                             <span className={style['capacity-track']}>{hasGain ? <span className={style['capacity-bar']} style={{ width: `${maxGain ? (role.aiEfficiencyGain / maxGain) * 100 : 0}%` }} /> : null}</span>
