@@ -4,6 +4,18 @@ import SendFormInner, { buildSendBody } from './SendFormInner';
 import SendResult from './SendResult';
 import { flowLanguage, notifyError } from './common';
 
+/** 创建时存的 managerRecipients → 发送表单：有租户用户进组织选择，仅邮箱进手动行 */
+const plannedManagerFields = recipients => {
+  const rows = Array.isArray(recipients) ? recipients : [];
+  const org = rows.filter(item => item?.tenantUserId);
+  const members = org.length ? { id: String(org[0].tenantUserId), name: org[0].name || '' } : null;
+  const participants = rows
+    .filter(item => !item?.tenantUserId && String(item?.email || '').trim())
+    .map(item => ({ name: String(item?.name || '').trim(), email: String(item.email || '').trim() }))
+    .slice(0, 1);
+  return { members, participants };
+};
+
 /**
  * 批量发送问卷邮件。
  * 经理/员工多 Role：各选各的收件人（items）；补充问卷仍可共用勾选。
@@ -40,9 +52,9 @@ const useSendReadiness = ({ useFormModal, useModal, call, api, onDone }) => {
       runs.forEach(run => {
         const id = String(run.id);
         if (kind === 'manager') {
-          const planned = (run.managerRecipients || []).filter(item => item?.tenantUserId).map(item => ({ id: String(item.tenantUserId), name: item.name || '' }))[0] || null;
-          data[`run_${id}_members`] = planned;
-          data[`run_${id}_participants`] = [];
+          const planned = plannedManagerFields(run.managerRecipients);
+          data[`run_${id}_members`] = planned.members;
+          data[`run_${id}_participants`] = planned.participants;
         } else {
           data[`run_${id}_members`] = [];
           data[`run_${id}_participants`] = [];
@@ -50,7 +62,9 @@ const useSendReadiness = ({ useFormModal, useModal, call, api, onDone }) => {
         }
       });
     } else if (kind === 'manager' && runs.length === 1) {
-      data.members = (runs[0].managerRecipients || []).filter(item => item?.tenantUserId).map(item => ({ id: String(item.tenantUserId), name: item.name || '' }))[0] || null;
+      const planned = plannedManagerFields(runs[0].managerRecipients);
+      data.members = planned.members;
+      data.participants = planned.participants;
     }
 
     const formApi = formModal({

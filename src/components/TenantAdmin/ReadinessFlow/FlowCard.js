@@ -55,8 +55,8 @@ const TodoActions = ({ t, item, todo, busy, onAction }) => {
     );
   }
   if (todo.action === 'answers') {
-    // 参与人待办没有 answered/total，仍需露出确认；经理侧仍按邀请回收进度
-    const showAdvance = todo.scope === 'person' || (todo.total && todo.answered >= todo.total);
+    // 与详情一致：仅采集齐套才确认下一步；否则用同步代替（经理 / 员工统一）
+    const showAdvance = todo.answersReady === true;
     return (
       <Space size={0}>
         {showAdvance ? (
@@ -70,7 +70,7 @@ const TodoActions = ({ t, item, todo, busy, onAction }) => {
           </>
         ) : null}
         <Button type="link" size="small" loading={busy} onClick={e => run('fetch', e)}>
-          {t('fetchResult')}
+          {t('syncAnswers')}
         </Button>
         <Button type="link" size="small" loading={busy} onClick={e => run('enter', e)}>
           {t('enterAnswers')}

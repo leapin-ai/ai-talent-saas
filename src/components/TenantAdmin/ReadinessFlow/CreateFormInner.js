@@ -3,6 +3,7 @@ import { Flex, Typography } from 'antd';
 import { createWithRemoteLoader } from '@kne/remote-loader';
 import { useIntl } from '@kne/react-intl';
 import withLocale from '../withLocale';
+import style from './style.module.scss';
 
 /** 表单里 TenantUserSelect 的值 → 创建接口 recipients（兼容单选对象 / 多选数组） */
 export const pickTenantMembers = list => {
@@ -150,7 +151,7 @@ const CreateFormInner = createWithRemoteLoader({
     };
 
     return (
-      <Flex vertical gap={16}>
+      <Flex vertical gap={16} className={style.createForm}>
         <FormInfo
           column={1}
           list={[
@@ -170,22 +171,13 @@ const CreateFormInner = createWithRemoteLoader({
             isNewRole ? <SuperSelectTree name="tenantOrgId" label={t('department')} rule="REQ" api={resolvedOrgApi} valueKey="id" labelKey="name" single interceptor="object-output-value" /> : null,
             <Input name="roleName" label={t('roleName')} rule={locked ? undefined : 'REQ'} placeholder={t('roleNamePlaceholder')} disabled={locked} />,
             <TextArea name="jd" label={t('jd')} rule={locked ? undefined : 'REQ'} placeholder={t('jdPlaceholder')} autoSize={{ minRows: 4, maxRows: 12 }} disabled={locked} />,
-            <RadioGroup
-              name="language"
-              label={t('language')}
-              disabled={locked}
-              options={[
-                { label: '中文', value: 'zh-CN' },
-                { label: 'English', value: 'en-US' }
-              ]}
-            />,
             <TenantUserSelect name="managers" label={t('selectManagers')} single userStatus="open" orgApi={resolvedOrgApi} userApi={resolvedUserApi} height={360} showSelectedFooter />,
             <Typography.Text type="secondary">{t('managerRecipientTip')}</Typography.Text>
           ].filter(Boolean)}
         />
         {showManagerManual ? (
           <TableList
-            title={t('addParticipants')}
+            title={t('addManagers')}
             name="manualManagers"
             minLength={0}
             maxLength={1}
@@ -200,12 +192,7 @@ const CreateFormInner = createWithRemoteLoader({
           ].filter(Boolean)}
         />
         {formData?.hasStaffQuestionnaire ? (
-          <TableList
-            title={t('addParticipants')}
-            name="manualEmployees"
-            minLength={0}
-            list={[<Input name="name" label={t('participantName')} rule="LEN-0-100" />, <Input name="email" label={t('participantEmail')} rule="EMAIL LEN-0-100" />]}
-          />
+          <TableList title={t('addEmployees')} name="manualEmployees" minLength={0} list={[<Input name="name" label={t('participantName')} rule="LEN-0-100" />, <Input name="email" label={t('participantEmail')} rule="EMAIL LEN-0-100" />]} />
         ) : null}
       </Flex>
     );

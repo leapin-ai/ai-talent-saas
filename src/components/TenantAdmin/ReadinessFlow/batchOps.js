@@ -34,7 +34,7 @@ export const collectBatchOps = rows => {
       }
       if (todo.action === 'answers') {
         add('fetch', 'fetch', kind, item, todo);
-        if (todo.total && todo.answered >= todo.total) {
+        if (todo.answersReady === true) {
           add(`advance:${kind || 'unknown'}`, 'advance', kind, item, todo);
         }
       }

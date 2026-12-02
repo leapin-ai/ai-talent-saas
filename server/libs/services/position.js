@@ -22,27 +22,36 @@ module.exports = fp(async (fastify, options) => {
     return tenantOrgId;
   };
 
-  const create = async (authenticatePayload, { name, language, locationType, tenantOrgId, ...data }) => {
-    const { tenantId } = authenticatePayload;
-
-    if (!name) {
+  /** 租户内岗位名称唯一（后台 / tenant / readiness 建岗共用）；excludeId 用于编辑时排除自身 */
+  const assertUniqueName = async ({ tenantId, name, excludeId }) => {
+    const trimmed = String(name || '').trim();
+    if (!trimmed) {
       throw new Error('名称不能为空');
     }
+    const where = { name: trimmed, tenantId };
+    if (excludeId != null && excludeId !== '') {
+      where.id = { [Op.not]: String(excludeId) };
+    }
+    if ((await models.position.count({ where })) > 0) {
+      throw new Error('名称不能重复');
+    }
+    return trimmed;
+  };
+
+  const create = async (authenticatePayload, { name, language, locationType, tenantOrgId, ...data }) => {
+    const { tenantId } = authenticatePayload;
+    const uniqueName = await assertUniqueName({ tenantId, name });
 
     const resolvedTenantOrgId = await resolveTenantOrgId(authenticatePayload, tenantOrgId);
     if (!resolvedTenantOrgId) {
       throw new Error('组织部门不能为空');
     }
 
-    if ((await models.position.count({ where: { name, tenantId } })) > 0) {
-      throw new Error('名称不能重复');
-    }
-
     return await models.position.create(
       Object.assign({}, data, {
         tenantId,
         tenantOrgId: resolvedTenantOrgId,
-        name,
+        name: uniqueName,
         language: language || 'zh-CN',
         locationType: locationType || 'on-site',
         status: data.status || 'draft',
@@ -101,23 +110,17 @@ module.exports = fp(async (fastify, options) => {
       }
     }
 
-    if (
-      (await models.position.count({
-        where: {
-          name,
-          tenantId,
-          id: { [Op.not]: position.id }
-        }
-      })) > 0
-    ) {
-      throw new Error('名称不能重复');
+    // 仅在本次请求带了 name 时校验重名（避免未传 name 时误查）
+    let nextName;
+    if (name !== undefined && name !== null) {
+      nextName = await assertUniqueName({ tenantId, name, excludeId: position.id });
     }
 
     // 基础编辑表单不含 skill/verdict/分析态；禁止被请求体里的空值或脏字段覆盖
     const nextData = Object.assign(
       {},
       omit(data, ['tenantId', 'publishAt', 'orgEnums', 'analysisStatus', 'analysisProgress', 'analysisTaskId', 'id', 'createdAt', 'updatedAt', 'deletedAt']),
-      name && { name },
+      nextName !== undefined && { name: nextName },
       language && { language },
       locationType && { locationType },
       tenantOrgId !== undefined && { tenantOrgId: resolvedTenantOrgId }
@@ -1044,7 +1047,8 @@ module.exports = fp(async (fastify, options) => {
       enums,
       skillAnalysisDetail,
       skillAnalysisSave,
-      insight
+      insight,
+      assertUniqueName
     }
   });
 });

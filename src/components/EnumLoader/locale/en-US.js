@@ -29,7 +29,7 @@ const enUS = {
   'enumLoader.taskTypeParseResume': 'Resume Parsing',
   'enumLoader.taskTypeInviteVideoAsr': 'Aliyun ASR',
   'enumLoader.taskTypeReadiness': 'Readiness Flow',
-  'enumLoader.taskTypeReadinessPublish': 'Readiness Questionnaire Publish',
+  'enumLoader.taskTypeReadinessPublish': 'Readiness Survey Publish',
   'enumLoader.taskTypeReadinessRoleApply': 'Readiness Role Writeback'
 };
 

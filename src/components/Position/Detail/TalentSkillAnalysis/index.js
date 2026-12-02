@@ -55,7 +55,7 @@ const statusDotClass = {
 const ReadinessRing = ({ value, name, formatMessage }) => {
   const pct = Math.min(100, Math.max(0, Number(value) || 0));
   const hasValue = value != null && value !== '' && Number.isFinite(Number(value));
-  const size = 132;
+  const size = 160;
   const stroke = 10;
   const radius = (size - stroke) / 2;
   const circumference = 2 * Math.PI * radius;
@@ -177,8 +177,12 @@ const PriorityGapsPanel = ({ gaps, formatMessage, cardColor }) => {
       theme="inset"
       color={cardColor}
       hover={false}
-      title={formatMessage({ id: 'position.talentSkillPriorityGaps' })}
-      extra={<span className={style['gaps-badge']}>{formatMessage({ id: 'position.talentSkillTopGaps' }, { count: Math.min(3, gaps.length || 3) })}</span>}
+      title={
+        <span className={style['gaps-title']}>
+          <span>{formatMessage({ id: 'position.talentSkillPriorityGaps' })}</span>
+          <span className={style['gaps-badge']}>{formatMessage({ id: 'position.talentSkillTopGaps' }, { count: Math.min(3, gaps.length || 3) })}</span>
+        </span>
+      }
     >
       {gaps.length === 0 ? (
         <Empty description={formatMessage({ id: 'position.talentSkillNoGaps' })} />

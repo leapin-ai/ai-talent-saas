@@ -44,7 +44,7 @@ const RoleContentField = ({ FormInfo, Field, name, label, rule, maxLength, showA
         {showAiButton ? <ImproveWithAiLink onClick={onAiClick}>{formatMessage({ id: 'position.improveWithAi' })}</ImproveWithAiLink> : null}
       </div>
       <div className={`${style['input-shell']} ${showCounter ? '' : style['input-shell-no-counter']}`}>
-        <Field name={name} labelHidden rule={rule} block={block} maxLength={maxLength} showCount={false} {...fieldProps} />
+        <Field name={name} label={label} labelHidden rule={rule} block={block} maxLength={maxLength} showCount={false} {...fieldProps} />
         {showCounter && maxLength != null ? (
           <div className={style.counter} aria-live="polite">
             {currentLength} / {maxLength}

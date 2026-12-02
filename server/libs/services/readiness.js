@@ -509,6 +509,12 @@ module.exports = fp(async (fastify, options) => {
       if (!orgId) {
         throw new Error('新建岗位须选择组织部门');
       }
+      // 先校验岗位名重复，避免被「进行中就绪度」错误盖住真实的重名问题
+      if (typeof services.position?.assertUniqueName === 'function') {
+        await services.position.assertUniqueName({ tenantId, name });
+      } else if ((await models.position.count({ where: { name, tenantId } })) > 0) {
+        throw new Error('名称不能重复');
+      }
       const ongoingByName = await findOngoingRun({ tenantId, positionId: null, roleName: name });
       if (ongoingByName) {
         throw new Error(`该岗位已有正在进行的就绪度评估（${ongoingByName.roleName}，状态：${ongoingByName.status}），请完成后再新建`);
@@ -629,19 +635,34 @@ module.exports = fp(async (fastify, options) => {
           .map(String)
       )
     ];
-    const [persons, failedRows, managerInvites, positions] = rows.length
+    const answersStages = Object.values(QUESTIONNAIRE_KINDS).map(info => info.answersStage);
+    const [persons, failedRows, managerInvites, positions, answersRows] = rows.length
       ? await Promise.all([
           models.readinessRunPerson.findAll({ where: { runId: { [Op.in]: runIds }, tenantId }, attributes: ['id', 'runId', 'stage', 'name', 'status'] }),
           models.readinessStageData.findAll({ where: { runId: { [Op.in]: runIds }, isCurrent: true, status: 'failed' }, attributes: ['runId', 'personId', 'stage', 'error', 'taskId'] }),
           models.readinessInvite.findAll({ where: { runId: { [Op.in]: runIds }, kind: 'manager', isCurrent: true }, attributes: ['runId', 'status'] }),
-          positionIds.length ? models.position.findAll({ where: { id: { [Op.in]: positionIds }, tenantId }, attributes: ['id', 'assessmentStatus'] }) : []
+          positionIds.length ? models.position.findAll({ where: { id: { [Op.in]: positionIds }, tenantId }, attributes: ['id', 'assessmentStatus'] }) : [],
+          models.readinessStageData.findAll({
+            where: { runId: { [Op.in]: runIds }, isCurrent: true, status: 'succeeded', stage: { [Op.in]: answersStages } },
+            attributes: ['runId', 'personId', 'stage', 'output']
+          })
         ])
-      : [[], [], [], []];
+      : [[], [], [], [], []];
     const groupBy = list => list.reduce((map, item) => map.set(String(item.runId), [...(map.get(String(item.runId)) || []), item]), new Map());
     const personsByRun = groupBy(persons);
     const failedByRun = groupBy(failedRows);
     const invitesByRun = groupBy(managerInvites);
+    const answersByRun = groupBy(answersRows);
     const positionStatusById = new Map(positions.map(item => [String(item.id), item.assessmentStatus]));
+    const answersReadyMapFor = rowsForRun => {
+      const map = {};
+      (rowsForRun || []).forEach(item => {
+        const output = item.output || {};
+        const key = `${item.stage}:${item.personId ? String(item.personId) : ''}`;
+        map[key] = output.answersReady === true || answersCollectionReady({ expectedVideos: output.expectedVideos, videoAnswers: output.videoAnswers });
+      });
+      return map;
+    };
 
     // 旧数据：阶段 error 文案可能不含 423，再查任务日志里的 code
     const draftTaskIds = failedRows.filter(item => item.stage === 'draft' && !item.personId && item.taskId && !isDraft423Error(item.error)).map(item => String(item.taskId));
@@ -678,7 +699,14 @@ module.exports = fp(async (fastify, options) => {
           personDoneCount: runPersons.filter(person => person.stage === 'done').length,
           progress: runProgress(run),
           inputError,
-          todos: runTodos({ run, persons: runPersons, failed, managerInvites: invitesByRun.get(String(run.id)) || [], inputError })
+          todos: runTodos({
+            run,
+            persons: runPersons,
+            failed,
+            managerInvites: invitesByRun.get(String(run.id)) || [],
+            inputError,
+            answersReadyByKey: answersReadyMapFor(answersByRun.get(String(run.id)))
+          })
         });
       })
     };
@@ -1169,7 +1197,7 @@ module.exports = fp(async (fastify, options) => {
     return { pageData: digitalsOf(result?.pageData) };
   };
 
-  /** 录入/同步答卷后推进：manager → revise；staff → assess；reassess → assess_update */
+  /** 录入/同步答卷后推进：manager → manager_claims；staff → assess；reassess → assess_update */
   /** 当前阶段是否已有成功的答卷（personId 为空表示 Role 级） */
   const hasCurrentAnswers = async ({ run, stage, personId }) => {
     const count = await models.readinessStageData.count({ where: { runId: String(run.id), stage, personId: idOrNull(personId), isCurrent: true, status: 'succeeded' } });

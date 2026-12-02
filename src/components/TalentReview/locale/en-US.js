@@ -152,7 +152,7 @@ const enUS = {
   editOnlyDraft: 'Only draft projects can be edited',
   saveSuccess: 'Review project saved',
   adminProjectReadonly: 'This project was created in the AI interview admin. Only review info and assessment settings can be edited',
-  questionnaireReadonly: 'This questionnaire contains content that cannot be edited here and will be kept unchanged on save',
+  questionnaireReadonly: 'This survey contains content that cannot be edited here and will be kept unchanged on save',
   questionnaireDisabled: 'Object information is not enabled',
   noDimension: 'No review dimension',
   manualDisabled: 'Human evaluation is disabled',

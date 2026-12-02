@@ -172,9 +172,9 @@
 
 .ring {
   position: relative;
-  width: 132px;
-  height: 132px;
-  flex: 0 0 132px;
+  width: 160px;
+  height: 160px;
+  flex: 0 0 160px;
 }
 
 .ring-track {
@@ -206,26 +206,49 @@
 }
 
 .ring-caption {
-  font-size: 10.5px;
+  max-width: calc(100% - 28px);
+  padding: 0 2px;
+  font-size: 10px;
   font-weight: 700;
-  letter-spacing: 0.09em;
+  letter-spacing: 0.04em;
+  line-height: 1.25;
+  text-align: center;
   text-transform: uppercase;
   color: #9997b8;
 }
 
 .gaps-card {
   height: 100%;
+
+  :global([data-slot='title']) {
+    color: #161431 !important;
+    font-size: 16px !important;
+    font-weight: 600 !important;
+    line-height: 24px !important;
+    letter-spacing: normal !important;
+  }
+}
+
+.gaps-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 
 .gaps-badge {
   display: inline-flex;
   align-items: center;
-  padding: 3px 8px;
+  height: 20px;
+  padding: 0 8px;
   border-radius: 6px;
   background: color-mix(in srgb, var(--card-accent, var(--primary-color, #4183f0)) 8%, transparent);
   color: var(--card-accent, var(--primary-color, #4183f0));
   font-size: 11px;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
+  line-height: 1;
+  white-space: nowrap;
 }
 
 .gap-item {

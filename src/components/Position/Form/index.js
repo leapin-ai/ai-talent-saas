@@ -3,12 +3,11 @@ import { createWithRemoteLoader } from '@kne/remote-loader';
 import { useIntl } from '@kne/react-intl';
 import { useNavigate, useParams } from 'react-router-dom';
 import { App, Button, Flex } from 'antd';
-import { MdWorkOutline, MdInfoOutline, MdOutlineGroupAdd } from 'react-icons/md';
+import { MdWorkOutline, MdOutlineGroupAdd } from 'react-icons/md';
 import { Card } from '@kne/react-box';
 import '@kne/react-box/dist/index.css';
 import Fetch from '@kne/react-fetch';
 import merge from 'lodash/merge';
-import { useIsMobile } from '@kne/responsive-utils';
 import { Page } from '@kne/system-layout';
 import CreateFormInner, { buildJdFromPosition, pickCreateEmployees, pickCreateManagers } from '@components/TenantAdmin/ReadinessFlow/CreateFormInner';
 import { TENANT_ADMIN_PERMISSIONS } from '@components/TenantAdmin/constants';
@@ -61,43 +60,6 @@ const isBasicsComplete = formData => {
   const data = formData || {};
   const basics = pickBasicPayload(data);
   return hasValue(basics.name) && hasValue(basics.tenantOrgId) && hasValue(data.description);
-};
-
-const computeCompleteness = formData => {
-  const data = formData || {};
-  const checks = [
-    hasValue(data.name),
-    hasValue(data.tenantOrgId),
-    hasValue(data.language),
-    hasValue(data.locationType),
-    data.locationType === 'remote' ? true : hasValue(data.location),
-    hasValue(data.capacity),
-    hasValue(data.salary),
-    hasValue(data.description),
-    hasValue(data.requirement)
-  ];
-  const filled = checks.filter(Boolean).length;
-  return Math.round((filled / checks.length) * 100);
-};
-
-const CompletenessCard = ({ FormInfo }) => {
-  const { useFormContext } = FormInfo;
-  const { formData } = useFormContext();
-  const { formatMessage } = useIntl();
-  const percent = computeCompleteness(formData);
-
-  return (
-    <div className={style['completeness-card']}>
-      <div className={style['completeness-head']}>
-        <p className={style['completeness-label']}>{formatMessage({ id: 'position.completenessTitle' })}</p>
-        <span className={style['completeness-percent']}>{percent}%</span>
-      </div>
-      <div className={style['completeness-track']}>
-        <div className={style['completeness-bar']} style={{ width: `${percent}%` }} />
-      </div>
-      <p className={style['completeness-desc']}>{formatMessage({ id: 'position.completenessDesc' })}</p>
-    </div>
-  );
 };
 
 const EditPageTitleBridge = ({ FormInfo, setPageShell, formatMessage }) => {
@@ -188,7 +150,7 @@ const InviteAfterCreate = ({ FormInfo, ajax, apis, position, baseUrl, cardColor,
       className={style['form']}
       data={{
         positionId: String(position.id),
-        language: systemLanguage,
+        language: position.language || systemLanguage,
         hasStaffQuestionnaire: true,
         roleName: position.name || '',
         jd: buildJdFromPosition(position),
@@ -233,7 +195,6 @@ const FormPageInner = ({ FormInfo, useFormModal, ajax, apis, action, baseUrl, li
   const { message } = App.useApp();
   const { formatMessage } = useIntl();
   const navigate = useNavigate();
-  const isMobile = useIsMobile();
   const isEdit = action === 'edit';
   const themeColor = cardColor || DEFAULT_PRIMARY;
   const resolvedListPath = listPath || '/strategy/position';
@@ -296,8 +257,6 @@ const FormPageInner = ({ FormInfo, useFormModal, ajax, apis, action, baseUrl, li
     return <InviteAfterCreate FormInfo={FormInfo} ajax={ajax} apis={apis} position={createdPosition} baseUrl={baseUrl} cardColor={cardColor} presetApis={presetApis} listPath={resolvedListPath} />;
   }
 
-  const tips = [formatMessage({ id: 'position.formTip1' }), formatMessage({ id: 'position.formTip2' }), formatMessage({ id: 'position.formTip3' }), formatMessage({ id: 'position.formTip4' })];
-
   return (
     <Form className={style['form']} data={formData} rules={{ PAY_SALARY: createPaySalary(formatMessage) }} onSubmit={onSubmit}>
       {isEdit && setPageShell ? <EditPageTitleBridge FormInfo={FormInfo} setPageShell={setPageShell} formatMessage={formatMessage} /> : null}
@@ -316,37 +275,9 @@ const FormPageInner = ({ FormInfo, useFormModal, ajax, apis, action, baseUrl, li
               <span>{formatMessage({ id: 'position.formBasicInfo' })}</span>
             </Flex>
           }
-          description={formatMessage({ id: 'position.formDescription' })}
         >
-          <BaseFormInner apis={apis} variant="content" formModal={formModal} isEdit={isEdit} ajax={ajax} recordData={data} className={FORM_INFO_CLASS} outer={<div />} />
+          <BaseFormInner apis={apis} variant="content" collapseAfterDescription formModal={formModal} isEdit={isEdit} ajax={ajax} recordData={data} className={FORM_INFO_CLASS} outer={<div />} />
         </Card>
-
-        {!isMobile && (
-          <aside className={style['aside']}>
-            <Card
-              theme="inset"
-              color={themeColor}
-              hover={false}
-              title={formatMessage({ id: 'position.formTipsTitle' })}
-              extra={<span className={style['tip-count']}>{tips.length}</span>}
-              description={formatMessage({ id: 'position.formTipsDesc' })}
-            >
-              <ul className={style['tip-list']}>
-                {tips.map(text => (
-                  <li key={text} className={style['tip-item']}>
-                    <span className={style['tip-dot']} />
-                    <span>{text}</span>
-                  </li>
-                ))}
-              </ul>
-              <div className={style['tip-note']}>
-                <MdInfoOutline size={15} className={style['tip-note-icon']} />
-                <span>{formatMessage({ id: 'position.formTipsNote' })}</span>
-              </div>
-            </Card>
-            <CompletenessCard FormInfo={FormInfo} />
-          </aside>
-        )}
       </div>
 
       <Page.Footer>
