@@ -102,18 +102,8 @@ const AppContent = withLocale(({ baseUrl, appManagerEnabled, AfterUserLoginLayou
                       key: 'tenant',
                       title: formatMessage({ id: 'app.TenantManagement' }),
                       path: `${baseUrl}/admin/tenant`
-                    },
-                    {
-                      key: 'signature',
-                      title: formatMessage({ id: 'app.SignatureManagement' }),
-                      path: `${baseUrl}/admin/signature`
-                    },
-                    appManagerEnabled && {
-                      key: 'app-manager',
-                      title: formatMessage({ id: 'app.AppManagement' }),
-                      path: `${baseUrl}/admin/app-manager`
                     }
-                  ].filter(Boolean)
+                  ]
                 }}
                 list={[
                   {
@@ -124,18 +114,8 @@ const AppContent = withLocale(({ baseUrl, appManagerEnabled, AfterUserLoginLayou
                   {
                     path: 'task/*',
                     element: <RemoteLoader module="components-admin:Task" baseUrl={`${baseUrl}/admin`} getManualTaskAction={getManualTaskAction} />
-                  },
-                  {
-                    path: 'signature',
-                    title: formatMessage({ id: 'app.SignatureManagement' }),
-                    element: <RemoteLoader module="components-admin:Signature" />
-                  },
-                  appManagerEnabled && {
-                    path: 'app-manager/*',
-                    title: formatMessage({ id: 'app.AppManagement' }),
-                    element: <RemoteLoader module="components-app-manager:Manager" baseUrl={`${baseUrl}/admin`} />
                   }
-                ].filter(Boolean)}
+                ]}
               />
             </Protected>
           )
