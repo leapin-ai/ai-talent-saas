@@ -33,7 +33,9 @@ const pickContact = value => {
   return String(value).trim();
 };
 
-const ALREADY_CONFIRMED_MESSAGE = '问卷已被确认';
+/** 多人确认邮件：先确认或先驳回者锁定；其他人再提交时统一提示 */
+const DATA_EXPIRED_MESSAGE = '数据已过期';
+const ALREADY_CONFIRMED_MESSAGE = DATA_EXPIRED_MESSAGE;
 
 const errorText = error => String(error?.message || error?.msg || (typeof error === 'string' ? error : JSON.stringify(error)) || '未知错误');
 
@@ -50,7 +52,7 @@ const has423InTaskLogs = task => {
 const isDraftInputError = (error, text, task) => Number(error?.code) === 423 || Number(error) === 423 || /\bcode\s*423\b/i.test(text) || /\bHTTP\s*423\b/i.test(text) || has423InTaskLogs(task);
 
 module.exports = fp(async (fastify, options) => {
-  const { models } = fastify[options.name];
+  const { models, services } = fastify[options.name];
   const { Op } = fastify.sequelize.Sequelize;
   const threshold = () => Number(fastify.config.READINESS_COMPLETION_THRESHOLD) || 80;
   const idOrNull = value => (value == null || value === '' ? null : String(value));
@@ -86,12 +88,12 @@ module.exports = fp(async (fastify, options) => {
   };
 
   /** 使某 run+person+stage 的当前版本失效；运行中的任务一并取消 */
-  const supersede = async ({ runId, personId, stages, allPersons = false }) => {
+  const supersede = async ({ runId, personId, stages, allPersons = false, transaction }) => {
     const where = { runId: String(runId), stage: { [Op.in]: stages }, isCurrent: true };
     if (!allPersons) {
       where.personId = idOrNull(personId);
     }
-    const rows = await models.readinessStageData.findAll({ where });
+    const rows = await models.readinessStageData.findAll({ where, transaction });
     for (const row of rows) {
       if (row.status === 'running' && row.taskId) {
         try {
@@ -100,33 +102,52 @@ module.exports = fp(async (fastify, options) => {
           fastify.log.warn(`readiness cancel task ${row.taskId} failed: ${e.message}`);
         }
       }
-      await row.update({ isCurrent: false, status: row.status === 'running' ? 'superseded' : row.status });
+      await row.update({ isCurrent: false, status: row.status === 'running' ? 'superseded' : row.status }, { transaction });
     }
   };
 
-  const createStageData = async ({ run, personId, stage, source, input, output, status, taskId, error, operatorId, origin }) => {
-    const last = await models.readinessStageData.max('version', { where: { runId: String(run.id), stage, personId: idOrNull(personId) } });
-    return models.readinessStageData.create({
-      tenantId: run.tenantId,
-      runId: String(run.id),
-      personId: idOrNull(personId),
-      stage,
-      version: (Number(last) || 0) + 1,
-      isCurrent: true,
-      status,
-      source,
-      input: input || {},
-      output: output === undefined ? null : output,
-      taskId,
-      error,
-      operatorId: idOrNull(operatorId),
-      origin: origin || null
-    });
+  const createStageData = async ({ run, personId, stage, source, input, output, status, taskId, error, operatorId, origin, transaction }) => {
+    const last = await models.readinessStageData.max('version', { where: { runId: String(run.id), stage, personId: idOrNull(personId) }, transaction });
+    return models.readinessStageData.create(
+      {
+        tenantId: run.tenantId,
+        runId: String(run.id),
+        personId: idOrNull(personId),
+        stage,
+        version: (Number(last) || 0) + 1,
+        isCurrent: true,
+        status,
+        source,
+        input: input || {},
+        output: output === undefined ? null : output,
+        taskId,
+        error,
+        operatorId: idOrNull(operatorId),
+        origin: origin || null
+      },
+      { transaction }
+    );
   };
 
-  const createManualData = async ({ run, personId, stage, output, operatorId }) => {
-    await supersede({ runId: run.id, personId, stages: [stage] });
-    return createStageData({ run, personId, stage, source: 'manual', output, status: 'succeeded', operatorId });
+  const createManualData = async ({ run, personId, stage, output, operatorId, transaction }) => {
+    await supersede({ runId: run.id, personId, stages: [stage], transaction });
+    return createStageData({ run, personId, stage, source: 'manual', output, status: 'succeeded', operatorId, transaction });
+  };
+
+  /** 同问卷版本下，确认阶段是否已被驳回锁定（旧版本驳回不锁新版本） */
+  const sameVersionRejectLock = async ({ run, confirmStage, personId, version, transaction }) => {
+    const row = await models.readinessStageData.findOne({
+      where: { runId: String(run.id), stage: confirmStage, personId: idOrNull(personId), isCurrent: true, status: 'succeeded' },
+      transaction,
+      lock: transaction ? fastify.sequelize.Sequelize.Transaction.LOCK.UPDATE : undefined
+    });
+    if (!row?.output?.rejected) {
+      return null;
+    }
+    if (version != null && row.output?.questionnaireVersion != null && Number(row.output.questionnaireVersion) !== Number(version)) {
+      return null;
+    }
+    return row;
   };
 
   /** 派生状态：有失败 → failed；有运行中 → running；Role 到 done → done；否则等人操作 → blocked */
@@ -462,10 +483,11 @@ module.exports = fp(async (fastify, options) => {
     return { id: String(run.id), status: 'canceled' };
   };
 
-  const createRun = async ({ tenantId, userId }, { positionId, language, jd, roleName, hasStaffQuestionnaire = true, employeeIds = [], managers = [], employees = [] } = {}) => {
+  const createRun = async ({ tenantId, userId }, { positionId, tenantOrgId, language, jd, roleName, hasStaffQuestionnaire = true, employeeIds = [], managers = [], employees = [] } = {}) => {
     let position = null;
-    if (positionId) {
-      position = await models.position.findOne({ where: { id: String(positionId), tenantId } });
+    let resolvedPositionId = idOrNull(positionId);
+    if (resolvedPositionId) {
+      position = await models.position.findOne({ where: { id: String(resolvedPositionId), tenantId } });
       if (!position) {
         throw new Error('岗位不存在');
       }
@@ -479,7 +501,36 @@ module.exports = fp(async (fastify, options) => {
       throw new Error('岗位描述为空，无法生成流程');
     }
 
-    const ongoing = await findOngoingRun({ tenantId, positionId: idOrNull(positionId), roleName: positionId ? null : name });
+    const resolvedLanguage = language === 'en-US' || language === 'zh-CN' ? language : position?.language || 'zh-CN';
+
+    // 新建岗位：先落 position，再挂流程，前端岗位列表才能看见
+    if (!position) {
+      const orgId = idOrNull(typeof tenantOrgId === 'object' && tenantOrgId != null ? tenantOrgId.id : tenantOrgId);
+      if (!orgId) {
+        throw new Error('新建岗位须选择组织部门');
+      }
+      const ongoingByName = await findOngoingRun({ tenantId, positionId: null, roleName: name });
+      if (ongoingByName) {
+        throw new Error(`该岗位已有正在进行的就绪度评估（${ongoingByName.roleName}，状态：${ongoingByName.status}），请完成后再新建`);
+      }
+      if (typeof services.position?.create !== 'function') {
+        throw new Error('岗位服务未就绪');
+      }
+      position = await services.position.create(
+        { tenantId, userId },
+        {
+          name,
+          language: resolvedLanguage,
+          tenantOrgId: orgId,
+          description: jdText,
+          status: 'draft',
+          assessmentStatus: 'interviews_in_progress'
+        }
+      );
+      resolvedPositionId = String(position.id);
+    }
+
+    const ongoing = await findOngoingRun({ tenantId, positionId: resolvedPositionId, roleName: null });
     if (ongoing) {
       // 评估失败（如 draft 423）后「岗位重建」：先取消失败中的流程再新建
       if (position && position.assessmentStatus === 'error') {
@@ -523,10 +574,9 @@ module.exports = fp(async (fastify, options) => {
       }
     }
 
-    const resolvedLanguage = language === 'en-US' || language === 'zh-CN' ? language : position?.language || 'zh-CN';
     const run = await models.readinessRun.create({
       tenantId,
-      positionId: idOrNull(positionId),
+      positionId: resolvedPositionId,
       roleName: name,
       language: resolvedLanguage,
       jd: jdText,
@@ -552,7 +602,7 @@ module.exports = fp(async (fastify, options) => {
     if (position && position.assessmentStatus !== 'interviews_in_progress') {
       await position.update({ assessmentStatus: 'interviews_in_progress' });
     }
-    return { id: run.id };
+    return { id: run.id, positionId: resolvedPositionId };
   };
 
   const list = async ({ tenantId }, { currentPage = 1, perPage = 20, filter = {} } = {}) => {
@@ -871,6 +921,7 @@ module.exports = fp(async (fastify, options) => {
   /**
    * 确认问卷：逐个 Role/Person 独立确认。确认须同时填写问卷截止日期，确认后自动进入「发布」阶段（把题目写入 AI 面试并开启项目）。
    * 管理员在后台直接确认、收件人在邮件里的免登录页确认，都走这里；先到先得，后到的确认会因阶段已推进而被拒绝。
+   * 邮件收件人侧：同版本若已有人驳回则视为已锁定（数据已过期）；管理员仍可直接确认覆盖驳回。
    * operator：{ userId, via: 'admin' | 'email', name, email }
    */
   const confirmQuestionnaire = async ({ tenantId, runId, kind, personId, deadline, digitalId, questionnaireVersion, operator }) => {
@@ -891,6 +942,13 @@ module.exports = fp(async (fastify, options) => {
     if (questionnaireVersion != null && Number(questionnaireVersion) !== Number(version)) {
       throw new Error('问卷已更新，请使用最新的确认邮件');
     }
+    // 邮件确认：同版本已被驳回则锁定；后台管理员确认可覆盖驳回
+    if ((operator?.via || 'admin') === 'email') {
+      const rejectLock = await sameVersionRejectLock({ run, confirmStage: info.confirmStage, personId: person?.id, version });
+      if (rejectLock) {
+        throw new Error(DATA_EXPIRED_MESSAGE);
+      }
+    }
     const output = {
       confirmedAt: new Date().toISOString(),
       confirmedBy: idOrNull(operator?.userId),
@@ -909,7 +967,7 @@ module.exports = fp(async (fastify, options) => {
         : await models.readinessRunPerson.update({ stage: nextStage }, { where: { id: person.id, stage: info.confirmStage } });
     if (moved !== 1) {
       const current = info.scope === 'role' ? (await models.readinessRun.findByPk(run.id)).stage : (await models.readinessRunPerson.findByPk(person.id)).stage;
-      throw new Error(stageIndex(info.scope, current) > stageIndex(info.scope, info.confirmStage) ? ALREADY_CONFIRMED_MESSAGE : `当前阶段为 ${current}，不能确认`);
+      throw new Error(stageIndex(info.scope, current) > stageIndex(info.scope, info.confirmStage) ? DATA_EXPIRED_MESSAGE : `当前阶段为 ${current}，不能确认`);
     }
     await createManualData({ run, personId: person?.id, stage: info.confirmStage, output, operatorId: operator?.userId });
     if (info.scope === 'role') {
@@ -1014,7 +1072,8 @@ module.exports = fp(async (fastify, options) => {
 
   /**
    * 第三方驳回确认：仍停在 confirm 阶段，写入带 rejected 标记的确认阶段数据；须填写修改意见。
-   * 不推进阶段；管理员可改题后重发，或直接确认。
+   * 不推进阶段；同版本驳回先到先得锁定，其他人再提交提示数据已过期。
+   * 管理员可改题（升版本）后重发，或直接确认覆盖本版驳回。
    */
   const rejectQuestionnaire = async ({ tenantId, runId, kind, personId, comment, questionnaireVersion, operator }) => {
     const info = QUESTIONNAIRE_KINDS[kind];
@@ -1029,7 +1088,7 @@ module.exports = fp(async (fastify, options) => {
     const person = info.scope === 'person' ? await findPerson({ run, personId }) : null;
     const stage = info.scope === 'role' ? run.stage : person.stage;
     if (stage !== info.confirmStage) {
-      throw new Error(stageIndex(info.scope, stage) > stageIndex(info.scope, info.confirmStage) ? ALREADY_CONFIRMED_MESSAGE : `当前阶段为 ${stage}，不能驳回`);
+      throw new Error(stageIndex(info.scope, stage) > stageIndex(info.scope, info.confirmStage) ? DATA_EXPIRED_MESSAGE : `当前阶段为 ${stage}，不能驳回`);
     }
     const version = await currentQuestionnaireVersion({ run, kind, personId: person?.id });
     if (version == null) {
@@ -1048,7 +1107,17 @@ module.exports = fp(async (fastify, options) => {
       via: operator?.via || 'email',
       questionnaireVersion: version
     };
-    await createManualData({ run, personId: person?.id, stage: info.confirmStage, output, operatorId: operator?.userId });
+    // IMMEDIATE 事务：并发驳回时只有第一个写入成功，其余看到同版本驳回后提示数据已过期
+    await fastify.sequelize.transaction({ type: fastify.sequelize.Sequelize.Transaction.TYPES.IMMEDIATE }, async transaction => {
+      const fresh = info.scope === 'role' ? await models.readinessRun.findByPk(run.id, { transaction }) : await models.readinessRunPerson.findByPk(person.id, { transaction });
+      if (fresh.stage !== info.confirmStage) {
+        throw new Error(stageIndex(info.scope, fresh.stage) > stageIndex(info.scope, info.confirmStage) ? DATA_EXPIRED_MESSAGE : `当前阶段为 ${fresh.stage}，不能驳回`);
+      }
+      if (await sameVersionRejectLock({ run, confirmStage: info.confirmStage, personId: person?.id, version, transaction })) {
+        throw new Error(DATA_EXPIRED_MESSAGE);
+      }
+      await createManualData({ run, personId: person?.id, stage: info.confirmStage, output, operatorId: operator?.userId, transaction });
+    });
     return output;
   };
 
@@ -1080,14 +1149,16 @@ module.exports = fp(async (fastify, options) => {
     return {};
   };
 
-  /** AI 面试客户已分配的数字人，确认问卷时从中选择（与流程语言一致的排在前面） */
+  /** AI 面试客户已分配的数字人，确认问卷时从中选择（数字人已多语言，不再按流程语言重排） */
   const listDigitals = async ({ tenantId }, { runId } = {}) => {
     const { services } = fastify[options.name];
     const setting = await services.talentReviewSetting.detail({ tenantId });
     if (!setting.clientId) {
       throw new Error('AI面试设置中缺少客户信息，请在 AI面试设置里重新保存连接');
     }
-    const run = runId ? await findRun({ tenantId, id: runId }) : null;
+    if (runId) {
+      await findRun({ tenantId, id: runId });
+    }
     let result;
     try {
       result = await services.aiInterview.adminListDigitals({ tenantId, clientId: setting.clientId });
@@ -1095,8 +1166,7 @@ module.exports = fp(async (fastify, options) => {
       const msg = errorText(e);
       throw new Error(/fetch failed/i.test(msg) ? '无法连接 AI 面试服务获取数字人列表，请检查该租户「AI面试设置」中的接口地址与密钥是否可用' : `获取数字人列表失败：${msg}`);
     }
-    const digitals = digitalsOf(result?.pageData);
-    return { pageData: run ? [...digitals.filter(item => item.language === run.language), ...digitals.filter(item => item.language !== run.language)] : digitals };
+    return { pageData: digitalsOf(result?.pageData) };
   };
 
   /** 录入/同步答卷后推进：manager → revise；staff → assess；reassess → assess_update */
@@ -1129,7 +1199,8 @@ module.exports = fp(async (fastify, options) => {
     if (row?.output?.answersReady === true) {
       return;
     }
-    const expectedVideos = row?.output?.expectedVideos ?? (await loadExpectedVideos({ run, kind, personId }));
+    // 以当前问卷访谈题数为准，避免 output.expectedVideos 陈旧偏大卡住推进
+    const expectedVideos = await loadExpectedVideos({ run, kind, personId });
     if (!answersCollectionReady({ expectedVideos, videoAnswers: row?.output?.videoAnswers })) {
       throw new Error('问卷已回收，但仍有访谈题未完成 AI 数据采集，不能进入下一阶段');
     }
@@ -1497,7 +1568,8 @@ module.exports = fp(async (fastify, options) => {
       questionnaireVersion: currentQuestionnaireVersion,
       confirmQuestionnaire,
       listDigitals,
-      ALREADY_CONFIRMED_MESSAGE
+      ALREADY_CONFIRMED_MESSAGE,
+      DATA_EXPIRED_MESSAGE
     }
   });
 });

@@ -8,8 +8,9 @@ const message = {
   'readinessConfirm.kind.manager': 'Manager questionnaire',
   'readinessConfirm.kind.staff': 'Staff questionnaire',
   'readinessConfirm.kind.reassess': 'Supplementary questionnaire',
-  'readinessConfirm.intro': 'Please review the questions below and set the questionnaire deadline, or reject with change requests. The questionnaire is published automatically once confirmed. Any one recipient can confirm or reject.',
-  'readinessConfirm.introBatch': 'This link covers {count} questionnaires ({pending} pending). Open each one to confirm or reject. Confirmed questionnaires are published automatically.',
+  'readinessConfirm.intro':
+    'Please review the questions below and set the questionnaire deadline, or reject with change requests. When multiple people are invited, the first confirm or reject locks the result; later submissions show that data has expired and display the result. Confirmed questionnaires are published automatically.',
+  'readinessConfirm.introBatch': 'This link covers {count} questionnaires ({pending} pending). Open each one to confirm or reject; the first action locks the result. Confirmed questionnaires are published automatically.',
   'readinessConfirm.batchCount': 'Questionnaires',
   'readinessConfirm.pendingCount': 'Pending',
   'readinessConfirm.statusPending': 'Pending',

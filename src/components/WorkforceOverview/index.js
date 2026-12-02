@@ -105,14 +105,14 @@ const WorkforceOverview = createWithRemoteLoader({
       () => (
         <div className={style['cta-row']}>
           <Permissions request={TENANT_ADMIN_PERMISSIONS.positionCreate}>
-            <Button type="primary" icon={<PlusOutlined />} onClick={() => navigate(`${baseUrl}/position/create`)}>
+            <Button type="primary" icon={<PlusOutlined />} onClick={() => navigate(`${baseUrl}/strategy/position/create`)}>
               {formatMessage({ id: 'workforceOverview.cta.create' })}
             </Button>
           </Permissions>
-          <Button icon={<WorkforceMenuIcon />} onClick={() => navigate(`${baseUrl}/position`)}>
+          <Button icon={<WorkforceMenuIcon />} onClick={() => navigate(`${baseUrl}/strategy/position`)}>
             {formatMessage({ id: 'workforceOverview.cta.roles' })}
           </Button>
-          <Button icon={<TalentsMenuIcon />} onClick={() => navigate(`${baseUrl}/employee`)}>
+          <Button icon={<TalentsMenuIcon />} onClick={() => navigate(`${baseUrl}/strategy/employee`)}>
             {formatMessage({ id: 'workforceOverview.cta.talents' })}
           </Button>
         </div>
@@ -127,7 +127,7 @@ const WorkforceOverview = createWithRemoteLoader({
             <Flex vertical gap={16} className={style.stack}>
               <OpportunityMetrics apis={apis} />
               <RoleImpactOverview roles={roles} baseUrl={baseUrl} />
-              <WorkforceAiMix apis={apis} showTopStrip={false} />
+              <WorkforceAiMix apis={apis} baseUrl={baseUrl} showTopStrip={false} />
               <PriorityActions roles={roles} baseUrl={baseUrl} />
             </Flex>
           </Spin>

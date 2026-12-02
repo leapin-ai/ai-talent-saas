@@ -54,19 +54,29 @@ const Employee = createWithRemoteLoader({
     'components-core:Image.Avatar'
   ]
 })(
-  withLocale(({ remoteModules, baseUrl, apis, onDetail, onPositionDetail, withPeopleReadiness, children, ...props }) => {
+  withLocale(({ remoteModules, baseUrl, apis, onDetail, onPositionDetail, withPeopleReadiness, listMode, children, ...props }) => {
     const [BizUnit, Filter, AddressSelect, usePermissionsPass, Table, useFormModal, usePreset, Avatar] = remoteModules;
     const AddressEnum = AddressSelect.AddressEnum || AddressSelect.Enum;
     const { InputFilterItem, SuperSelectFilterItem } = Filter.fields;
     const singleSelectInterceptor = Filter.filterInterceptors?.singleSelect || Filter.singleSelectInterceptor;
     const { formatMessage } = useIntl();
     const paginationSearchParams = useTablePaginationSearchParams();
-    const canCreate = usePermissionsPass({ request: TENANT_ADMIN_PERMISSIONS.employeeCreate });
-    const canEdit = usePermissionsPass({ request: TENANT_ADMIN_PERMISSIONS.employeeEdit });
-    const canRemove = usePermissionsPass({ request: TENANT_ADMIN_PERMISSIONS.employeeRemove });
-    const canLinkUser = usePermissionsPass({ request: TENANT_ADMIN_PERMISSIONS.employeeLinkUser });
+    const isMarket = listMode === 'market';
+    const canCreate = usePermissionsPass({
+      request: isMarket ? TENANT_ADMIN_PERMISSIONS.marketEmployeeCreate : TENANT_ADMIN_PERMISSIONS.employeeCreate
+    });
+    const canEdit = usePermissionsPass({
+      request: isMarket ? TENANT_ADMIN_PERMISSIONS.marketEmployeeEdit : TENANT_ADMIN_PERMISSIONS.employeeEdit
+    });
+    const canRemove = usePermissionsPass({
+      request: isMarket ? TENANT_ADMIN_PERMISSIONS.marketEmployeeRemove : TENANT_ADMIN_PERMISSIONS.employeeRemove
+    });
+    const canLinkUser = usePermissionsPass({
+      request: isMarket ? TENANT_ADMIN_PERMISSIONS.marketEmployeeLinkUser : TENANT_ADMIN_PERMISSIONS.employeeLinkUser
+    });
     const canViewUser = usePermissionsPass({ request: TENANT_ADMIN_PERMISSIONS.userManagement });
     const canShare = usePermissionsPass({ request: TENANT_ADMIN_PERMISSIONS.employeeShare });
+    const allowShareActions = !isMarket && canShare;
     const [pageList, setPageList] = useState([]);
     const { selectedRows, getRowSelection } = Table.useSelectedRow({ rowKey: 'id' });
     const openShareReport = useShareReport({ kind: 'employee', useFormModal, usePreset, getName: item => item.name || item.nameEn || '' });
@@ -200,6 +210,7 @@ const Employee = createWithRemoteLoader({
             onPositionDetail,
             formatMessage,
             withPeopleReadiness,
+            listMode,
             Avatar,
             addressRender: value => <AddressEnum name={value} />
           })
@@ -221,7 +232,7 @@ const Employee = createWithRemoteLoader({
               searchParams: paginationSearchParams.searchParams,
               setSearchParams: paginationSearchParams.setSearchParams
             },
-            ...(canShare
+            ...(allowShareActions
               ? {
                   rowKey: 'id',
                   rowSelection: getRowSelection(pageList),

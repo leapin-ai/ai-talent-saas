@@ -290,8 +290,10 @@ const ReadinessFlows = createWithRemoteLoader({
             onSubmit: async formData => {
               try {
                 const isNewRole = formData.sourceType === 'new';
+                const tenantOrgId = formData.tenantOrgId && typeof formData.tenantOrgId === 'object' ? formData.tenantOrgId.id : formData.tenantOrgId;
                 const created = await call(api.create, {
                   positionId: isNewRole ? undefined : formData.positionId,
+                  tenantOrgId: isNewRole ? (tenantOrgId != null ? String(tenantOrgId) : undefined) : undefined,
                   roleName: String(formData.roleName || '').trim(),
                   jd: String(formData.jd || '').trim(),
                   language: formData.language,

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import classnames from 'classnames';
 import { Button, Checkbox, Collapse, Empty, Flex, Form, Radio, Select, Spin, Switch, Tabs, Tooltip, Upload } from 'antd';
 import { ClockCircleOutlined, DownloadOutlined, InboxOutlined, PlusOutlined, ApartmentOutlined, BarChartOutlined, HolderOutlined } from '@ant-design/icons';
@@ -11,18 +11,35 @@ import style from '../style.module.scss';
 
 const ANSWER_TYPE_LABELS = { video: 'answerTypeVideo', audio: 'answerTypeAudio', single: 'questionTypeSingle', multiple: 'questionTypeMultiple' };
 
-const QuestionPicker = ({ api, model, language, selected, onToggle }) => {
+const buildSelectedFromQuestions = (pageData, model, ungroupedLabel) => {
+  const selected = {};
+  (pageData || []).forEach(question => {
+    const id = question.questionDigitalId;
+    if (!id) return;
+    const { name } = questionGroup(question, model, ungroupedLabel);
+    selected[id] = { title: question.title, answerType: question.answerType, groupName: name };
+  });
+  return selected;
+};
+
+const QuestionPicker = ({ api, model, language, selected, onToggle, autoSelectAll, onAutoSelectDone }) => {
   const { formatMessage } = useIntl();
+  const ungroupedLabel = formatMessage({ id: 'ungrouped' });
   const { data, isLoading } = useFetch(Object.assign({}, api, { params: Object.assign({}, api.params, { questionModelId: model.id, language }) }));
   const groups = useMemo(() => {
     const map = new Map();
     (data?.pageData || []).forEach(question => {
-      const { code, name } = questionGroup(question, model, formatMessage({ id: 'ungrouped' }));
+      const { code, name } = questionGroup(question, model, ungroupedLabel);
       if (!map.has(code)) map.set(code, { code, name, list: [] });
       map.get(code).list.push(question);
     });
     return [...map.values()];
-  }, [data, model, formatMessage]);
+  }, [data, model, ungroupedLabel]);
+
+  useEffect(() => {
+    if (!autoSelectAll || isLoading || !data) return;
+    onAutoSelectDone(buildSelectedFromQuestions(data.pageData, model, ungroupedLabel));
+  }, [autoSelectAll, isLoading, data, model, ungroupedLabel, onAutoSelectDone]);
 
   if (isLoading) return <Spin style={{ display: 'block', padding: 24 }} />;
   if (!groups.length) return <Empty description={formatMessage({ id: 'noQuestions' })} />;
@@ -85,7 +102,7 @@ const DimensionBlock = ({ index, value, usedTypes, models, questionsApi, onChang
             optionFilterProp="label"
             placeholder={formatMessage({ id: 'select' })}
             value={value.modelId}
-            onChange={(modelId, option) => onChange(Object.assign({}, value, { modelId, modelName: option?.label || '', selected: {} }))}
+            onChange={(modelId, option) => onChange(Object.assign({}, value, { modelId, modelName: option?.label || '', selected: {}, autoSelectAll: true }))}
             options={models.map(item => ({ value: item.id, label: item.name }))}
           />
         </Form.Item>
@@ -107,11 +124,13 @@ const DimensionBlock = ({ index, value, usedTypes, models, questionsApi, onChang
                 model={model}
                 language={language}
                 selected={value.selected}
+                autoSelectAll={!!value.autoSelectAll}
+                onAutoSelectDone={selected => onChange(Object.assign({}, value, { selected, autoSelectAll: false }))}
                 onToggle={(id, meta) => {
                   const selected = Object.assign({}, value.selected);
                   if (meta) selected[id] = meta;
                   else delete selected[id];
-                  onChange(Object.assign({}, value, { selected }));
+                  onChange(Object.assign({}, value, { selected, autoSelectAll: false }));
                 }}
               />
             </>

@@ -455,7 +455,7 @@ const TalentSkillAnalysis = createWithRemoteLoader({
           );
           const targetEmployeeId = data?.employee?.id || employeeId;
           const extra = targetEmployeeId ? (
-            <Button type="primary" onClick={() => navigate(`${baseUrl}/profile/${targetEmployeeId}`)}>
+            <Button type="primary" onClick={() => navigate(`${baseUrl}/strategy/employee/${targetEmployeeId}`)}>
               {formatMessage({ id: 'position.talentSkillViewEmployee' })}
             </Button>
           ) : null;

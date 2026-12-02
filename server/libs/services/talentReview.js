@@ -2,7 +2,6 @@ const fp = require('fastify-plugin');
 const pick = require('lodash/pick');
 const { getApiBase, openApiRequest } = require('../utils/aiInterviewOpenApi');
 const { assertInviteExpiresWithinProject } = require('../utils/invite-expires');
-
 const SCENE = 'talentReview';
 const PROJECT_FETCH_LIMIT = 200;
 // 与 OpenAPI MANUAL_ROLES 对齐：独立 hr，不把原下级改名为 HR。报告契约仍只有 superior/peer/hr 槽，本仓不编造下级槽或覆盖下级数据。
@@ -10,14 +9,45 @@ const MANUAL_ROLES = ['superior', 'peer', 'subordinate', 'hr'];
 
 const toIdString = value => (value == null || value === '' ? '' : String(value));
 
-const pickPositionName = position => {
-  if (!position) {
-    return '';
+/** OpenAPI batch-add 用 libphonenumber 校验；非法号码宁可不传（有邮箱时仍可通过 emailOrPhone），避免整批失败 */
+const normalizeSyncEmail = email => {
+  if (email == null) {
+    return undefined;
   }
-  if (typeof position === 'string') {
-    return position;
+  const value = String(email).trim().toLowerCase();
+  if (!value || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) {
+    return undefined;
   }
-  return position.label || position.name || '';
+  return value;
+};
+
+const normalizeSyncPhone = phone => {
+  if (phone == null) {
+    return undefined;
+  }
+  const raw = String(phone).trim();
+  if (!raw) {
+    return undefined;
+  }
+  const digits = raw.replace(/\D/g, '');
+  // 本地号（无 +）：国内 11 位补 +86；已带 86 前缀则只加 +
+  if (!raw.startsWith('+')) {
+    if (/^1\d{10}$/.test(digits)) {
+      return `+86${digits}`;
+    }
+    if (/^86\d{11}$/.test(digits)) {
+      return `+${digits}`;
+    }
+    return undefined;
+  }
+  // 国际号：压成 +digits；过滤 NANP 虚构 555（OpenAPI libphonenumber 必拒）
+  if (digits.length >= 10 && digits.length <= 15) {
+    if (/^1\d{3}555\d{4}$/.test(digits)) {
+      return undefined;
+    }
+    return `+${digits}`;
+  }
+  return undefined;
 };
 
 module.exports = fp(async (fastify, options) => {
@@ -202,36 +232,8 @@ module.exports = fp(async (fastify, options) => {
     };
   };
 
-  /** 本租户组织树 + 在职员工，供「发送邀请」左侧选人 */
-  const orgSource = async ({ tenantId }) => {
-    const orgs = await tenantModels.org.findAll({
-      where: { tenantId },
-      attributes: ['id', 'name', 'parentId', 'leaderUserId']
-    });
-    const employees = await models.employee.findAll({
-      where: { tenantId },
-      attributes: ['id', 'name', 'email', 'phone', 'status', 'tenantOrgIds', 'tenantUserId', 'options']
-    });
-    return {
-      orgs: orgs.map(org => ({
-        id: toIdString(org.id),
-        name: org.name,
-        parentId: toIdString(org.parentId) || null,
-        leaderUserId: toIdString(org.leaderUserId) || null
-      })),
-      employees: employees
-        .filter(item => !['RESIGN', 'RETIRE'].includes(item.status))
-        .map(item => ({
-          id: toIdString(item.id),
-          name: item.name,
-          email: item.email,
-          phone: item.phone,
-          orgId: toIdString((item.tenantOrgIds || [])[0]) || null,
-          tenantUserId: toIdString(item.tenantUserId) || null,
-          position: pickPositionName(item.options?.position)
-        }))
-    };
-  };
+  /** 本租户组织树 + 在职员工；与负责人选人共用 employee.orgSelectSource */
+  const orgSource = async ({ tenantId }) => services.employee.orgSelectSource({ tenantId });
 
   const buildOrgPath = (orgMap, orgId, fallback) => {
     const names = [];
@@ -296,8 +298,8 @@ module.exports = fp(async (fastify, options) => {
           orgPath,
           name: employee.name,
           employeeNo: employee.id,
-          email: employee.email || undefined,
-          phone: employee.phone || undefined,
+          email: normalizeSyncEmail(employee.email),
+          phone: normalizeSyncPhone(employee.phone),
           position: employee.position || undefined,
           isLeader
         };

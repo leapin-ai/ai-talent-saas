@@ -6,29 +6,104 @@ import style from './style.module.scss';
 
 const hasAiResults = item => item?.assessmentStatus === 'completed';
 
-const getColumns = ({ onDetail, formatMessage }) => {
+const nameColumn = ({ onDetail, formatMessage }) => ({
+  name: 'name',
+  title: formatMessage({ id: 'position.name' }),
+  type: 'other',
+  getValueOf: item => (
+    <div className={style.roleMeta}>
+      <button
+        type="button"
+        className={style.roleName}
+        onClick={() => {
+          onDetail && onDetail({ colItem: item });
+        }}
+      >
+        {item.name || '-'}
+      </button>
+      <span className={style.roleSub} title={item.departmentName || undefined}>
+        {item.departmentName || '-'}
+      </span>
+    </div>
+  )
+});
+
+const departmentColumn = ({ formatMessage }) => ({
+  name: 'department',
+  title: formatMessage({ id: 'position.department' }),
+  hidden: true,
+  getValueOf: (item, { context } = {}) => {
+    if (item.departmentName) {
+      return item.departmentName;
+    }
+    const data = context?.data || {};
+    const org = data.orgEnums?.find(target => target.value === item.tenantOrgId);
+    return org?.description || '-';
+  }
+});
+
+/** 内部人才市场：运营列，不含战略侧 AI 转型指标 */
+const getMarketColumns = ({ onDetail, formatMessage }) => [
+  nameColumn({ onDetail, formatMessage }),
+  {
+    name: 'status',
+    title: formatMessage({ id: 'position.status' }),
+    renderType: 'enum',
+    moduleName: 'positionStatus',
+    getValueOf: item => item.status && { moduleName: 'positionStatus', name: item.status }
+  },
+  {
+    name: 'employeeCount',
+    title: formatMessage({ id: 'position.employeeCount' }),
+    type: 'otherSmall',
+    getValueOf: item => (item.employeeCount == null ? 0 : item.employeeCount)
+  },
+  {
+    name: 'language',
+    title: formatMessage({ id: 'position.language' }),
+    renderType: 'enum',
+    moduleName: 'language',
+    getValueOf: item => item.language && { moduleName: 'language', name: item.language }
+  },
+  {
+    name: 'updatedAt',
+    title: formatMessage({ id: 'position.updatedAtShort' }),
+    format: 'date'
+  },
+  departmentColumn({ formatMessage }),
+  {
+    name: 'description',
+    title: formatMessage({ id: 'position.description' }),
+    renderType: 'description',
+    ellipsis: true,
+    hidden: true,
+    getValueOf: target => {
+      if (!target.description) {
+        return '-';
+      }
+      return target.description.replace(/<[^>]*>/g, '');
+    }
+  },
+  {
+    name: 'publishAt',
+    title: formatMessage({ id: 'position.publishAt' }),
+    format: 'datetime',
+    hidden: true
+  },
+  {
+    name: 'createdAt',
+    title: formatMessage({ id: 'position.createdAt' }),
+    format: 'datetime',
+    hidden: true
+  }
+];
+
+const getColumns = ({ onDetail, formatMessage, listMode }) => {
+  if (listMode === 'market') {
+    return getMarketColumns({ onDetail, formatMessage });
+  }
   return [
-    {
-      name: 'name',
-      title: formatMessage({ id: 'position.name' }),
-      type: 'other',
-      getValueOf: item => (
-        <div className={style.roleMeta}>
-          <button
-            type="button"
-            className={style.roleName}
-            onClick={() => {
-              onDetail && onDetail({ colItem: item });
-            }}
-          >
-            {item.name || '-'}
-          </button>
-          <span className={style.roleSub} title={item.departmentName || undefined}>
-            {item.departmentName || '-'}
-          </span>
-        </div>
-      )
-    },
+    nameColumn({ onDetail, formatMessage }),
     {
       name: 'changeMagnitude',
       title: formatMessage({ id: 'position.changeMagnitude' }),
@@ -61,19 +136,7 @@ const getColumns = ({ onDetail, formatMessage }) => {
       title: formatMessage({ id: 'position.updatedAtShort' }),
       format: 'date'
     },
-    {
-      name: 'department',
-      title: formatMessage({ id: 'position.department' }),
-      hidden: true,
-      getValueOf: (item, { context } = {}) => {
-        if (item.departmentName) {
-          return item.departmentName;
-        }
-        const data = context?.data || {};
-        const org = data.orgEnums?.find(target => target.value === item.tenantOrgId);
-        return org?.description || '-';
-      }
-    },
+    departmentColumn({ formatMessage }),
     {
       name: 'employeeCount',
       title: formatMessage({ id: 'position.employeeCount' }),

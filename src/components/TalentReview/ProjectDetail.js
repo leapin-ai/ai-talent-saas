@@ -30,11 +30,11 @@ const InfoReadonly = createWithRemoteLoader({
         name: project.name,
         period: project.startTime && project.endTime ? [dayjs(project.startTime), dayjs(project.endTime)] : undefined,
         language: project.language,
-        owner: setting.owner ? { value: setting.owner.id, label: setting.owner.name } : undefined,
+        owner: setting.owner ? { id: setting.owner.id, name: setting.owner.name } : undefined,
         description: project.description
       }}
     >
-      <InfoFields disabled ownerOptions={setting.owner ? [{ value: setting.owner.id, label: setting.owner.name }] : []} />
+      <InfoFields disabled />
     </Form>
   );
 });

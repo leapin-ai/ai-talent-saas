@@ -85,7 +85,7 @@ export const projectToValue = (project, { models = [], ungroupedLabel } = {}) =>
       name: project.name,
       period: project.startTime && project.endTime ? [dayjs(project.startTime), dayjs(project.endTime)] : undefined,
       language: project.language,
-      owner: setting.owner ? { value: setting.owner.id, label: setting.owner.name } : undefined,
+      owner: setting.owner ? { id: setting.owner.id, name: setting.owner.name } : undefined,
       description: project.description
     },
     questions: questions || [],
@@ -209,7 +209,7 @@ export const buildPayload = (value, { locale, questionnaireTitle, dimensionName 
     questionModelId: String(usedDimensions[0]?.modelId || ''),
     questions: questionList,
     setting: {
-      owner: info.owner ? { id: info.owner.value, name: info.owner.label } : undefined,
+      owner: info.owner ? { id: info.owner.id, name: info.owner.name } : undefined,
       dimensions: usedDimensions.map(item => ({ type: item.type, name: dimensionName(item.type), questionModelId: item.modelId, questionModelName: item.modelName })),
       dimensionWeight: types.reduce((result, type) => Object.assign(result, { [type]: equalWeight }), {}),
       enablePerformance: performance.enable,
