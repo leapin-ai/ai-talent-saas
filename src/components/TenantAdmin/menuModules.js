@@ -58,3 +58,34 @@ export const firstNavigablePath = items => {
   const hit = (items || []).find(item => typeof item?.path === 'string' && item.path);
   return hit?.path || null;
 };
+
+/**
+ * 首页落地：优先当前选中模块的第一可导航页；模块无权限/无页面则切到第一个有页面的模块；
+ * 模块都没有则落到 fallback（通用菜单如个人档案）第一页。
+ * @returns {{ moduleKey: string|null, path: string }|null}
+ */
+export const resolveLandingTarget = ({ preferredModule, availableModuleKeys = [], moduleItemsMap = {}, fallbackItems = [] } = {}) => {
+  const keys = (availableModuleKeys || []).filter(key => MODULE_KEYS.includes(key));
+  const pathOf = key => firstNavigablePath(moduleItemsMap?.[key]);
+
+  if (preferredModule && keys.includes(preferredModule)) {
+    const path = pathOf(preferredModule);
+    if (path) {
+      return { moduleKey: preferredModule, path };
+    }
+  }
+
+  for (const key of keys) {
+    const path = pathOf(key);
+    if (path) {
+      return { moduleKey: key, path };
+    }
+  }
+
+  const fallbackPath = firstNavigablePath(fallbackItems);
+  if (fallbackPath) {
+    return { moduleKey: null, path: fallbackPath };
+  }
+
+  return null;
+};

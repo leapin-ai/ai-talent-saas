@@ -14,7 +14,7 @@ import { useFetch } from '@kne/react-fetch';
 import { SubAppMenusProvider, flattenMenus } from './SubAppMenus';
 import ModuleSwitcher from './ModuleSwitcher';
 import moduleSwitcherStyle from './moduleSwitcher.module.scss';
-import { MODULE_DEVELOPMENT, MODULE_KEYS, MODULE_MANAGEMENT, MODULE_STRATEGY, firstNavigablePath, isTrainingApp, readStoredModule, resolveModuleFromPath, writeStoredModule } from './menuModules';
+import { MODULE_DEVELOPMENT, MODULE_KEYS, MODULE_MANAGEMENT, MODULE_STRATEGY, firstNavigablePath, isTrainingApp, readStoredModule, resolveLandingTarget, resolveModuleFromPath, writeStoredModule } from './menuModules';
 import {
   WorkforceMenuIcon,
   TalentsMenuIcon,
@@ -388,6 +388,31 @@ const TenantAdminMenu = ({ baseUrl, appManagerEnabled, subApps, locale, talentRe
       writeStoredModule(availableModules[0].key);
     }
   }, [availableModules, activeModule]);
+
+  // /tenant 入口：按当前模块权限落地到第一可导航页（不再读首页设置）
+  useEffect(() => {
+    const isIndex = relativePath === '/' || relativePath === '';
+    if (!isIndex) {
+      return;
+    }
+    const landing = resolveLandingTarget({
+      preferredModule: activeModule || readStoredModule(),
+      availableModuleKeys: availableModules.map(item => item.key),
+      moduleItemsMap,
+      fallbackItems: globalMenus
+    });
+    if (!landing?.path) {
+      return;
+    }
+    if (landing.moduleKey && landing.moduleKey !== activeModule) {
+      setActiveModule(landing.moduleKey);
+      writeStoredModule(landing.moduleKey);
+    } else if (landing.moduleKey) {
+      writeStoredModule(landing.moduleKey);
+    }
+    const prefix = (baseUrl || '').replace(/\/$/, '');
+    navigate(`${prefix}${landing.path}`, { replace: true });
+  }, [relativePath, activeModule, availableModules, moduleItemsMap, globalMenus, baseUrl, navigate]);
 
   const menuItems = useMemo(() => [...(moduleItemsMap[activeModule] || []), ...globalMenus], [moduleItemsMap, activeModule, globalMenus]);
 

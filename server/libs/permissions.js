@@ -5,8 +5,8 @@
  * - 组织人才战略 strategy：总览 / 岗位转型 / 人员就绪度
  * - 人才管理 management：内部人才市场 / 人才盘点
  * - 人才发展 development：AI入职（培训类应用菜单入口）
- * - 通用 general：我的档案（含 Card/Tab 显示）/ 应用中心
- * - 人员就绪度下 talent「人才」：人才详情查看（与「我的档案」分离；不再按 Card/Tab 细拆）
+ * - 通用 general：个人档案（含 Card/Tab 显示）/ 应用中心
+ * - 人员就绪度下 talent「人才」：人才详情查看（与「个人档案」分离；不再按 Card/Tab 细拆）
  */
 module.exports = {
   modules: [
@@ -173,7 +173,7 @@ module.exports = {
           code: 'general',
           modules: [
             {
-              name: '我的档案',
+              name: '个人档案',
               code: 'home',
               permissions: [
                 {

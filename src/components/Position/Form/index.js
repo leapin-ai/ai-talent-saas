@@ -53,8 +53,9 @@ const hasValue = value => {
 };
 
 const isBasicsComplete = formData => {
-  const basics = pickBasicPayload(formData || {});
-  return hasValue(basics.name) && hasValue(basics.tenantOrgId);
+  const data = formData || {};
+  const basics = pickBasicPayload(data);
+  return hasValue(basics.name) && hasValue(basics.tenantOrgId) && hasValue(data.description);
 };
 
 const computeCompleteness = formData => {

@@ -39,8 +39,10 @@ const getColumns = ({ onDetail, formatMessage }) => {
       name: 'aiMix',
       title: formatMessage({ id: 'position.roleAiMixTitle' }),
       type: 'other',
-      width: 160,
-      getValueOf: item => <AiMixCell value={hasAiResults(item) ? item.aiMix : null} />
+      // 条形 + 三段百分比；设计稿 ≥160 才展示 nums，拖窄下限对齐该阈值
+      width: 200,
+      min: 160,
+      getValueOf: item => <AiMixCell value={hasAiResults(item) ? item.aiMix : null} stretch />
     },
     {
       name: 'timeReleased',

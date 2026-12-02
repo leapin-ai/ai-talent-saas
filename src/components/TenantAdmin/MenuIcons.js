@@ -61,13 +61,30 @@ export const HomeMenuIcon = props => (
   </NavIcon>
 );
 
-/** 内部人才市场：双人轮廓，与其它描边图标同重量 */
+/** 内部人才市场 / AI入职·学员管理：双人轮廓，与其它描边图标同重量 */
 export const MarketMenuIcon = props => (
   <NavIcon {...props}>
     <circle cx="7.2" cy="6.6" r="2.1" {...strokeProps} />
     <path d="M3.4 15.4c.5-2.4 2-3.7 3.8-3.7s3.3 1.3 3.8 3.7" {...strokeProps} />
     <circle cx="13.2" cy="7" r="1.8" {...strokeProps} />
     <path d="M11.4 15.4c.3-1.7 1.3-2.7 2.8-2.7 1.4 0 2.4.9 2.8 2.5" {...strokeProps} />
+  </NavIcon>
+);
+
+/** AI入职·课程管理：对开书本 */
+export const CourseMenuIcon = props => (
+  <NavIcon {...props}>
+    <path d="M3.4 4.4h5c1.1 0 2 .6 2.6 1.4.6-.8 1.5-1.4 2.6-1.4h3v11.4h-3.4c-1 0-1.9.3-2.6.9-.7-.6-1.6-.9-2.6-.9H3.4V4.4Z" {...strokeProps} />
+    <path d="M10 5.6v10" {...strokeProps} />
+  </NavIcon>
+);
+
+/** AI入职·培训计划：书签页 */
+export const TrainingPlanMenuIcon = props => (
+  <NavIcon {...props}>
+    <rect x="4" y="2.8" width="12" height="14.4" rx="1.4" {...strokeProps} />
+    <path d="M12.2 2.8v4.2l1.9-1.2 1.9 1.2V2.8" {...strokeProps} />
+    <path d="M7 9.2h6M7 12.2h4" {...strokeProps} />
   </NavIcon>
 );
 
@@ -104,7 +121,7 @@ export const DevelopmentModuleIcon = () => (
   </ModuleGlyph>
 );
 
-/** 我的档案：档案卡（头像 + 信息行） */
+/** 个人档案：档案卡（头像 + 信息行） */
 export const ProfileMenuIcon = props => (
   <NavIcon {...props}>
     <rect x="2.8" y="4" width="14.4" height="12" rx="1.6" {...strokeProps} />
@@ -214,8 +231,31 @@ const maskIconStyle = src => ({
   mask: `url("${src}") center / contain no-repeat`
 });
 
+/** 已知子应用菜单图 → 宿主描边图标，统一颜色 / 20×20 / 行高对齐（避免 Ant Design filled SVG 过粗过黑） */
+const SUB_APP_STROKE_ICON_BY_KEY = {
+  home: HomeMenuIcon,
+  home_line: HomeMenuIcon,
+  workspace: HomeMenuIcon,
+  'workspace.svg': HomeMenuIcon,
+  employee: MarketMenuIcon,
+  'employee.svg': MarketMenuIcon,
+  task: CourseMenuIcon,
+  'task.svg': CourseMenuIcon,
+  flow: TrainingPlanMenuIcon,
+  'flow.svg': TrainingPlanMenuIcon
+};
+
+const resolveStrokeIconByKey = icon => {
+  const raw = String(icon || '');
+  const fileName = raw.split(/[/?#]/).pop() || '';
+  const baseName = fileName.replace(/\.[^.]+$/, '');
+  const Icon = SUB_APP_STROKE_ICON_BY_KEY[raw] || SUB_APP_STROKE_ICON_BY_KEY[fileName] || SUB_APP_STROKE_ICON_BY_KEY[baseName] || SUB_APP_STROKE_ICON_BY_KEY[fileName.toLowerCase()] || SUB_APP_STROKE_ICON_BY_KEY[baseName.toLowerCase()];
+  return Icon ? <Icon /> : null;
+};
+
 /**
  * 子应用菜单图标（清单 menus[].icon）：
+ * - 已知 key / 文件名优先映射到宿主描边图标（与侧栏其它项同色同尺寸）
  * - 图片地址（含 / 或 .）：相对地址按 base 解析
  * - 关联应用：centerMenus 常把相对图标改成 /app/{name}/...，但网关 upstream 是 apiBaseUrl，静态 svg 在前端站点会 404；
  *   若 base 是绝对前端地址，剥掉 /app/{name}/ 改回前端取图（与直连 localhost:3041 一致）
@@ -227,6 +267,12 @@ export const resolveSubAppMenuIcon = (icon, base) => {
   if (!icon) {
     return <AppCenterMenuIcon />;
   }
+
+  const strokeIcon = resolveStrokeIconByKey(icon);
+  if (strokeIcon) {
+    return strokeIcon;
+  }
+
   if (!/[/.]/.test(icon)) {
     return icon;
   }
