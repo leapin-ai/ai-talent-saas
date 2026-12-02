@@ -95,6 +95,17 @@ const zhCN = {
   'employee.peopleReadiness.progress.assessed': '已评估',
   'employee.peopleReadiness.progress.in_progress': '进行中',
   'employee.peopleReadiness.progress.not_started': '未开始',
+  'employee.peopleReadiness.col.name': '姓名',
+  'employee.peopleReadiness.col.readiness': 'AI 对齐率',
+  'employee.peopleReadiness.col.profile': '档案完成度',
+  'employee.peopleReadiness.col.progress': '进度',
+  'employee.peopleReadiness.listProgress.ready': '已就绪',
+  'employee.peopleReadiness.listProgress.updating': '更新中',
+  'employee.peopleReadiness.listProgress.in_progress': '进行中',
+  'employee.peopleReadiness.listProgress.submitted': '已提交',
+  'employee.peopleReadiness.listProgress.updated': '已更新',
+  'employee.peopleReadiness.listProgress.not_started': '未开始',
+  'employee.peopleReadiness.keywordFilter': '搜索姓名、部门或岗位',
   inputPlaceholder: '请输入'
 };
 

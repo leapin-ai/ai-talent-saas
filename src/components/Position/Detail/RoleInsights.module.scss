@@ -8,9 +8,9 @@
 
 .metric-row {
   padding: 14px 24px;
-  border: 1px solid rgba(91, 84, 232, 0.16);
+  border: 1px solid color-mix(in srgb, var(--primary-color, #4183f0) 16%, transparent);
   border-radius: 12px;
-  background: linear-gradient(163.16deg, #f3f1fe 0%, #fbf7fb 100%);
+  background: linear-gradient(163.16deg, var(--primary-color-06, color-mix(in srgb, var(--primary-color, #4183f0) 6%, #fff)) 0%, #fbfbfb 100%);
   box-sizing: border-box;
 }
 
@@ -54,7 +54,7 @@
   letter-spacing: 0.15px;
   color: #111827;
 
-  /* Figma Emphasize：贴卡片左缘，不跟标题一起缩进 */
+  /* Figma Emphasize：贴卡片左缘，不跟标题一起缩进；跟租户主题色 */
   &::before {
     content: '';
     position: absolute;
@@ -63,7 +63,7 @@
     width: 4px;
     height: 24px;
     border-radius: 0 4px 4px 0;
-    background: #4654d9;
+    background: var(--primary-color, #4183f0);
   }
 }
 
@@ -91,7 +91,7 @@
   font-size: 22px;
   font-weight: 600;
   line-height: 26px;
-  color: #4654d9;
+  color: var(--primary-color, #4183f0);
   white-space: nowrap;
 }
 
@@ -141,7 +141,7 @@
   font-weight: 500;
   letter-spacing: 0;
   line-height: 16px;
-  color: #4654d9;
+  color: var(--primary-color, #4183f0);
 }
 
 .strategy-action-label {

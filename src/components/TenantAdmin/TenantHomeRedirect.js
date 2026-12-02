@@ -4,7 +4,7 @@ import Fetch from '@kne/react-fetch';
 import { normalizeHomePath, DEFAULT_HOME_PATH } from './constants';
 
 /**
- * /tenant 入口：按首页设置跳转到 {baseUrl}{homePath}（默认 /tenant/home）。
+ * /tenant 入口：按首页设置跳转到 {baseUrl}{homePath}（默认 /tenant/profile）。
  */
 const TenantHomeRedirect = createWithRemoteLoader({
   modules: ['components-core:Global@usePreset']

@@ -203,12 +203,35 @@ module.exports = fp(async (fastify, options) => {
       whereQuery.changeMagnitude = changeMagnitudeValue;
     }
 
-    // 与 workforce.workforceSummary 的 KPI 口径保持一致，改一处需同步另一处
+    // 列表状态筛选（与 ListStatusCell / 设计稿 rr.status 一致）
+    const listStatusRaw = filter.listStatus;
+    const listStatusPick = Array.isArray(listStatusRaw) ? listStatusRaw[0] : listStatusRaw;
+    const listStatusValue = listStatusPick && typeof listStatusPick === 'object' ? listStatusPick.value || listStatusPick.id || null : listStatusPick;
+    if (listStatusValue === 'publish' || listStatusValue === 'published') {
+      whereQuery.status = 'published';
+    } else if (listStatusValue === 'complete') {
+      whereQuery.assessmentStatus = 'completed';
+      whereQuery.status = { [Op.ne]: 'published' };
+    } else if (listStatusValue === 'assess' || listStatusValue === 'assessing') {
+      whereQuery[Op.and] = [
+        ...(whereQuery[Op.and] || []),
+        {
+          [Op.or]: [{ assessmentStatus: null }, { assessmentStatus: { [Op.ne]: 'completed' } }]
+        }
+      ];
+    }
+
+    // 与 workforce.workforceSummary 预览卡口径一致（高/中/低/未发布）
     const kpiWhere = {
+      high: { assessmentStatus: 'completed', changeMagnitude: 'high' },
+      medium: { assessmentStatus: 'completed', changeMagnitude: 'medium' },
+      low: { assessmentStatus: 'completed', changeMagnitude: 'low' },
+      unpublished: { [Op.or]: [{ assessmentStatus: null }, { assessmentStatus: { [Op.ne]: 'completed' } }] },
+      // 旧 key 兼容
       rolesInScope: {},
       rolesRequiringChange: { assessmentStatus: 'completed', changeMagnitude: { [Op.in]: ['medium', 'high'] } },
       highChangeRoles: { assessmentStatus: 'completed', changeMagnitude: 'high' },
-      assessmentsRemaining: { assessmentStatus: { [Op.in]: ['pending', 'interviews_in_progress'] } }
+      assessmentsRemaining: { [Op.or]: [{ assessmentStatus: null }, { assessmentStatus: { [Op.ne]: 'completed' } }] }
     }[filter.kpi];
     if (kpiWhere) {
       whereQuery[Op.and] = [Object.assign({ status: { [Op.ne]: 'closed' } }, kpiWhere)];
@@ -294,11 +317,13 @@ module.exports = fp(async (fastify, options) => {
       const plain = row.toJSON ? row.toJSON() : row;
       const tenantOrgId = plain.tenantOrgId != null && plain.tenantOrgId !== '' && validOrgIdSet.has(String(plain.tenantOrgId)) ? plain.tenantOrgId : null;
       const hasResults = plain.assessmentStatus === 'completed';
+      const timeReleased = hasResults ? normalizeAiEfficiencyGain(plain.outlook?.aiEfficiencyGain ?? plain.verdict?.aiEfficiencyGain) : null;
       return Object.assign({}, plain, {
         tenantOrgId,
         employeeCount: employeeCountMap.get(String(plain.id)) || 0,
         changeMagnitude: CHANGE_MAGNITUDE_VALUES.includes(plain.changeMagnitude) ? plain.changeMagnitude : deriveChangeMagnitude(plain.skill),
-        aiMix: hasResults ? deriveAiMix(plain.skill) : null
+        aiMix: hasResults ? deriveAiMix(plain.skill) : null,
+        timeReleased
       });
     });
 

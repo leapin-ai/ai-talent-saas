@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { createWithRemoteLoader } from '@kne/remote-loader';
 import { useIntl } from '@kne/react-intl';
 import withLocale from './withLocale';
@@ -11,9 +11,36 @@ import useShareReport from '@components/ShareReport/useShareReport';
 import { FormatMessage as ShareReportMessage } from '@components/ShareReport/withLocale';
 import useTablePaginationSearchParams from '../../commons/useTablePaginationSearchParams';
 
-const mapFilterValue = (value, getFilterValue) => ({
-  filter: getFilterValue(value)
+const mapFilterValue = (value, getFilterValue, { withTalentAnalysis } = {}) => ({
+  filter: Object.assign({}, getFilterValue(value), withTalentAnalysis ? { withTalentAnalysis: true } : {})
 });
+
+/** SuperSelect 筛选项认 {value,label}；组织/岗位接口多为 {id,name} */
+const toFilterSelectApi = api => {
+  if (!api) {
+    return null;
+  }
+  const originTransformData = api.transformData;
+  return Object.assign({}, api, {
+    transformData: data => {
+      const transformed = originTransformData ? originTransformData(data) : data;
+      if (!transformed) {
+        return transformed;
+      }
+      const pageData = transformed.pageData || transformed.list || (Array.isArray(transformed) ? transformed : []);
+      const next = Object.assign({}, typeof transformed === 'object' && !Array.isArray(transformed) ? transformed : {});
+      next.pageData = pageData.map(item =>
+        Object.assign({}, item, {
+          value: item.id != null ? item.id : item.value,
+          label: item.name != null ? item.name : item.label
+        })
+      );
+      return next;
+    }
+  });
+};
+
+const PEOPLE_PROGRESS_KEYS = ['ready', 'updating', 'in_progress', 'submitted', 'not_started'];
 
 const Employee = createWithRemoteLoader({
   modules: [
@@ -23,13 +50,15 @@ const Employee = createWithRemoteLoader({
     'components-core:Permissions@usePermissionsPass',
     'components-core:TablePage@Table',
     'components-core:FormInfo@useFormModal',
-    'components-core:Global@usePreset'
+    'components-core:Global@usePreset',
+    'components-core:Image.Avatar'
   ]
 })(
   withLocale(({ remoteModules, baseUrl, apis, onDetail, onPositionDetail, withPeopleReadiness, children, ...props }) => {
-    const [BizUnit, Filter, AddressSelect, usePermissionsPass, Table, useFormModal, usePreset] = remoteModules;
+    const [BizUnit, Filter, AddressSelect, usePermissionsPass, Table, useFormModal, usePreset, Avatar] = remoteModules;
     const AddressEnum = AddressSelect.AddressEnum || AddressSelect.Enum;
     const { InputFilterItem, SuperSelectFilterItem } = Filter.fields;
+    const singleSelectInterceptor = Filter.filterInterceptors?.singleSelect || Filter.singleSelectInterceptor;
     const { formatMessage } = useIntl();
     const paginationSearchParams = useTablePaginationSearchParams();
     const canCreate = usePermissionsPass({ request: TENANT_ADMIN_PERMISSIONS.employeeCreate });
@@ -42,11 +71,92 @@ const Employee = createWithRemoteLoader({
     const { selectedRows, getRowSelection } = Table.useSelectedRow({ rowKey: 'id' });
     const openShareReport = useShareReport({ kind: 'employee', useFormModal, usePreset, getName: item => item.name || item.nameEn || '' });
 
+    const orgFilterApi = useMemo(() => toFilterSelectApi(apis.orgList), [apis.orgList]);
+    const positionFilterApi = useMemo(() => toFilterSelectApi(apis.positionList), [apis.positionList]);
+
     const listApis = Object.assign({}, apis, {
       create: canCreate ? apis.create : null,
       save: canEdit ? apis.save : null,
-      remove: canRemove ? apis.remove : null
+      remove: canRemove ? apis.remove : null,
+      list: withPeopleReadiness
+        ? Object.assign({}, apis.list, {
+            params: Object.assign({}, apis.list?.params, {
+              filter: Object.assign({}, apis.list?.params?.filter, { withTalentAnalysis: true })
+            })
+          })
+        : apis.list
     });
+
+    const peopleReadinessFilterList = [
+      {
+        type: SuperSelectFilterItem,
+        props: Object.assign(
+          {
+            name: 'tenantOrgId',
+            label: formatMessage({ id: 'employee.department' }),
+            single: true,
+            api: orgFilterApi
+          },
+          singleSelectInterceptor ? { interceptor: singleSelectInterceptor } : {}
+        )
+      },
+      {
+        type: SuperSelectFilterItem,
+        props: Object.assign(
+          {
+            name: 'position',
+            label: formatMessage({ id: 'employee.position' }),
+            single: true,
+            api: positionFilterApi
+          },
+          singleSelectInterceptor ? { interceptor: singleSelectInterceptor } : {}
+        )
+      },
+      {
+        type: SuperSelectFilterItem,
+        props: {
+          name: 'listProgress',
+          label: formatMessage({ id: 'employee.peopleReadiness.col.progress' }),
+          single: true,
+          options: PEOPLE_PROGRESS_KEYS.map(value => ({
+            value,
+            label: formatMessage({ id: `employee.peopleReadiness.listProgress.${value}` })
+          }))
+        }
+      }
+    ];
+
+    const defaultFilterList = [
+      { type: InputFilterItem, props: { name: 'id', label: 'ID' } },
+      {
+        type: SuperSelectFilterItem,
+        props: {
+          name: 'status',
+          label: formatMessage({ id: 'employee.status' }),
+          single: true,
+          options: [
+            { label: formatMessage({ id: 'employeeStatus.ACTIVE' }), value: 'ACTIVE' },
+            { label: formatMessage({ id: 'employeeStatus.RESIGN' }), value: 'RESIGN' },
+            { label: formatMessage({ id: 'employeeStatus.STOP_SALARY' }), value: 'STOP_SALARY' },
+            { label: formatMessage({ id: 'employeeStatus.RETIRE' }), value: 'RETIRE' },
+            { label: formatMessage({ id: 'employeeStatus.INTERN' }), value: 'INTERN' },
+            { label: formatMessage({ id: 'employeeStatus.PRE_EMPLOYEE' }), value: 'PRE_EMPLOYEE' }
+          ]
+        }
+      },
+      {
+        type: SuperSelectFilterItem,
+        props: {
+          name: 'gender',
+          label: formatMessage({ id: 'employee.gender' }),
+          single: true,
+          options: [
+            { label: formatMessage({ id: 'gender.M' }), value: 'M' },
+            { label: formatMessage({ id: 'gender.F' }), value: 'F' }
+          ]
+        }
+      }
+    ];
 
     const getActionList = ({ data, ...actionProps }) => {
       const actions = [];
@@ -89,51 +199,23 @@ const Employee = createWithRemoteLoader({
             onDetail,
             onPositionDetail,
             formatMessage,
+            withPeopleReadiness,
+            Avatar,
             addressRender: value => <AddressEnum name={value} />
           })
         }
         getFormInner={({ apis: formApis, action }) => <BaseFormInner apis={formApis} action={action} />}
         getActionList={getActionList}
         name="employee"
-        searchParamsValue={[{ name: 'id', label: 'ID' }]}
+        searchParamsValue={withPeopleReadiness ? undefined : [{ name: 'id', label: 'ID' }]}
         filter={{
-          list: [
-            { type: InputFilterItem, props: { name: 'id', label: 'ID' } },
-            {
-              type: SuperSelectFilterItem,
-              props: {
-                name: 'status',
-                label: formatMessage({ id: 'employee.status' }),
-                single: true,
-                options: [
-                  { label: formatMessage({ id: 'employeeStatus.ACTIVE' }), value: 'ACTIVE' },
-                  { label: formatMessage({ id: 'employeeStatus.RESIGN' }), value: 'RESIGN' },
-                  { label: formatMessage({ id: 'employeeStatus.STOP_SALARY' }), value: 'STOP_SALARY' },
-                  { label: formatMessage({ id: 'employeeStatus.RETIRE' }), value: 'RETIRE' },
-                  { label: formatMessage({ id: 'employeeStatus.INTERN' }), value: 'INTERN' },
-                  { label: formatMessage({ id: 'employeeStatus.PRE_EMPLOYEE' }), value: 'PRE_EMPLOYEE' }
-                ]
-              }
-            },
-            {
-              type: SuperSelectFilterItem,
-              props: {
-                name: 'gender',
-                label: formatMessage({ id: 'employee.gender' }),
-                single: true,
-                options: [
-                  { label: formatMessage({ id: 'gender.M' }), value: 'M' },
-                  { label: formatMessage({ id: 'gender.F' }), value: 'F' }
-                ]
-              }
-            }
-          ]
+          list: withPeopleReadiness ? peopleReadinessFilterList : defaultFilterList
         }}
         options={{
           bizName: formatMessage({ id: 'employee.bizName' }),
           keywordFilterName: 'keyword',
-          keywordFilterLabel: '员工关键字',
-          mapFilterValue,
+          keywordFilterLabel: withPeopleReadiness ? formatMessage({ id: 'employee.peopleReadiness.keywordFilter' }) : '员工关键字',
+          mapFilterValue: (value, getFilterValue) => mapFilterValue(value, getFilterValue, { withTalentAnalysis: !!withPeopleReadiness }),
           tableProps: {
             pagination: {
               searchParams: paginationSearchParams.searchParams,

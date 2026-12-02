@@ -71,6 +71,48 @@ export const MarketMenuIcon = props => (
   </NavIcon>
 );
 
+const moduleStrokeProps = { ...strokeProps, strokeWidth: 1.9 };
+
+const ModuleGlyph = ({ children }) => (
+  <svg width="16" height="16" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" style={svgStyle}>
+    {children}
+  </svg>
+);
+
+export const StrategyModuleIcon = () => (
+  <ModuleGlyph>
+    <circle cx="10" cy="10" r="6.8" {...moduleStrokeProps} />
+    <circle cx="10" cy="10" r="3.4" {...moduleStrokeProps} />
+    <circle cx="10" cy="10" r="0.6" fill="currentColor" stroke="currentColor" strokeWidth="1" />
+  </ModuleGlyph>
+);
+
+export const ManagementModuleIcon = () => (
+  <ModuleGlyph>
+    <circle cx="7.2" cy="6.6" r="2.3" {...moduleStrokeProps} />
+    <path d="M3 16c.5-2.6 2.1-4 4.2-4s3.7 1.4 4.2 4" {...moduleStrokeProps} />
+    <circle cx="13.6" cy="7.2" r="1.9" {...moduleStrokeProps} />
+    <path d="M12.6 12.4c.5-.3 1-.4 1.6-.4 1.6 0 2.7 1.1 3 3.4" {...moduleStrokeProps} />
+  </ModuleGlyph>
+);
+
+export const DevelopmentModuleIcon = () => (
+  <ModuleGlyph>
+    <path d="M10 17.2V9.6" {...moduleStrokeProps} />
+    <path d="M10 10.2c0-3.4 2.1-5.6 6-5.6 0 3.8-2.2 5.6-6 5.6Z" {...moduleStrokeProps} />
+    <path d="M10 12.6c0-2.6-1.7-4.2-5-4.2 0 2.9 1.7 4.2 5 4.2Z" {...moduleStrokeProps} />
+  </ModuleGlyph>
+);
+
+/** 我的档案：档案卡（头像 + 信息行） */
+export const ProfileMenuIcon = props => (
+  <NavIcon {...props}>
+    <rect x="2.8" y="4" width="14.4" height="12" rx="1.6" {...strokeProps} />
+    <circle cx="7.2" cy="9" r="1.7" {...strokeProps} />
+    <path d="M4.9 13.4c.4-1.3 1.2-2 2.3-2s1.9.7 2.3 2M11.6 8.4h3.2M11.6 11.4h2.2" {...strokeProps} />
+  </NavIcon>
+);
+
 export const CompanyMenuIcon = props => (
   <NavIcon {...props}>
     <rect x="3.8" y="2.8" width="12.4" height="14.4" rx="1.2" {...strokeProps} />
@@ -174,7 +216,10 @@ const maskIconStyle = src => ({
 
 /**
  * 子应用菜单图标（清单 menus[].icon）：
- * - 图片地址（含 / 或 .）：相对地址按子应用前端地址解析，用 mask 着色以跟随菜单激活态（跨域时子应用需 CORS 放行）
+ * - 图片地址（含 / 或 .）：相对地址按 base 解析
+ * - 关联应用：centerMenus 常把相对图标改成 /app/{name}/...，但网关 upstream 是 apiBaseUrl，静态 svg 在前端站点会 404；
+ *   若 base 是绝对前端地址，剥掉 /app/{name}/ 改回前端取图（与直连 localhost:3041 一致）
+ * - 跨域绝对地址用 img（不依赖 CORS）；同源用 mask 跟随菜单激活色
  * - 其他字符串：iconfont type，交给 SystemLayout 渲染
  * - 未声明：应用中心图标
  */
@@ -185,7 +230,29 @@ export const resolveSubAppMenuIcon = (icon, base) => {
   if (!/[/.]/.test(icon)) {
     return icon;
   }
-  const src = /^(https?:)?\/\//i.test(icon) || icon.startsWith('/') ? icon : `${String(base || '').replace(/\/+$/, '')}/${icon}`;
+
+  const baseStr = String(base || '').replace(/\/+$/, '');
+  const baseIsAbsolute = /^(https?:)?\/\//i.test(baseStr);
+  let src = icon;
+
+  if (baseIsAbsolute) {
+    if (icon.startsWith('/app/')) {
+      src = `${baseStr}/${icon.replace(/^\/app\/[^/]+\//, '')}`;
+    } else if (!/^(https?:)?\/\//i.test(icon) && !icon.startsWith('data:')) {
+      src = icon.startsWith('/') ? `${baseStr}${icon}` : `${baseStr}/${icon}`;
+    }
+  } else if (!/^(https?:)?\/\//i.test(icon) && !icon.startsWith('/') && !icon.startsWith('data:')) {
+    src = `${baseStr}/${icon}`;
+  }
+
+  if (/^(https?:)?\/\//i.test(src)) {
+    return (
+      <span className="anticon" style={iconStyle}>
+        <img src={src} alt="" width={20} height={20} draggable={false} style={{ display: 'block', objectFit: 'contain' }} />
+      </span>
+    );
+  }
+
   return (
     <span className="anticon" style={iconStyle}>
       <span style={maskIconStyle(src)} />

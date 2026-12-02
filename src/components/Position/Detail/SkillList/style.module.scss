@@ -29,7 +29,7 @@
   font-size: 12px;
   font-weight: 500;
   line-height: 16px;
-  color: #4654d9;
+  color: var(--primary-color, #4183f0);
 }
 
 .verdict-summary {
@@ -64,7 +64,7 @@
   font-size: 12px;
   font-weight: 500;
   line-height: 16px;
-  color: #4654d9;
+  color: var(--primary-color, #4183f0);
 }
 
 .verdict-box-body {
@@ -216,7 +216,7 @@
 
 .view-btn-active {
   background: #fff;
-  color: var(--primary-color, #4654d9);
+  color: var(--primary-color, #4183f0);
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
 }
 
@@ -339,7 +339,7 @@
 }
 
 .change-item-selected {
-  background: color-mix(in srgb, var(--primary-color, #4654d9) 8%, #fff);
+  background: color-mix(in srgb, var(--primary-color, #4183f0) 8%, #fff);
 }
 
 .change-item-main {
@@ -405,7 +405,7 @@
 
 .board-dot-active {
   width: 14px;
-  background: var(--primary-color, #4654d9);
+  background: var(--primary-color, #4183f0);
 }
 
 .filter {
@@ -430,9 +430,9 @@
 }
 
 .filter-all-selected {
-  background: #5b6cff;
+  background: var(--primary-color, #4183f0);
   color: #fff;
-  border-color: #5b6cff;
+  border-color: var(--primary-color, #4183f0);
 }
 
 .filter-selected {
@@ -500,7 +500,7 @@
 }
 
 .importance-fill-up {
-  background: #4654d9;
+  background: var(--primary-color, #4183f0);
 }
 
 .importance-fill-down {
@@ -521,7 +521,7 @@
 }
 
 .importance-dot-up {
-  background: #4654d9;
+  background: var(--primary-color, #4183f0);
 }
 
 .importance-dot-down {
@@ -537,7 +537,7 @@
 }
 
 .importance-label-up {
-  color: #4654d9;
+  color: var(--primary-color, #4183f0);
 }
 
 .importance-label-down {

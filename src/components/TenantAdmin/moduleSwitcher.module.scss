@@ -1,0 +1,246 @@
+.root {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.collapsed {
+  padding-bottom: 12px;
+}
+
+.headerStack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+}
+
+.headerStackCollapsed {
+  align-items: center;
+  gap: 4px;
+  box-sizing: border-box;
+  padding: 0 8px 0 16px;
+}
+
+.overlay {
+  z-index: 1100;
+}
+
+.trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  padding: 10px 0 0;
+  border: none;
+  border-top: 1px solid rgba(17, 24, 39, 0.08);
+  border-radius: 0;
+  background: none;
+  color: var(--sl-text-1, rgba(17, 24, 39, 0.92));
+  cursor: pointer;
+
+  &:hover .triggerLabel {
+    color: var(--primary-color, #4f46e5);
+  }
+
+  &:focus-visible {
+    outline: none;
+    text-decoration: underline;
+  }
+}
+
+.collapsed .trigger {
+  position: relative;
+  overflow: visible;
+  justify-content: center;
+  padding: 12px;
+  border-top: none;
+  border-radius: 8px;
+  transition: background var(--sl-transition-normal, 0.3s ease);
+
+  &:hover {
+    background: var(--sl-glass-bg-faint, rgba(255, 255, 255, 0.25));
+  }
+
+  // menu-header overflow: hidden，线须落在 header 内；与首个菜单项间距 46px 居中
+  &::after {
+    position: absolute;
+    bottom: -23px;
+    left: 50%;
+    width: 28px;
+    height: 1px;
+    background: rgba(17, 24, 39, 0.12);
+    transform: translateX(-50%);
+    content: '';
+  }
+
+  .moduleIcon {
+    width: 20px;
+    height: 24px;
+    border-radius: 0;
+    background: none;
+    color: var(--module-tone);
+
+    svg {
+      width: 20px;
+      height: 20px;
+    }
+  }
+}
+
+.collapsedCaret {
+  position: absolute;
+  top: 50%;
+  left: calc(50% + 12px);
+  font-size: 8px;
+  color: var(--sl-text-2, rgba(17, 24, 39, 0.5));
+  transform: translateY(-50%);
+  transition: transform 0.18s ease;
+}
+
+.open .collapsedCaret {
+  transform: translateY(-50%) rotate(180deg);
+}
+
+.triggerText {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  text-align: left;
+}
+
+.triggerHint {
+  overflow: hidden;
+  color: var(--sl-text-2, rgba(17, 24, 39, 0.5));
+  font-size: 11px;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.triggerLabel {
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: color 0.15s ease;
+}
+
+.triggerArrow {
+  flex-shrink: 0;
+  font-size: 10px;
+  color: var(--sl-text-2, rgba(17, 24, 39, 0.5));
+  transition: transform 0.18s ease;
+}
+
+.open .triggerArrow {
+  transform: rotate(180deg);
+}
+
+.moduleIcon {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  color: #fff;
+  background: linear-gradient(135deg, #818cf8, #4f46e5);
+}
+
+.tone-indigo {
+  --module-tone: #4f46e5;
+  background: linear-gradient(135deg, #818cf8, #4f46e5);
+}
+
+.tone-teal {
+  --module-tone: #0d9488;
+  background: linear-gradient(135deg, #2dd4bf, #0d9488);
+}
+
+.tone-amber {
+  --module-tone: #ea580c;
+  background: linear-gradient(135deg, #fbbf24, #ea580c);
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  width: min(248px, calc(100vw - 32px));
+  padding: 6px;
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 6px 20px rgba(17, 24, 39, 0.12);
+}
+
+.panelCaption {
+  padding: 6px 10px 4px;
+  color: var(--sl-text-2, rgba(17, 24, 39, 0.5));
+  font-size: 11px;
+}
+
+.option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  color: var(--sl-text-1, rgba(17, 24, 39, 0.9));
+  text-align: left;
+  cursor: pointer;
+
+  &:hover:not(.disabled) {
+    background: rgba(17, 24, 39, 0.04);
+  }
+}
+
+.selected .optionTitle,
+.selected .check {
+  color: var(--primary-color, #4f46e5);
+}
+
+.disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.optionMain {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.optionTitle {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.optionDesc {
+  color: var(--sl-text-2, rgba(17, 24, 39, 0.5));
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.check,
+.checkSlot {
+  flex-shrink: 0;
+  width: 14px;
+  margin-top: 2px;
+  font-size: 12px;
+}

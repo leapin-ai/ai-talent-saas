@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createWithRemoteLoader } from '@kne/remote-loader';
 import { useIntl } from '@kne/react-intl';
 import { useNavigate } from 'react-router-dom';
@@ -7,6 +7,8 @@ import withLocale from '../../withLocale';
 import AssessmentTag from './AssessmentTag';
 import ReadinessBar from './ReadinessBar';
 import style from './style.module.scss';
+
+const isManagerParticipated = status => status === 'done';
 
 const EMPTY_METRICS = { total: 0, assessed: 0, outdated: 0, never: 0, inProgress: 0 };
 
@@ -58,21 +60,62 @@ const PersonCell = ({ Avatar, item, onOpen }) => {
 };
 
 const AnalyzeTalent = createWithRemoteLoader({
-  modules: ['components-core:TablePage', 'components-core:TablePage@Table', 'components-core:Filter', 'components-core:Image.Avatar']
+  modules: ['components-core:Global@usePreset', 'components-core:TablePage', 'components-core:TablePage@Table', 'components-core:Filter', 'components-core:Image.Avatar']
 })(
   withLocale(({ remoteModules, baseUrl = '', positionId, employeeListApi }) => {
-    const [TablePage, Table, Filter, Avatar] = remoteModules;
+    const [usePreset, TablePage, Table, Filter, Avatar] = remoteModules;
     // 此处远程模块已加载完成，覆盖才不会被 table-page 自带语言包盖掉
     registerTablePageMessages();
     const { formatMessage } = useIntl();
+    const { ajax, apis } = usePreset();
     const navigate = useNavigate();
     const tableRef = useRef(null);
     const [pageList, setPageList] = useState([]);
     const [metrics, setMetrics] = useState(EMPTY_METRICS);
     const [talentStatus, setTalentStatus] = useState(null);
+    const [roleManager, setRoleManager] = useState(undefined);
     // mapFilterValue 在搜索时读取，需拿到最新值
     const talentStatusRef = useRef(null);
     const { selectedRows, getRowSelection } = Table.useSelectedRow({ rowKey: 'id' });
+
+    useEffect(() => {
+      const listApi = apis?.talentSaas?.tenant?.talentCollectInvite?.list;
+      if (!listApi || !positionId) {
+        setRoleManager(null);
+        return;
+      }
+      let cancelled = false;
+      ajax(
+        Object.assign({}, listApi, {
+          params: {
+            positionId: String(positionId),
+            currentPage: 1,
+            perPage: 20,
+            filter: { inviteType: 'manager' }
+          }
+        })
+      )
+        .then(({ data: resData }) => {
+          if (cancelled) {
+            return;
+          }
+          if (resData?.code !== 0) {
+            setRoleManager(null);
+            return;
+          }
+          const rows = (resData.data?.pageData || []).filter(item => item?.status !== 'canceled');
+          const latest = rows[0];
+          setRoleManager(latest ? { name: latest.name || latest.email || '—', status: latest.status } : null);
+        })
+        .catch(() => {
+          if (!cancelled) {
+            setRoleManager(null);
+          }
+        });
+      return () => {
+        cancelled = true;
+      };
+    }, [ajax, apis?.talentSaas?.tenant?.talentCollectInvite?.list, positionId]);
 
     const withTalentFilter = filterValue => {
       const next = Object.assign({}, filterValue, { withTalentAnalysis: true });
@@ -181,6 +224,24 @@ const AnalyzeTalent = createWithRemoteLoader({
             </button>
           ))}
         </div>
+
+        {roleManager !== undefined ? (
+          <div className={style['manager-strip']} aria-label={formatMessage({ id: 'position.talentLineManager' })}>
+            <span className={style['manager-label']}>{formatMessage({ id: 'position.talentLineManager' })}</span>
+            {roleManager ? (
+              <>
+                <span className={style['manager-name']}>{roleManager.name}</span>
+                <span className={`${style.assessment} ${isManagerParticipated(roleManager.status) ? style['assessment-assessed'] : style['assessment-never']}`}>
+                  {formatMessage({
+                    id: isManagerParticipated(roleManager.status) ? 'position.talentManagerDone' : 'position.talentManagerPending'
+                  })}
+                </span>
+              </>
+            ) : (
+              <span className={style['manager-empty']}>{formatMessage({ id: 'position.talentManagerEmpty' })}</span>
+            )}
+          </div>
+        ) : null}
 
         <TablePage
           {...listApi}
