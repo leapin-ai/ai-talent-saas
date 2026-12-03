@@ -530,6 +530,8 @@ const zhCN = {
   'tenantAdmin.readiness.reanswer': '重新回答',
   'tenantAdmin.readiness.reanswerConfirm': '将作废当前答卷，并按原收件人重新发送问卷。确定继续？',
   'tenantAdmin.readiness.reanswerSuccess': '已重新安排问卷并通知收件人',
+  'tenantAdmin.readiness.reanswerDeadlineTitle': '重新回答并设置有效期',
+  'tenantAdmin.readiness.reanswerDeadlineTip': '将作废当前答卷并按原收件人重新发送。未过期时已带入原截止日期，可直接确认或改期；问卷项目有效期早于该日期时会一并延长（经理/员工/补充问卷相同）',
   'tenantAdmin.readiness.skipToAssessUpdate': '跳过到更新个人评估',
   'tenantAdmin.readiness.skipToAssessUpdateConfirm': '将不再发送补充问卷，也不收集补卷答卷，直接按当前资料更新个人评估。确定跳过吗？',
   'tenantAdmin.readiness.skipToAssessUpdateSuccess': '已跳过补充问卷，进入更新个人评估',

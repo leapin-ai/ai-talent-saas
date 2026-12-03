@@ -10,6 +10,7 @@ import { StageResultLoader } from './StageResult';
 import { ManagerInviteOverview, MilestoneFlow, PersonFlowPanel, PersonOverview, StageActions } from './StageFlow';
 import useSendReadiness from './useSendReadiness';
 import useConfirmReadiness from './useConfirmReadiness';
+import useReanswerReadiness from './useReanswerReadiness';
 import ProjectPreviewView from './ProjectPreviewView';
 import EditQuestionnaireFormInner from './EditQuestionnaireFormInner';
 import ResendFormInner from './ResendFormInner';
@@ -203,6 +204,7 @@ const ReadinessFlowDetail = createWithRemoteLoader({
 
     const openSend = useSendReadiness({ useFormModal, useModal, call, api, onDone: () => load(true) });
     const openConfirm = useConfirmReadiness({ useFormModal, call, api, onDone: () => load(true) });
+    const openReanswer = useReanswerReadiness({ useFormModal, call, api });
 
     /** 重发邀请：已过期的先设置新的有效期（问卷项目随之延长），未过期的沿用原有效期直接重发 */
     const resendInvite = item => {
@@ -337,13 +339,16 @@ const ReadinessFlowDetail = createWithRemoteLoader({
           }
         },
         advanceAnswers: data => act(api.advanceAnswers, data, 'advanceSuccess'),
-        reanswer: ({ kind, personId }) =>
-          confirmModal({
-            title: t('reanswer'),
-            message: t('reanswerConfirm'),
-            danger: true,
-            onConfirm: () => act(api.reanswer, { kind, personId }, 'reanswerSuccess')
-          }),
+        reanswer: ({ kind, personId }) => {
+          const invite = (detail?.invites || []).find(item => item.isCurrent && item.kind === kind && (kind === 'manager' || String(item.personId || '') === String(personId || '')));
+          return openReanswer({
+            runId: String(idRef.current),
+            kind,
+            personId,
+            previousExpiresAt: invite?.expiresAt,
+            submit: ({ kind: k, personId: p, deadline }) => act(api.reanswer, { kind: k, personId: p, deadline }, 'reanswerSuccess')
+          });
+        },
         skipReassessConfirm: ({ personId }) =>
           confirmModal({
             title: t('skipToAssessUpdate'),
@@ -391,7 +396,7 @@ const ReadinessFlowDetail = createWithRemoteLoader({
             onConfirm: () => act(api.rollback, { scope, personId, stage }, 'rollbackSuccess')
           })
       }),
-      [act, api, call, confirmModal, detail, formModal, load, modal, openConfirm, openSend, t]
+      [act, api, call, confirmModal, detail, formModal, load, modal, openConfirm, openReanswer, openSend, t]
     );
 
     // 加载中只用骨架屏，不放「返回列表」（避免空壳页上单独一个返回按钮）
