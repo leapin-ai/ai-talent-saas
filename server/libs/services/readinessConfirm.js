@@ -1,7 +1,7 @@
 const fp = require('fastify-plugin');
 const dayjs = require('dayjs');
 const ensureSlash = require('@kne/ensure-slash');
-const { QUESTIONNAIRE_KINDS, questionnaireOf } = require('../utils/readiness-stages');
+const { QUESTIONNAIRE_KINDS, questionnaireOf, languageForKind } = require('../utils/readiness-stages');
 const { normalizeRecipients } = require('../utils/readiness-send');
 const { countSchemaFields } = require('../utils/readiness-publish');
 
@@ -177,9 +177,9 @@ module.exports = fp(async (fastify, options) => {
       throw new Error(`一次最多发送给 ${MAX_RECIPIENTS} 个收件人`);
     }
 
-    // 指定了语言：邮件与链接页面都固定为该语言；未指定：邮件用首个流程语言，页面可自行切换
+    // 指定了语言：邮件与链接页面都固定为该语言；未指定：邮件用首个流程对应问卷语言，页面可自行切换
     const fixedLanguage = MAIL_LANGUAGES.includes(language) ? language : null;
-    const mailLanguage = fixedLanguage || publicLanguage(loaded[0].run.language);
+    const mailLanguage = fixedLanguage || publicLanguage(languageForKind(loaded[0].run, loaded[0].kind));
     const expires = dayjs().add(CONFIRM_TTL_DAYS, 'day').valueOf();
     const payloadTargets = loaded.map(({ run, person, kind, version }) => ({
       runId: String(run.id),
