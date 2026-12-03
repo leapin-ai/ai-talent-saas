@@ -207,11 +207,18 @@ module.exports = fp(async (fastify, options) => {
     }
 
     // 列表状态筛选（与 ListStatusCell / 设计稿 rr.status 一致）
+    // 优先级：error → interviews_in_progress(评估) → published → completed → pending(评估)
     const listStatusRaw = filter.listStatus;
     const listStatusPick = Array.isArray(listStatusRaw) ? listStatusRaw[0] : listStatusRaw;
     const listStatusValue = listStatusPick && typeof listStatusPick === 'object' ? listStatusPick.value || listStatusPick.id || null : listStatusPick;
     if (listStatusValue === 'publish' || listStatusValue === 'published') {
       whereQuery.status = 'published';
+      whereQuery[Op.and] = [
+        ...(whereQuery[Op.and] || []),
+        {
+          [Op.or]: [{ assessmentStatus: null }, { assessmentStatus: { [Op.notIn]: ['interviews_in_progress', 'error'] } }]
+        }
+      ];
     } else if (listStatusValue === 'complete') {
       whereQuery.assessmentStatus = 'completed';
       whereQuery.status = { [Op.ne]: 'published' };
@@ -219,7 +226,12 @@ module.exports = fp(async (fastify, options) => {
       whereQuery[Op.and] = [
         ...(whereQuery[Op.and] || []),
         {
-          [Op.or]: [{ assessmentStatus: null }, { assessmentStatus: { [Op.ne]: 'completed' } }]
+          [Op.or]: [
+            { assessmentStatus: 'interviews_in_progress' },
+            {
+              [Op.and]: [{ status: { [Op.ne]: 'published' } }, { [Op.or]: [{ assessmentStatus: null }, { assessmentStatus: 'pending' }] }]
+            }
+          ]
         }
       ];
     }

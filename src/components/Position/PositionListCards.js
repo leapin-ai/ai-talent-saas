@@ -98,14 +98,18 @@ const formatUpdatedAt = value => {
 /** 与 ListStatusCell / 设计稿 rr.status 一致 */
 const resolveListStatus = item => {
   const assessmentStatus = item?.assessmentStatus || 'pending';
+  if (assessmentStatus === 'error') {
+    return 'error';
+  }
+  // 已发布岗位新建分析任务后仍保持 published，但列表应显示「评估」
+  if (assessmentStatus === 'interviews_in_progress') {
+    return 'assess';
+  }
   if (item?.status === 'published') {
     return 'publish';
   }
   if (assessmentStatus === 'completed') {
     return 'complete';
-  }
-  if (assessmentStatus === 'error') {
-    return 'error';
   }
   return 'assess';
 };
