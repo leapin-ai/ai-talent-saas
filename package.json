@@ -1,6 +1,6 @@
 {
   "name": "@kne/ai-talent-saas",
-  "version": "0.1.160",
+  "version": "0.1.161",
   "description": "",
   "scripts": {
     "init": "npm run init-server && husky",
