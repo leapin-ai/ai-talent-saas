@@ -1571,7 +1571,8 @@ test('重新回答：经理问卷作废答卷并按原收件人自动重发', as
     const before = await h.models.readinessInvite.findOne({ where: { runId: String(id), kind: 'manager', isCurrent: true } });
     assert.equal(before.email, 'mgr@example.com');
 
-    const result = await h.readiness.reanswer(h.auth, { runId: id, kind: 'manager' });
+    await assert.rejects(() => h.readiness.reanswer(h.auth, { runId: id, kind: 'manager' }), /请设置新的有效期后重新回答/);
+    const result = await h.readiness.reanswer(h.auth, { runId: id, kind: 'manager', deadline: '2099-12-31' });
     assert.ok((result.advanced || []).includes(String(id)));
     assert.equal((await h.reload(id)).stage, 'manager_answers');
     assert.equal(await h.models.readinessStageData.count({ where: { runId: String(id), stage: 'manager_answers', isCurrent: true, status: 'succeeded' } }), 0);
@@ -1580,6 +1581,7 @@ test('重新回答：经理问卷作废答卷并按原收件人自动重发', as
     assert.equal(after[0].email, 'mgr@example.com');
     assert.notEqual(String(after[0].id), String(before.id));
     assert.equal((await before.reload()).isCurrent, false);
+    assert.equal(new Date(after[0].expiresAt).getTime(), new Date('2099-12-31T15:59:59.999Z').getTime());
   } finally {
     await h.close();
   }
@@ -1597,7 +1599,7 @@ test('重新回答：员工问卷回退参与人并自动重发；补充问卷�
     const staffInvite = await h.models.readinessInvite.findOne({ where: { runId: String(id), kind: 'staff', personId: String(person.id), isCurrent: true } });
     assert.ok(staffInvite);
 
-    await h.readiness.reanswer(h.auth, { runId: id, kind: 'staff', personId: person.id });
+    await h.readiness.reanswer(h.auth, { runId: id, kind: 'staff', personId: person.id, deadline: '2099-12-31' });
     assert.equal((await h.models.readinessRunPerson.findByPk(person.id)).stage, 'answers');
     assert.equal(await h.models.readinessStageData.count({ where: { runId: String(id), stage: 'answers', personId: String(person.id), isCurrent: true, status: 'succeeded' } }), 0);
     const staffAgain = await h.models.readinessInvite.findOne({ where: { runId: String(id), kind: 'staff', personId: String(person.id), isCurrent: true } });
@@ -1616,7 +1618,7 @@ test('重新回答：员工问卷回退参与人并自动重发；补充问卷�
     await h.readiness.saveAnswers(h.auth, { runId: id, kind: 'reassess', personId: person.id, answers: { R01: 'old' } });
     const reassessInvite = await h.models.readinessInvite.findOne({ where: { runId: String(id), kind: 'reassess', personId: String(person.id), isCurrent: true } });
     assert.ok(reassessInvite);
-    await h.readiness.reanswer(h.auth, { runId: id, kind: 'reassess', personId: person.id });
+    await h.readiness.reanswer(h.auth, { runId: id, kind: 'reassess', personId: person.id, deadline: '2099-12-31' });
     assert.equal((await h.models.readinessRunPerson.findByPk(person.id)).stage, 'reassess_answers');
     assert.equal(await h.models.readinessStageData.count({ where: { runId: String(id), stage: 'reassess_answers', personId: String(person.id), isCurrent: true, status: 'succeeded' } }), 0);
     const reassessAgain = await h.models.readinessInvite.findOne({ where: { runId: String(id), kind: 'reassess', personId: String(person.id), isCurrent: true } });
@@ -1663,11 +1665,65 @@ test('退回到回收员工答卷：保留邀请，可同步重新落库或重�
     // 再次退回后无当前答卷，仍可按原邀请重新回答
     await h.readiness.rollback(h.auth, { runId: id, scope: 'person', personId: person.id, stage: 'answers' });
     assert.equal(await h.models.readinessStageData.count({ where: { runId: String(id), stage: 'answers', personId: String(person.id), isCurrent: true, status: 'succeeded' } }), 0);
-    const again = await h.readiness.reanswer(h.auth, { runId: id, kind: 'staff', personId: person.id });
+    const again = await h.readiness.reanswer(h.auth, { runId: id, kind: 'staff', personId: person.id, deadline: '2099-12-31' });
     assert.ok((again.advanced || []).includes(String(id)));
     const resent = await h.models.readinessInvite.findOne({ where: { runId: String(id), kind: 'staff', personId: String(person.id), isCurrent: true } });
     assert.ok(resent);
     assert.notEqual(String(resent.id), String(kept.id));
+  } finally {
+    await h.close();
+  }
+});
+
+test('重新回答：邀请已全部作废时仍按历史收件人重发', async () => {
+  const h = await createHarness();
+  try {
+    const { id } = await toStaffSend(h);
+    const person = await h.models.readinessRunPerson.findOne({ where: { runId: String(id) } });
+    await h.sendService().send(h.auth, { kind: 'staff', runIds: [String(id)], personIds: [String(person.id)], language: 'zh-CN' });
+    await h.settle();
+    await h.readiness.saveAnswers(h.auth, { runId: id, kind: 'staff', personId: person.id, answers: { S01: 'old' } });
+    const invite = await h.models.readinessInvite.findOne({ where: { runId: String(id), kind: 'staff', personId: String(person.id), isCurrent: true } });
+    assert.ok(invite);
+    // 模拟旧版退回作废邀请：无 isCurrent，原先 reanswer 会直接「没有可重新发送的收件人」→ 500
+    await invite.update({ isCurrent: false });
+    assert.equal(await h.models.readinessInvite.count({ where: { runId: String(id), kind: 'staff', personId: String(person.id), isCurrent: true } }), 0);
+
+    const result = await h.readiness.reanswer(h.auth, { runId: id, kind: 'staff', personId: person.id, deadline: '2099-12-31' });
+    assert.ok((result.advanced || []).includes(String(id)));
+    const resent = await h.models.readinessInvite.findOne({ where: { runId: String(id), kind: 'staff', personId: String(person.id), isCurrent: true } });
+    assert.ok(resent);
+    assert.equal(resent.email, invite.email);
+    assert.notEqual(String(resent.id), String(invite.id));
+  } finally {
+    await h.close();
+  }
+});
+
+test('重新回答：问卷项目已过期时须传新截止日期，再延长后发送', async () => {
+  const h = await createHarness();
+  try {
+    const { id } = await toStaffSend(h);
+    const person = await h.models.readinessRunPerson.findOne({ where: { runId: String(id) } });
+    await h.sendService().send(h.auth, { kind: 'staff', runIds: [String(id)], personIds: [String(person.id)], language: 'zh-CN' });
+    await h.settle();
+    await h.readiness.saveAnswers(h.auth, { runId: id, kind: 'staff', personId: person.id, answers: { S01: 'old' } });
+    const invite = await h.models.readinessInvite.findOne({ where: { runId: String(id), kind: 'staff', personId: String(person.id), isCurrent: true } });
+    assert.ok(invite?.projectId);
+    h.projectEnds.set(String(invite.projectId), new Date(Date.now() - 1000).toISOString());
+    const endTimesBefore = h.publishCalls.endTimes.length;
+
+    await assert.rejects(() => h.readiness.reanswer(h.auth, { runId: id, kind: 'staff', personId: person.id }), /请设置新的有效期后重新回答/);
+    assert.equal(h.publishCalls.endTimes.length, endTimesBefore);
+
+    const result = await h.readiness.reanswer(h.auth, { runId: id, kind: 'staff', personId: person.id, deadline: '2099-12-31' });
+    assert.ok((result.advanced || []).includes(String(id)));
+    assert.ok(h.publishCalls.endTimes.length > endTimesBefore);
+    assert.equal(h.publishCalls.endTimes.at(-1).id, String(invite.projectId));
+    assert.equal(new Date(h.projectEnds.get(String(invite.projectId))).getTime(), new Date('2099-12-31T15:59:59.999Z').getTime());
+    const resent = await h.models.readinessInvite.findOne({ where: { runId: String(id), kind: 'staff', personId: String(person.id), isCurrent: true } });
+    assert.ok(resent);
+    assert.notEqual(String(resent.id), String(invite.id));
   } finally {
     await h.close();
   }

@@ -575,6 +575,26 @@ module.exports = fp(async (fastify, options) => {
     return result;
   };
 
+  /**
+   * 重新回答前：必须由用户传入 deadline；若项目 endTime 早于该截止则延长（不自动选日期）。
+   */
+  const ensureProjectSendable = async ({ tenantId, run, kind, personId, deadline }) => {
+    const publish = await currentPublish({ run, kind, personId });
+    if (!publish) {
+      throw new Error('问卷尚未发布到 AI 面试，请回退到“确认问卷”重新确认');
+    }
+    if (deadline == null || deadline === '') {
+      throw new Error('请设置新的有效期后重新回答');
+    }
+    const expires = overrideExpires(deadline);
+    const project = await services.aiInterview.getProjectDetail({ tenantId, id: publish.projectId });
+    const projectEnd = project?.endTime ? dayjs(project.endTime).valueOf() : NaN;
+    if (!(Number.isFinite(projectEnd) && projectEnd >= expires)) {
+      await services.aiInterview.adminUpdateProjectEndTime({ tenantId, id: publish.projectId, endTime: new Date(expires).toISOString() });
+    }
+    return publish;
+  };
+
   /** 把邀请有效期改到 expires：问卷项目先结束则延长项目；采集短链按新截止重签并写回 url（经理/员工/补充问卷同一路径） */
   const updateInviteExpires = async ({ tenantId, invites, expires }) => {
     const projectIds = [
@@ -1038,7 +1058,8 @@ module.exports = fp(async (fastify, options) => {
       syncAnswers,
       syncAllAnswers,
       onVideoAsrSuccess,
-      onVideoAsrFailed
+      onVideoAsrFailed,
+      ensureProjectSendable
     }
   });
 });

@@ -8,6 +8,7 @@ import CreateFormInner, { pickCreateEmployees, pickCreateManagers } from './Crea
 import EnterAnswersForm, { DEFAULT_ANSWERS_JSON, loadAnswersDefaultJson, normalizeAnswersPayload } from './EnterAnswersForm';
 import useSendReadiness from './useSendReadiness';
 import useConfirmReadiness from './useConfirmReadiness';
+import useReanswerReadiness from './useReanswerReadiness';
 import FlowCard from './FlowCard';
 import flowsStyle from './flows.module.scss';
 import { batchOpLabel, collectBatchOps } from './batchOps';
@@ -17,18 +18,10 @@ const POLL_INTERVAL = 8000;
 
 /** 平台 Admin → 租户管理 → 某租户 →「就绪度流程」tab 的列表：走 tenantAdmin 接口并带上 tenantId，详情通过 onOpenDetail 在 tab 内切换 */
 const ReadinessFlows = createWithRemoteLoader({
-  modules: [
-    'components-core:Global@usePreset',
-    'components-core:TablePage',
-    'components-core:TablePage@Table',
-    'components-core:Filter',
-    'components-core:FormInfo@useFormModal',
-    'components-core:Modal@useModal',
-    'components-core:Modal@useConfirmModal'
-  ]
+  modules: ['components-core:Global@usePreset', 'components-core:TablePage', 'components-core:TablePage@Table', 'components-core:Filter', 'components-core:FormInfo@useFormModal', 'components-core:Modal@useModal']
 })(
   withLocale(({ remoteModules, adminTenantId, onOpenDetail }) => {
-    const [usePreset, TablePage, Table, Filter, useFormModal, useModal, useConfirmModal] = remoteModules;
+    const [usePreset, TablePage, Table, Filter, useFormModal, useModal] = remoteModules;
     const { SuperSelectFilterItem } = Filter.fields;
     const { apis, ajax } = usePreset();
     const { formatMessage, locale } = useIntl();
@@ -36,7 +29,6 @@ const ReadinessFlows = createWithRemoteLoader({
     const call = useReadinessCall(ajax, { tenantId: adminTenantId });
     const api = apis.talentSaas.tenantAdmin.readiness;
     const formModal = useFormModal();
-    const confirmModal = useConfirmModal();
     const tableRef = useRef(null);
     const [pageList, setPageList] = useState([]);
     const [busyKey, setBusyKey] = useState('');
@@ -58,6 +50,7 @@ const ReadinessFlows = createWithRemoteLoader({
       onDone: finishSelection
     });
     const openConfirm = useConfirmReadiness({ useFormModal, call, api, onDone: finishSelection });
+    const openReanswer = useReanswerReadiness({ useFormModal, call, api });
 
     // 有运行中的流程时定时刷新（任务是异步回调的）
     const hasRunning = pageList.some(item => item.status === 'running');
@@ -169,11 +162,11 @@ const ReadinessFlows = createWithRemoteLoader({
           return;
         }
         if (type === 'reanswer') {
-          confirmModal({
-            title: t('reanswer'),
-            message: t('reanswerConfirm'),
-            danger: true,
-            onConfirm: () => act(runId, api.reanswer, { kind, personId }, 'reanswerSuccess')
+          await openReanswer({
+            runId,
+            kind,
+            personId,
+            submit: ({ kind: k, personId: p, deadline }) => act(runId, api.reanswer, { kind: k, personId: p, deadline }, 'reanswerSuccess')
           });
           return;
         }
@@ -201,7 +194,7 @@ const ReadinessFlows = createWithRemoteLoader({
         }
       },
       // eslint-disable-next-line react-hooks/exhaustive-deps
-      [act, api, confirmModal, openConfirm, openEnterAnswers, openSend]
+      [act, api, openConfirm, openEnterAnswers, openReanswer, openSend]
     );
 
     const selectedItems = useMemo(() => {
