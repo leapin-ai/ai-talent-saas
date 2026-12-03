@@ -622,7 +622,7 @@ module.exports = fp(async (fastify, options) => {
    * 就绪度经理/员工/补充问卷发送：建采集邀请并返回 /collect-profile 链接，不立刻调 AI 面试 invite。
    * 员工会走简历/项目经历；经理与补充问卷仅面试步。AI shorten 在采集页 ensureInvite 时创建并回写 readinessInvite。
    */
-  const createForReadiness = async ({ tenantId, inviteType, positionId = null, name, email, projectId, projectName = '', language: languageInput, expiresAt, readinessInviteId = null } = {}) => {
+  const createForReadiness = async ({ tenantId, inviteType, positionId = null, employeeId = null, name, email, projectId, projectName = '', language: languageInput, expiresAt, readinessInviteId = null } = {}) => {
     if (!tenantId || !projectId) {
       throw new Error('缺少租户或评估项目');
     }
@@ -639,11 +639,41 @@ module.exports = fp(async (fastify, options) => {
     if (!expiresAt || !dayjs(expiresAt).isAfter(dayjs())) {
       throw new Error('邀请有效期无效或已过期');
     }
+
+    // 员工邀请必须绑 employeeId，租户「人员」Tab 才认进度；并补 options.position 以便岗位详情列出
+    let resolvedEmployeeId = employeeId ? String(employeeId) : null;
+    const resolvedPositionId = positionId ? String(positionId) : null;
+    if (type === 'employee' && resolvedPositionId) {
+      const position = await models.position.findByPk(resolvedPositionId);
+      if (position && String(position.tenantId) === String(tenantId)) {
+        let employee = resolvedEmployeeId ? await models.employee.findByPk(resolvedEmployeeId) : null;
+        if (!employee || employee.tenantId !== tenantId) {
+          employee = await findEmployeeByContact({ tenantId, email: mail });
+        }
+        if (employee && employee.tenantId === tenantId) {
+          resolvedEmployeeId = String(employee.id);
+          const currentPos = resolvePositionId(get(employee, 'options.position'));
+          if (!currentPos) {
+            const nextOptions = Object.assign({}, employee.options || {}, { position: resolvedPositionId });
+            employee.set('options', nextOptions);
+            employee.changed('options', true);
+            if (position.tenantOrgId) {
+              const orgIds = Array.isArray(employee.tenantOrgIds) ? employee.tenantOrgIds.map(String) : [];
+              if (!orgIds.includes(String(position.tenantOrgId))) {
+                employee.tenantOrgIds = [...orgIds, String(position.tenantOrgId)];
+              }
+            }
+            await employee.save();
+          }
+        }
+      }
+    }
+
     const row = await models.talentCollectInvite.create({
       tenantId,
       inviteType: type,
-      positionId: positionId ? String(positionId) : null,
-      employeeId: null,
+      positionId: resolvedPositionId,
+      employeeId: resolvedEmployeeId,
       name: displayName,
       email: mail,
       phone: '',
@@ -660,6 +690,13 @@ module.exports = fp(async (fastify, options) => {
       }
     });
     await ensureInviteCode(row);
+    // 发出即视为进行中，租户人员列表 lastAssessment=inProgress
+    if (type === 'employee' && resolvedEmployeeId) {
+      await syncEmployeeAssessmentFromInvite(row, { stage: 'opened' });
+    }
+    if (type === 'employee' && resolvedPositionId && services.workforce?.markInterviewsInProgress) {
+      await services.workforce.markInterviewsInProgress({ tenantId, positionId: resolvedPositionId });
+    }
     return {
       invite: toPublic(row),
       inviteUrl: buildInviteUrl(row),

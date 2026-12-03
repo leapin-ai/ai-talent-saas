@@ -8,8 +8,8 @@ const { createProxyMiddleware } = require('http-proxy-middleware');
  * 测试环境：
  *   const PROXY_TARGET = 'https://platform.staging.leapin-ai.com';
  */
-const PROXY_TARGET = 'http://localhost:8050'; // 本机后端
-// const PROXY_TARGET = 'https://platform.staging.leapin-ai.com'; // 测试环境
+// const PROXY_TARGET = 'http://localhost:8050'; // 本机后端
+const PROXY_TARGET = 'https://platform.staging.leapin-ai.com'; // 测试环境
 
 function isSseRequest(req) {
   if (req.url && req.url.includes('/sse')) return true;

@@ -433,6 +433,7 @@ module.exports = fp(async (fastify, options) => {
                 tenantId,
                 inviteType: kind === 'staff' ? 'employee' : 'manager',
                 positionId: run.positionId,
+                employeeId: target.person?.employeeId || null,
                 name: target.name,
                 email: target.email,
                 projectId,

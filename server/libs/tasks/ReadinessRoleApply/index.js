@@ -3,7 +3,7 @@
  * 并把各参与人的 person_reports + assess 写成 skillAnalysis。
  * input.params = { positionId, forecast, role_report, persons[] }
  */
-const { buildPersonAnalysis, buildPositionOutlook, buildPositionTasks, buildRolePreview, buildRoleStrategies } = require('../../utils/readiness-report-map');
+const { buildPersonAnalysis, buildPositionOutlook, buildPositionTasks, buildRolePreview, buildRoleSkills, buildRoleStrategies } = require('../../utils/readiness-report-map');
 
 const runner = async (fastify, options, { task, log }) => {
   const { params = {}, tenantId } = task.input || {};
@@ -27,6 +27,7 @@ const runner = async (fastify, options, { task, log }) => {
   }
 
   const auth = { tenantId };
+  const roleSkills = buildRoleSkills(forecast);
   const tasks = buildPositionTasks(forecast);
   const outlook = buildPositionOutlook(roleReport);
   const workforceStrategy = buildRoleStrategies(roleReport);
@@ -41,7 +42,8 @@ const runner = async (fastify, options, { task, log }) => {
     positionId: String(positionId),
     tasks,
     outlook,
-    workforceStrategy
+    workforceStrategy,
+    skill: roleSkills
   });
 
   const personResults = [];
@@ -88,17 +90,62 @@ const runner = async (fastify, options, { task, log }) => {
     });
   }
 
+  // 租户岗位列表「已完成」：与旧 AI 分析写回 markAnalysisCompleted 对齐
+  try {
+    const pos = await services.position.detail(auth, { id: String(positionId) });
+    if (services.workforce?.markAnalysisCompleted) {
+      await services.workforce.markAnalysisCompleted(pos);
+    } else if (pos?.assessmentStatus !== 'completed') {
+      await pos.update({ assessmentStatus: 'completed' });
+    }
+    await step('岗位评估状态已完成', { positionId, assessmentStatus: 'completed' });
+  } catch (e) {
+    await step('更新岗位完成状态失败', { error: e.message || String(e) });
+  }
+
+  // 写回后取岗位快照 + 落库任务：阶段结果洞察与租户 RoleInsights 同源（tasks + skill 回填）
+  let position = null;
+  let storedTasks = [];
+  let talentMetrics = null;
+  try {
+    const row = await services.position.detail(auth, { id: String(positionId) });
+    position = row?.toJSON ? row.toJSON() : row;
+  } catch (e) {
+    await step('读取岗位快照失败', { error: e.message || String(e) });
+  }
+  try {
+    const listed = await services.workforce.listTasks(auth, { positionId: String(positionId) });
+    storedTasks = Array.isArray(listed?.pageData) ? listed.pageData : Array.isArray(listed) ? listed : [];
+  } catch (e) {
+    await step('读取岗位任务失败', { error: e.message || String(e) });
+    storedTasks = tasks;
+  }
+  try {
+    const listed = await services.employee.list(auth, {
+      positionId: String(positionId),
+      currentPage: 1,
+      perPage: 1,
+      filter: { withTalentAnalysis: true }
+    });
+    talentMetrics = listed?.talentMetrics || null;
+  } catch (e) {
+    await step('读取人才指标失败', { error: e.message || String(e) });
+  }
+
   return {
     appliedAt: new Date().toISOString(),
     positionId: String(positionId),
-    taskCount: tasks.length,
+    taskCount: storedTasks.length || tasks.length,
     strategyCount: workforceStrategy.length,
     outlookSummary: outlook.summary || '',
     personCount: personResults.length,
     persons: personResults,
-    // 阶段结果展示：岗位洞察 + 人才就绪（多人，与岗位详情同结构）
+    // 阶段结果展示：洞察 / 人员 / 详情（与租户岗位详情同结构）
     role: buildRolePreview({ report: roleReport, forecast }),
-    personAnalyses
+    personAnalyses,
+    position,
+    tasks: storedTasks,
+    talentMetrics
   };
 };
 
