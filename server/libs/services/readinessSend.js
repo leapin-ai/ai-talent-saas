@@ -821,7 +821,7 @@ module.exports = fp(async (fastify, options) => {
     return task;
   };
 
-  /** invite-video-asr 转写成功（targetType=readiness-stage）：把转写文本写回对应视频题 */
+  /** invite-video-asr 转写成功（targetType=readiness-stage）：写回 transcript，并刷新 answersReady；齐套则标邀请 answered */
   const onVideoAsrSuccess = async ({ task, result }) => {
     const { stageDataId } = task.input || {};
     const transcripts = result?.videoTranscripts || {};
@@ -829,6 +829,32 @@ module.exports = fp(async (fastify, options) => {
       const entry = transcripts[questionId];
       const text = [entry?.text, ...(entry?.probes || []).map(probe => probe?.text)].filter(Boolean).join('\n');
       await patchVideo(stageDataId, questionId, item => Object.assign({}, item, { transcript: item.transcript || text, asrDone: true, error: result?.errors?.some(err => err.questionId === questionId) ? '部分录像转写失败' : undefined }));
+    }
+    const row = await models.readinessStageData.findOne({ where: { id: String(stageDataId) } });
+    if (!row) {
+      return result;
+    }
+    const kindEntry = Object.entries(QUESTIONNAIRE_KINDS).find(([, info]) => info.answersStage === row.stage);
+    const kind = kindEntry?.[0];
+    const invite = kind
+      ? await models.readinessInvite.findOne({
+          where: {
+            runId: String(row.runId),
+            kind,
+            personId: idOrNull(row.personId),
+            isCurrent: true,
+            status: { [Op.in]: ['sent', 'failed', 'answered'] }
+          },
+          order: [['id', 'DESC']]
+        })
+      : null;
+    let expected = Number(row.output?.expectedVideos) || 0;
+    if (!expected && invite) {
+      expected = await expectedVideosForInvite(invite);
+    }
+    const ready = await refreshAnswersReady(row, expected);
+    if (ready && invite && invite.status !== 'answered') {
+      await invite.update({ status: 'answered', answeredAt: new Date() });
     }
     return result;
   };
