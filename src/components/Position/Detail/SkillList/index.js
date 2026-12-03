@@ -32,6 +32,8 @@ const SkillList = withLocale(({ skill, filter: controlledFilter, onFilterChange,
   const [expanded, setExpanded] = useState({});
   const [boardPage, setBoardPage] = useState(0);
   const boardStripRef = useRef(null);
+  const boardPageRef = useRef(0);
+  const boardWheelLockRef = useRef(false);
 
   const skills = useMemo(() => normalizeSkills(skill), [skill]);
   const counts = useMemo(() => countByChange(skills), [skills]);
@@ -95,6 +97,7 @@ const SkillList = withLocale(({ skill, filter: controlledFilter, onFilterChange,
     if (column && typeof column.scrollIntoView === 'function') {
       column.scrollIntoView({ behavior, inline: 'start', block: 'nearest' });
     }
+    boardPageRef.current = index;
     setBoardPage(index);
   }, []);
 
@@ -113,10 +116,11 @@ const SkillList = withLocale(({ skill, filter: controlledFilter, onFilterChange,
         nearest = index;
       }
     });
+    boardPageRef.current = nearest;
     setBoardPage(nearest);
   }, []);
 
-  // 竖向滚轮转为横向滚动（需非 passive，才能 preventDefault）
+  // 竖向滚轮：列内列表优先；到顶/底后再按列平滑切换（需非 passive）
   useEffect(() => {
     if (!isBoard) {
       return;
@@ -126,24 +130,43 @@ const SkillList = withLocale(({ skill, filter: controlledFilter, onFilterChange,
       return;
     }
     const onWheel = event => {
-      const maxScroll = strip.scrollWidth - strip.clientWidth;
-      if (maxScroll <= 0) {
+      const pageCount = strip.children.length;
+      if (pageCount <= 1) {
         return;
       }
       const delta = Math.abs(event.deltaY) >= Math.abs(event.deltaX) ? event.deltaY : event.deltaX;
       if (!delta) {
         return;
       }
-      const next = Math.min(maxScroll, Math.max(0, strip.scrollLeft + delta));
-      if (next === strip.scrollLeft) {
+
+      const list = typeof event.target?.closest === 'function' ? event.target.closest(`.${style['change-list']}`) : null;
+      if (list && Math.abs(event.deltaY) >= Math.abs(event.deltaX)) {
+        const atTop = list.scrollTop <= 0;
+        const atBottom = list.scrollTop + list.clientHeight >= list.scrollHeight - 1;
+        if ((delta < 0 && !atTop) || (delta > 0 && !atBottom)) {
+          return;
+        }
+      }
+
+      const dir = delta > 0 ? 1 : -1;
+      const current = boardPageRef.current;
+      const next = Math.min(pageCount - 1, Math.max(0, current + dir));
+      if (next === current) {
         return;
       }
       event.preventDefault();
-      strip.scrollLeft = next;
+      if (boardWheelLockRef.current) {
+        return;
+      }
+      boardWheelLockRef.current = true;
+      scrollBoardTo(next, 'smooth');
+      window.setTimeout(() => {
+        boardWheelLockRef.current = false;
+      }, 480);
     };
     strip.addEventListener('wheel', onWheel, { passive: false });
     return () => strip.removeEventListener('wheel', onWheel);
-  }, [isBoard, boardColumns.length]);
+  }, [isBoard, boardColumns.length, scrollBoardTo]);
 
   useEffect(() => {
     if (selectableSkills.length === 0) {

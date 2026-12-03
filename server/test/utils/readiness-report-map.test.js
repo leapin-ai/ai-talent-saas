@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { aiLevelToNum, buildPersonAnalysis, buildRolePreview, buildPositionOutlook } = require('../../libs/utils/readiness-report-map');
+const { aiLevelToNum, buildPersonAnalysis, buildRolePreview, buildPositionOutlook, buildPositionTasks } = require('../../libs/utils/readiness-report-map');
 
 test('aiLevelToNum 识别 A1–A5 与 unknown', () => {
   assert.equal(aiLevelToNum('A3'), 3);
@@ -69,4 +69,48 @@ test('buildRolePreview 把 forecast 与 role_report 转成 RoleInsights 结构',
   assert.equal(role.skills[0].importanceNow, 4);
   assert.equal(role.strategies[0].action, 'BUILD');
   assert.deepEqual(buildPositionOutlook({ result: { headline: 'h', what_drives_success_now: 'now', how_the_role_is_changing: 'f' } }).drivesSuccessNow, ['now']);
+});
+
+test('buildPersonAnalysis 映射 /person/report.key_skill_gaps（snake_case）供关键技能变化展示 name', () => {
+  const analysis = buildPersonAnalysis({
+    report: {
+      result: {
+        readiness_score: 52,
+        key_skill_gaps: [
+          {
+            rank: 1,
+            name: '复核AI简历预筛工具',
+            category: 'tool',
+            skill_now: ['操作申请人追踪系统'],
+            skill_future: '复核AI简历预筛工具',
+            primary_task: '复核AI预筛后的候选人简历',
+            score: 10.56
+          }
+        ]
+      }
+    },
+    assess: { result: { tasks: [] } },
+    forecast: { result: { tasks: [] } }
+  });
+  assert.equal(analysis.keySkillGaps.length, 1);
+  assert.equal(analysis.keySkillGaps[0].name, '复核AI简历预筛工具');
+  assert.equal(analysis.keySkillGaps[0].skillFuture, '复核AI简历预筛工具');
+  assert.deepEqual(analysis.keySkillGaps[0].skillNow, ['操作申请人追踪系统']);
+  assert.equal(analysis.keySkillGaps[0].primaryTask, '复核AI预筛后的候选人简历');
+});
+
+test('buildPositionTasks 须把 forecast.ai_exposure 写入 aiExposure 与 detail.aiExposure', () => {
+  const tasks = buildPositionTasks({
+    result: {
+      tasks: [
+        { task_id: 't1', task: 'Publish jobs', importance_now: 4, importance_year: 4, change: 'Stable', ai_exposure: 'high', evidence: [] },
+        { task_id: 't2', task: 'Screen resumes', importance_now: 3, importance_year: 3, change: 'Stable', ai_exposure: 'low', evidence: [] }
+      ]
+    }
+  });
+  assert.equal(tasks.length, 2);
+  assert.equal(tasks[0].aiExposure, 'high');
+  assert.equal(tasks[0].detail.aiExposure, 'high');
+  assert.equal(tasks[1].aiExposure, 'low');
+  assert.equal(tasks[1].detail.aiExposure, 'low');
 });

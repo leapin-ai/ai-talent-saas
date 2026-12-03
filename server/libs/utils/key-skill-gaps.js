@@ -6,6 +6,16 @@ const toTextList = value =>
     .map(item => item.trim())
     .filter(Boolean);
 
+const firstText = (...candidates) => {
+  for (const value of candidates) {
+    if (typeof value === 'string' && value.trim()) {
+      return value.trim();
+    }
+  }
+  return '';
+};
+
+/** 兼容 camelCase（本地洞察）与 snake_case（/person/report.key_skill_gaps） */
 const normalizeKeySkillGaps = gaps => {
   if (!Array.isArray(gaps)) {
     return [];
@@ -15,8 +25,8 @@ const normalizeKeySkillGaps = gaps => {
       if (!item || typeof item !== 'object') {
         return null;
       }
-      const skillFuture = typeof item.skillFuture === 'string' ? item.skillFuture.trim() : '';
-      const name = (typeof item.name === 'string' && item.name.trim()) || skillFuture;
+      const skillFuture = firstText(item.skillFuture, item.skill_future, item.name, item.title);
+      const name = firstText(item.name, item.title, skillFuture);
       if (!name) {
         return null;
       }
@@ -27,12 +37,12 @@ const normalizeKeySkillGaps = gaps => {
         rank: Number.isFinite(rank) ? Math.round(rank) : index + 1,
         category: KEY_SKILL_CATEGORIES.includes(category) ? category : '',
         name: name.slice(0, 200),
-        skillNow: toTextList(item.skillNow),
-        skillFuture: skillFuture || name,
+        skillNow: toTextList(item.skillNow ?? item.skill_now),
+        skillFuture: (skillFuture || name).slice(0, 200),
         evolution: toTextList(item.evolution),
         score: Number.isFinite(score) ? score : null,
-        primaryTask: typeof item.primaryTask === 'string' ? item.primaryTask : '',
-        alsoOnTasks: toTextList(item.alsoOnTasks)
+        primaryTask: firstText(item.primaryTask, item.primary_task),
+        alsoOnTasks: toTextList(item.alsoOnTasks ?? item.also_on_tasks)
       };
     })
     .filter(Boolean);

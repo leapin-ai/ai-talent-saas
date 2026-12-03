@@ -55,6 +55,20 @@ const ReadinessFlowTab = ({ tenant }) => {
     );
   }, [tenantId, setSearchParams]);
 
+  // 详情态再点当前「就绪度流程」Tab（已激活不会触发 onChange）→ 与返回列表相同
+  useEffect(() => {
+    if (!runId) {
+      return;
+    }
+    const tab = document.querySelector('[data-node-key="readiness-flow"]');
+    if (!tab) {
+      return;
+    }
+    const onClick = () => setRunId(null);
+    tab.addEventListener('click', onClick);
+    return () => tab.removeEventListener('click', onClick);
+  }, [runId, setRunId]);
+
   if (!tenantId) {
     return null;
   }
