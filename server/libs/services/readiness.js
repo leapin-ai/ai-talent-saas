@@ -1531,29 +1531,35 @@ module.exports = fp(async (fastify, options) => {
 
   /**
    * 重新回答：作废当前答卷并回退到发送阶段，再按原邀请收件人自动重发（无需人工再点发送）。
-   * manager / staff / reassess 均支持；收件人取自当前有效邀请。
-   * 退回到答卷阶段后即使尚无当前答卷，也可按原邀请重发，避免流程卡死。
+   * manager / staff / reassess 均支持。
+   * 收件人优先当前有效邀请；若已被作废（历史退回）则回退到同 kind/person 的历史邀请。
+   * 每次重新回答均须传 deadline（前端弹窗让用户设置新有效期），再按需延长项目后发送。
    */
-  const reanswer = async ({ tenantId, userId }, { runId, kind, personId }) => {
+  const reanswer = async ({ tenantId, userId }, { runId, kind, personId, deadline }) => {
     const info = QUESTIONNAIRE_KINDS[kind];
     if (!info) {
       throw new Error('问卷类型不正确');
     }
     const run = await findRun({ tenantId, id: runId });
+    let person = null;
     if (kind === 'manager') {
       assertRoleStage(run, info.answersStage);
     } else {
-      const person = await findPerson({ run, personId });
+      person = await findPerson({ run, personId });
       if (person.stage !== info.answersStage) {
         throw new Error(`参与人当前阶段为 ${person.stage}，不能重新回答`);
       }
     }
 
-    const inviteWhere = { runId: String(run.id), kind, isCurrent: true };
+    const inviteWhere = { runId: String(run.id), kind };
     if (kind !== 'manager') {
       inviteWhere.personId = String(personId);
     }
-    const invites = await models.readinessInvite.findAll({ where: inviteWhere, order: [['id', 'ASC']] });
+    let invites = await models.readinessInvite.findAll({ where: { ...inviteWhere, isCurrent: true }, order: [['id', 'ASC']] });
+    if (!invites.length) {
+      // 旧版退回会作废邀请；仍按历史收件人重发，避免流程卡死成 500
+      invites = await models.readinessInvite.findAll({ where: inviteWhere, order: [['id', 'DESC']] });
+    }
     const seen = new Set();
     const recipients = [];
     for (const invite of invites) {
@@ -1570,13 +1576,36 @@ module.exports = fp(async (fastify, options) => {
       throw new Error('没有可重新发送的收件人');
     }
 
+    // 员工/补充：参与人邮箱为空时从邀请回填，否则 personIds 发送会找不到有效对象
+    if (person) {
+      const primary = recipients[0];
+      const patch = {};
+      if (!String(person.email || '').trim() && primary.email) {
+        patch.email = primary.email;
+      }
+      if (!String(person.name || '').trim() && primary.name) {
+        patch.name = primary.name;
+      }
+      if (Object.keys(patch).length) {
+        await person.update(patch);
+      }
+    }
+
+    // 经理/员工/补充一律须带 deadline；先按用户日期延长项目（若需要），再走 send
+    await fastify[options.name].services.readinessSend.ensureProjectSendable({
+      tenantId,
+      run,
+      kind,
+      personId: kind === 'manager' ? null : personId,
+      deadline
+    });
+
     if (kind === 'manager') {
       await rollback({ tenantId, userId }, { runId, scope: 'role', stage: info.sendStage });
     } else if (kind === 'reassess') {
       await rollback({ tenantId, userId }, { runId, scope: 'person', personId, stage: info.sendStage });
     } else {
       // staff：rollback API 禁止退到 pending；作废 answers 及之后并回到 pending，以便在 await_persons 下重发
-      const person = await findPerson({ run, personId });
       const fromAnswers = PERSON_STAGES.slice(stageIndex('person', 'answers'));
       await supersede({ runId: run.id, personId: person.id, stages: fromAnswers });
       await invalidateInvites({ run, kinds: ['staff'], personId: person.id });
@@ -1590,7 +1619,7 @@ module.exports = fp(async (fastify, options) => {
 
     const language = languageForKind(run, kind);
     // manager 按邀请邮箱重发；staff/reassess 按原参与人重发（发送逻辑用 personIds 选对象）
-    const sendBody = kind === 'manager' ? { kind, runIds: [String(run.id)], recipients, language } : { kind, runIds: [String(run.id)], personIds: [String(personId)], language };
+    const sendBody = kind === 'manager' ? { kind, runIds: [String(run.id)], recipients, language, deadline } : { kind, runIds: [String(run.id)], personIds: [String(personId)], language, deadline };
     const result = await fastify[options.name].services.readinessSend.send({ tenantId, userId }, sendBody);
     if (!(result.advanced || []).length) {
       const reason = result.skipped?.[0]?.reason || result.failed?.[0]?.reason || result.advanceFailed?.[0]?.reason || '重新安排问卷失败';

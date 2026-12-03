@@ -533,6 +533,9 @@ const enUS = {
   'tenantAdmin.readiness.reanswer': 'Ask to re-answer',
   'tenantAdmin.readiness.reanswerConfirm': 'Current answers will be discarded and the survey will be resent to the original recipients. Continue?',
   'tenantAdmin.readiness.reanswerSuccess': 'Survey resent to recipients',
+  'tenantAdmin.readiness.reanswerDeadlineTitle': 'Re-answer and set expiry',
+  'tenantAdmin.readiness.reanswerDeadlineTip':
+    'Current answers will be discarded and the survey resent. If the previous expiry is still valid it is pre-filled—confirm or change it. The project will be extended if it ends earlier (manager, staff, and follow-up surveys share this flow).',
   'tenantAdmin.readiness.skipToAssessUpdate': 'Skip to update assessment',
   'tenantAdmin.readiness.skipToAssessUpdateConfirm': 'The supplementary survey will not be sent and no answers will be collected; the assessment will be updated with current data. Skip?',
   'tenantAdmin.readiness.skipToAssessUpdateSuccess': 'Skipped the supplementary survey; updating assessment',
