@@ -38,10 +38,33 @@ const formatTime = value => (value ? dayjs(value).format('MM-DD HH:mm') : '');
  * 计算一条流程（岗位或某参与人）每个阶段的状态与操作。
  * primary：当前需要人处理的操作（确认、发送、录入答卷、重试等）；secondary：查看数据、预览、退回等辅助操作。
  */
-export const buildStageRows = ({ t, scope, stages, currentStage, person, run, rows, invites = [], canTrigger, actions }) => {
+export const buildStageRows = ({ t, scope, stages, currentStage, person, persons = [], run, rows, invites = [], canTrigger, actions }) => {
   const currentIndex = stageIndexOf(stages, currentStage);
   const personId = person ? String(person.id) : null;
   const titleSuffix = person ? ` · ${person.name}` : '';
+  const roleName = typeof run?.roleName === 'string' ? run.roleName.trim() : '';
+  /** 分段/侧栏要展示「员工」而非岗位：邀请名常被填成岗位名，优先简历姓名，其次邮箱 */
+  const personMetaOf = id => {
+    const found = (persons || []).find(item => String(item.id) === String(id));
+    if (!found) {
+      return { name: '', email: '', label: id ? String(id) : '' };
+    }
+    const inviteName = typeof found.name === 'string' ? found.name.trim() : '';
+    const email = typeof found.email === 'string' ? found.email.trim() : '';
+    let resumeName = '';
+    const rawResume = found.materials?.resume;
+    try {
+      const resume = typeof rawResume === 'string' ? JSON.parse(rawResume) : rawResume;
+      resumeName = typeof resume?.name === 'string' ? resume.name.trim() : '';
+    } catch (e) {
+      // 部分档案 resume 被拼成多段 JSON，parse 失败时兜底抽第一处 name
+      const matched = typeof rawResume === 'string' ? rawResume.match(/"name"\s*:\s*"([^"\\]+)"/) : null;
+      resumeName = matched?.[1] ? matched[1].trim() : '';
+    }
+    const nameLooksLikeRole = resumeName ? false : Boolean(inviteName && roleName && inviteName === roleName);
+    const label = resumeName || (nameLooksLikeRole ? email || inviteName : inviteName) || email || String(id);
+    return { name: resumeName || (nameLooksLikeRole ? '' : inviteName), email, label };
+  };
   const rowsOf = stage => rows.filter(item => item.stage === stage.key && (stage.fanOut || (item.personId ? String(item.personId) : null) === personId));
 
   return stages
@@ -127,15 +150,23 @@ export const buildStageRows = ({ t, scope, stages, currentStage, person, run, ro
         primary.push({ children: t('retry'), onClick: () => actions.retry({ scope: stage.fanOut ? 'role' : scope, personId: stage.fanOut ? item.personId : personId, stage: stage.key }) });
       });
       if (all.length) {
-        // restorable：可退回并应用历史版本 / 修改当前输出（与「退回至此」同条件，且只限调 AI 接口的自动阶段）
+        // restorable：可应用历史版本 / 修改当前输出（只限非 fanOut 的 AI 自动阶段；个人报告按人多条，不做整段版本替换）
         const restorable = !!stage.restorable && index <= currentIndex && run?.status !== 'canceled';
         const resetsAll = scope === 'role' && index <= stageIndexOf(stages, 'staff_send');
-        secondary.push({ children: t('viewData'), onClick: () => actions.openData(`${label}${titleSuffix}`, all, { restorable, resetsAll }) });
+        // fanOut 多版本会跨多人，侧栏需带员工名避免只显示重复的 v1/v2
+        const dataVersions = stage.fanOut
+          ? all.map(item => {
+              const meta = personMetaOf(item.personId);
+              return Object.assign({}, item, { personName: meta.name || meta.label || undefined, personEmail: meta.email || undefined });
+            })
+          : all;
+        secondary.push({ children: t('viewData'), onClick: () => actions.openData(`${label}${titleSuffix}`, dataVersions, { restorable, resetsAll }) });
       }
       if (stage.action === 'send' && index <= currentIndex && !skipped) {
         secondary.push({ children: t('previewProject'), onClick: () => actions.openPreview({ kind, personId, title: `${label}${titleSuffix}` }) });
       }
-      if (index <= currentIndex && stage.mode !== 'wait' && !stage.fanOut && (!skipped || manualSkip)) {
+      // fanOut（个人报告）也可「退回至此」：整段作废并按人重跑；与 restorable（指定历史版本）分开
+      if (index <= currentIndex && stage.mode !== 'wait' && (!skipped || manualSkip)) {
         secondary.push({
           children: t('rollbackHere'),
           danger: true,
@@ -187,6 +218,24 @@ export const buildStageRows = ({ t, scope, stages, currentStage, person, run, ro
       }
 
       const version = stage.fanOut ? (current.length ? `${current.filter(item => item.status === 'succeeded').length}/${current.length}` : '') : current[0]?.version ? `v${current[0].version}` : '';
+      // 仅 fanOut（个人报告）展开多人 results；写回岗位等其它阶段只挂单条 result，勿误进切人预览
+      const results =
+        stage.fanOut && state !== 'skipped' && hasInlineResult(stage.key)
+          ? current
+              .filter(item => item.status === 'succeeded')
+              .slice()
+              .sort((a, b) => personMetaOf(a.personId).label.localeCompare(personMetaOf(b.personId).label, 'zh'))
+              .map(item => {
+                const meta = personMetaOf(item.personId);
+                return {
+                  id: String(item.id),
+                  key: `${stage.key}:${item.personId || item.id}`,
+                  label: meta.label || label,
+                  personName: meta.label || '',
+                  personId: item.personId ? String(item.personId) : null
+                };
+              })
+          : [];
       return {
         key: stage.key,
         // 供时间线判断是否可挂邀请操作（仅 action=answers）；个人评估 / 能力声明等自动阶段勿挂复制链接
@@ -201,7 +250,8 @@ export const buildStageRows = ({ t, scope, stages, currentStage, person, run, ro
         time: state === 'todo' || state === 'skipped' ? '' : formatTime(latest?.updatedAt),
         version,
         facts,
-        result: succeeded && !stage.fanOut && state !== 'skipped' && hasInlineResult(stage.key) ? { id: String(succeeded.id) } : null,
+        result: state !== 'skipped' && hasInlineResult(stage.key) ? (stage.fanOut ? (results[0] ? { id: results[0].id } : null) : succeeded ? { id: String(succeeded.id) } : null) : null,
+        results,
         primary,
         secondary
       };

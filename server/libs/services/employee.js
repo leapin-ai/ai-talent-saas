@@ -319,7 +319,8 @@ module.exports = fp(async (fastify, options) => {
     if (inviteStatus === 'done' || optionsStatus === 'done') {
       return 'assessed';
     }
-    if (['opened', 'filling', 'interviewing'].includes(inviteStatus) || optionsStatus === 'inProgress') {
+    // invited：就绪度已发出但未打开短链，租户端仍应显示「进行中」
+    if (['invited', 'opened', 'filling', 'interviewing'].includes(inviteStatus) || optionsStatus === 'inProgress') {
       return 'inProgress';
     }
     return null;
@@ -652,7 +653,44 @@ module.exports = fp(async (fastify, options) => {
 
     const positionId = resolvePositionId(filter.position || positionIdParam);
     if (positionId) {
-      andConditions.push(buildPositionWhere(positionId));
+      // 岗位详情「人员」：options.position 归属 ∪ 本岗位就绪度分析 ∪ 本岗位采集邀请
+      const linkedIds = new Set();
+      if (models.positionEmployeeSkillAnalysis) {
+        const analysisRows = await models.positionEmployeeSkillAnalysis.findAll({
+          where: { tenantId, positionId: String(positionId) },
+          attributes: ['employeeId']
+        });
+        analysisRows.forEach(row => {
+          if (row.employeeId) {
+            linkedIds.add(String(row.employeeId));
+          }
+        });
+      }
+      if (models.talentCollectInvite) {
+        const inviteRows = await models.talentCollectInvite.findAll({
+          where: {
+            tenantId,
+            positionId: String(positionId),
+            inviteType: 'employee',
+            employeeId: { [Op.ne]: null },
+            status: { [Op.notIn]: ['canceled'] }
+          },
+          attributes: ['employeeId']
+        });
+        inviteRows.forEach(row => {
+          if (row.employeeId) {
+            linkedIds.add(String(row.employeeId));
+          }
+        });
+      }
+      const extras = [...linkedIds];
+      if (extras.length) {
+        andConditions.push({
+          [Op.or]: [buildPositionWhere(positionId), { id: { [Op.in]: extras } }]
+        });
+      } else {
+        andConditions.push(buildPositionWhere(positionId));
+      }
     }
 
     const tenantOrgId = filter.tenantOrgId || filter.department;

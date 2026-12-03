@@ -7,6 +7,9 @@ import { useIntl } from '@kne/react-intl';
 import dayjs from 'dayjs';
 import ActivityTaskTable from '@components/ActivityTaskTable';
 import RoleInsightsContent from '@components/Position/Detail/RoleInsightsContent';
+import PositionInfoPanel from '@components/Position/Detail/PositionInfoPanel';
+import { outlookToVerdict, skillsFromPositionTasks } from '@components/Position/Detail/roleInsightsModel';
+import ProfileReadiness from '@components/TalentProfile/ProfileReadiness';
 import confirmLocale from '@components/ReadinessConfirm/withLocale';
 import QuestionnaireSchemaView from '@components/ReadinessConfirm/QuestionnaireSchemaView';
 import { countSchemaFields, isFormCreatorSchema } from '@components/ReadinessConfirm/schemaUtils';
@@ -15,7 +18,25 @@ import { hasSavedProfileData, splitAssessmentProfileData } from '@components/Ten
 import { buildPersonAnalysis, buildRolePreview } from './readinessPreviewMap';
 import RoleApplyTalent from './RoleApplyTalent';
 import { notifyError } from './common';
+import insightsStyle from '@components/Position/Detail/RoleInsights.module.scss';
 import style from './result.module.scss';
+
+/** Admin 阶段结果不走租户岗位接口，用阶段产出覆盖展示 */
+const PREVIEW_APIS = { talentSaas: { tenant: { position: {} } } };
+
+/** person_reports / role_report 的 input.params 常把 forecast.tasks 摊平为 params.tasks */
+const forecastFromParams = params => {
+  if (!params || typeof params !== 'object') {
+    return null;
+  }
+  if (params.forecast) {
+    return params.forecast;
+  }
+  if (Array.isArray(params.tasks)) {
+    return { tasks: params.tasks };
+  }
+  return null;
+};
 
 const asArray = value => (Array.isArray(value) ? value : []);
 const resultOf = output => (output && output.result && typeof output.result === 'object' && !Array.isArray(output.result) ? output.result : output || {});
@@ -622,15 +643,136 @@ const ClaimsResult = ({ output, input, tr }) => {
   );
 };
 
+/** 个人报告：映射为 ProfileReadiness 只读预览 */
+const PersonReportResult = ({ output, input, personName, tr }) => {
+  const params = input?.params || {};
+  const analysis = useMemo(
+    () =>
+      buildPersonAnalysis({
+        report: output,
+        assess: params.assess,
+        forecast: forecastFromParams(params)
+      }),
+    [output, input]
+  );
+  const displayName = personName || params.person_name || params.name || params.person_id || '';
+  return (
+    <ProfileReadiness
+      positionId={params.positionId ? String(params.positionId) : ''}
+      employeeId={params.employeeId ? String(params.employeeId) : String(params.person_id || '')}
+      displayName={displayName}
+      readOnly
+      showLooksWrong={false}
+      analysisOverride={analysis}
+      apis={PREVIEW_APIS}
+    />
+  );
+};
+
 /**
- * 写回岗位：岗位洞察（Role Insights）+ 人才就绪（多人列表，样式对齐 AnalyzeTalent）。
- * 优先用任务产出里的 role / personAnalyses；旧数据从 input.params 现场映射。
+ * fanOut 个人报告：顶栏阶段只显示「个人报告」；预览区内用员工分段切换。
+ * people: [{ id, key, label, personName }]
+ */
+const PersonReportsResult = ({ people, load, cacheRef, onCached }) => {
+  const tr = useResultText();
+  const list = Array.isArray(people) ? people : [];
+  const [personKey, setPersonKey] = useState(list[0]?.key || null);
+  const selected = list.find(item => item.key === personKey) || list[0];
+  const id = selected?.id ? String(selected.id) : null;
+  const detail = id ? cacheRef.current.get(id) : null;
+
+  useEffect(() => {
+    if (!id || !load || cacheRef.current.has(id)) {
+      return;
+    }
+    let cancelled = false;
+    load(id)
+      .then(next => {
+        if (cancelled) {
+          return;
+        }
+        cacheRef.current.set(id, next);
+        onCached?.();
+      })
+      .catch(notifyError);
+    return () => {
+      cancelled = true;
+    };
+  }, [id, load, cacheRef, onCached]);
+
+  if (!selected) {
+    return <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} />;
+  }
+
+  return (
+    <div className={style.personReports}>
+      {list.length > 1 ? (
+        <div className={style.personSwitcher}>
+          <span className={style.personSwitcherLabel}>{tr('personName')}</span>
+          <Segmented size="small" value={selected.key} onChange={setPersonKey} options={list.map(item => ({ value: item.key, label: item.personName || item.label }))} />
+        </div>
+      ) : selected.personName || selected.label ? (
+        <div className={style.personHead}>
+          <span className={style.personHeadLabel}>{tr('personName')}</span>
+          <span className={style.personHeadName}>{selected.personName || selected.label}</span>
+        </div>
+      ) : null}
+      {detail ? <PersonReportResult output={detail.output} input={detail.input} personName={selected.personName || selected.label} tr={tr} /> : <Spin className={style.panelLoading} />}
+    </div>
+  );
+};
+
+/** 岗位报告：映射为 Role Insights 只读预览（技能来自 forecast.tasks） */
+const RoleReportResult = ({ output, input }) => {
+  const role = useMemo(() => buildRolePreview({ report: output, forecast: forecastFromParams(input?.params) }), [output, input]);
+  return <RoleInsightsContent skill={role?.skills || []} verdict={role?.verdict || {}} strategies={role?.strategies || []} />;
+};
+
+/** 与租户岗位详情 RoleInsights 底栏指标同源（写回产出里的 talentMetrics / position） */
+const buildApplyImpact = ({ formatMessage, position, talentMetrics }) => {
+  const magnitude = position?.changeMagnitude || 'low';
+  const assessed = talentMetrics?.assessed || 0;
+  const total = talentMetrics?.total || 0;
+  const teamReadiness = talentMetrics?.teamReadiness;
+  const efficiencyGain = position?.outlook?.aiEfficiencyGain ?? position?.verdict?.aiEfficiencyGain;
+  const efficiencyText = efficiencyGain == null || efficiencyGain === '' || !Number.isFinite(Number(efficiencyGain)) ? '—' : `${Math.round(Number(efficiencyGain))}%`;
+
+  return (
+    <div className={insightsStyle.impact}>
+      <div className={insightsStyle['impact-item']}>
+        <div className={insightsStyle['impact-value']}>{formatMessage({ id: `position.changeMagnitude.${magnitude}` })}</div>
+        <div className={insightsStyle['impact-caption']}>{formatMessage({ id: 'position.aiImpactCaption' })}</div>
+      </div>
+      <div className={insightsStyle['impact-divider']} />
+      <div className={insightsStyle['impact-item']}>
+        <div className={insightsStyle['impact-value']}>{teamReadiness == null ? '—' : `${teamReadiness}%`}</div>
+        <div className={insightsStyle['impact-caption']}>{formatMessage({ id: 'position.teamReadinessCaption' })}</div>
+      </div>
+      <div className={insightsStyle['impact-divider']} />
+      <div className={insightsStyle['impact-item']}>
+        <div className={insightsStyle['impact-value']}>{efficiencyText}</div>
+        <div className={insightsStyle['impact-caption']}>{formatMessage({ id: 'position.aiEfficiencyGainCaption' })}</div>
+      </div>
+      <div className={insightsStyle['impact-divider']} />
+      <div className={insightsStyle['impact-item']}>
+        <div className={insightsStyle['impact-value']}>{formatMessage({ id: 'position.assessedValue' }, { assessed, total })}</div>
+        <div className={insightsStyle['impact-caption']}>{formatMessage({ id: 'position.assessedCaption' })}</div>
+      </div>
+    </div>
+  );
+};
+
+/**
+ * 写回岗位：Tab / 洞察数据与租户岗位详情一致。
+ * AI 构成：落库 tasks + position.skill 回填（同 RoleInsights），不用 forecast 另映射。
  */
 const RoleApplyResult = ({ output, input, tr }) => {
-  const [tab, setTab] = useState('role');
+  const { formatMessage } = useIntl();
+  const [tab, setTab] = useState('insights');
   const params = input?.params || {};
   const positionId = String(output?.positionId || params.positionId || '');
-  const role = output?.role || buildRolePreview({ report: params.role_report, forecast: params.forecast });
+  const fallbackRole = useMemo(() => output?.role || buildRolePreview({ report: params.role_report, forecast: params.forecast }), [output?.role, params.role_report, params.forecast]);
+  const position = output?.position && typeof output.position === 'object' ? output.position : null;
   const personAnalyses = useMemo(() => {
     if (Array.isArray(output?.personAnalyses) && output.personAnalyses.length) {
       return output.personAnalyses;
@@ -643,20 +785,49 @@ const RoleApplyResult = ({ output, input, tr }) => {
       }));
   }, [output, params.forecast, params.persons]);
 
+  const skills = useMemo(() => {
+    const fromTasks = skillsFromPositionTasks(output?.tasks, position?.skill || fallbackRole?.skills);
+    if (fromTasks.length) {
+      return fromTasks;
+    }
+    return fallbackRole?.skills || [];
+  }, [output?.tasks, position?.skill, fallbackRole]);
+
+  const verdict = useMemo(() => {
+    if (position?.outlook) {
+      return outlookToVerdict(position.outlook);
+    }
+    return fallbackRole?.verdict || {};
+  }, [position?.outlook, fallbackRole]);
+
+  const strategies = useMemo(() => {
+    if (Array.isArray(position?.workforceStrategy) && position.workforceStrategy.length) {
+      return position.workforceStrategy;
+    }
+    return fallbackRole?.strategies || [];
+  }, [position?.workforceStrategy, fallbackRole]);
+
+  const impact = useMemo(() => buildApplyImpact({ formatMessage, position, talentMetrics: output?.talentMetrics }), [formatMessage, position, output?.talentMetrics]);
+
   return (
     <Tabs
       activeKey={tab}
       onChange={setTab}
       items={[
         {
-          key: 'role',
-          label: tr('tabRole'),
-          children: <RoleInsightsContent skill={role?.skills || []} verdict={role?.verdict || {}} strategies={role?.strategies || []} />
+          key: 'insights',
+          label: formatMessage({ id: 'position.tabRoleInsights' }),
+          children: <RoleInsightsContent skill={skills} verdict={verdict} strategies={strategies} impact={impact} />
         },
         {
-          key: 'person',
-          label: tr('tabPerson'),
+          key: 'analyze',
+          label: formatMessage({ id: 'position.tabAnalyzeTalent' }),
           children: <RoleApplyTalent positionId={positionId} personAnalyses={personAnalyses} emptyDescription={tr('noPerson')} backLabel={tr('backToTalentList')} />
+        },
+        {
+          key: 'role',
+          label: formatMessage({ id: 'position.tabRoleDetails' }),
+          children: position ? <PositionInfoPanel data={position} /> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={tr('noPosition')} />
         }
       ]}
     />
@@ -716,6 +887,8 @@ const RESULT_VIEWS = {
   recall: RecallResult,
   skills: SkillsResult,
   forecast: ForecastResult,
+  person_reports: PersonReportResult,
+  role_report: RoleReportResult,
   claims: ClaimsResult,
   manager_claims: ClaimsResult,
   manager_confirm: FieldsResult,
@@ -732,18 +905,18 @@ const RESULT_VIEWS = {
 };
 
 /** 只有关键字段的人工阶段不在页面内展开，仍可在「查看数据」里看 */
-const INLINE_VIEWS = new Set([TaskListResult, QuestionnaireResult, ReassessResult, AnswersResult, AssessResult, RecallResult, SkillsResult, ForecastResult, ClaimsResult, RoleApplyResult]);
+const INLINE_VIEWS = new Set([TaskListResult, QuestionnaireResult, ReassessResult, AnswersResult, AssessResult, RecallResult, SkillsResult, ForecastResult, PersonReportResult, RoleReportResult, ClaimsResult, RoleApplyResult]);
 
 export const hasStageResult = (stage, output) => Boolean(RESULT_VIEWS[stage] && output && typeof output === 'object');
 export const hasInlineResult = stage => INLINE_VIEWS.has(RESULT_VIEWS[stage]);
 
 /** 按阶段把产出渲染成可读的结果视图；没有专属视图的阶段由调用方回退到原始 JSON */
-const StageResult = ({ stage, output, input, questionnaire }) => {
+const StageResult = ({ stage, output, input, questionnaire, personName }) => {
   const tr = useResultText();
   const View = RESULT_VIEWS[stage];
   return (
     <div className={style.result}>
-      <View output={output} input={input} questionnaire={questionnaire} tr={tr} />
+      <View output={output} input={input} questionnaire={questionnaire} tr={tr} personName={personName} />
     </div>
   );
 };
@@ -753,20 +926,40 @@ export const StageResultLoader = createContext(null);
 
 /**
  * 页面内的阶段结果：整块可展开/收起；展开后用分段切换各阶段（默认最近产出）。
+ * fanOut（个人报告）在顶栏只占「个人报告」一项，员工切换放在预览区内。
  * 详情按 id 缓存，轮询刷新时不重复请求。
  */
 export const StageResultPanel = ({ t, stages }) => {
   const load = useContext(StageResultLoader);
-  const list = stages.filter(item => item.result);
+  const list = useMemo(
+    () =>
+      (stages || []).flatMap(item => {
+        // 只有个人报告（person_reports）带 people；写回岗位等绝不能走切人预览
+        if (item.key === 'person_reports' && Array.isArray(item.results) && item.results.length) {
+          return [
+            {
+              key: item.key,
+              label: item.label,
+              people: item.results,
+              result: { id: item.results[0].id }
+            }
+          ];
+        }
+        return item.result ? [{ key: item.key, label: item.label, people: null, result: item.result }] : [];
+      }),
+    [stages]
+  );
   const [open, setOpen] = useState(true);
   const [selectedKey, setSelectedKey] = useState(null);
   const selected = list.find(item => item.key === selectedKey) || list[list.length - 1];
   const id = selected?.result.id;
+  const personReports = selected?.key === 'person_reports' && Array.isArray(selected?.people) && selected.people.length > 0;
   const cacheRef = useRef(new Map());
   const [, setLoaded] = useState(0);
+  const bump = useMemo(() => () => setLoaded(count => count + 1), []);
 
   useEffect(() => {
-    if (!open || !id || !load || cacheRef.current.has(id)) {
+    if (!open || !id || !load || personReports || cacheRef.current.has(id)) {
       return;
     }
     load(id)
@@ -775,7 +968,7 @@ export const StageResultPanel = ({ t, stages }) => {
         setLoaded(count => count + 1);
       })
       .catch(notifyError);
-  }, [open, id, load]);
+  }, [open, id, load, personReports]);
 
   if (!selected || !load) {
     return null;
@@ -790,7 +983,17 @@ export const StageResultPanel = ({ t, stages }) => {
         </button>
         {open ? list.length > 1 ? <Segmented size="small" value={selected.key} onChange={setSelectedKey} options={list.map(item => ({ value: item.key, label: item.label }))} /> : <span className={style.muted}>{selected.label}</span> : null}
       </div>
-      {open ? <div className={style.panelBody}>{detail ? <StageResult stage={detail.stage} output={detail.output} input={detail.input} questionnaire={detail.questionnaire} /> : <Spin className={style.panelLoading} />}</div> : null}
+      {open ? (
+        <div className={style.panelBody}>
+          {personReports ? (
+            <PersonReportsResult people={selected.people} load={load} cacheRef={cacheRef} onCached={bump} />
+          ) : detail ? (
+            <StageResult stage={detail.stage} output={detail.output} input={detail.input} questionnaire={detail.questionnaire} />
+          ) : (
+            <Spin className={style.panelLoading} />
+          )}
+        </div>
+      ) : null}
     </div>
   );
 };

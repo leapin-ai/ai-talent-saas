@@ -46,16 +46,16 @@ export const projectTaskValueEffort = skill => {
 
 export const pointsFromSkills = skills => (Array.isArray(skills) ? skills : []).map(projectTaskValueEffort);
 
-/** Map skill.aiExposure → automated / augmented / humanLed counts and percents. */
+/** Map skill.aiExposure → automated / augmented / humanLed counts and percents. Missing exposure is skipped (not treated as medium). */
 export const buildRoleAiMix = skills => {
   const counts = { automated: 0, augmented: 0, humanLed: 0 };
   (skills || []).forEach(skill => {
-    const level = skill.aiExposure || 'medium';
+    const level = skill.aiExposure;
     if (level === 'high') {
       counts.automated += 1;
     } else if (level === 'low') {
       counts.humanLed += 1;
-    } else {
+    } else if (level === 'medium') {
       counts.augmented += 1;
     }
   });

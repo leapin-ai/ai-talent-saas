@@ -54,6 +54,47 @@ const mapGap = (item, index) => ({
   ...(item.required != null || item.required_level != null ? { required: aiLevelToNum(item.required ?? item.required_level) } : {})
 });
 
+const toTextList = value =>
+  (Array.isArray(value) ? value : [])
+    .filter(item => typeof item === 'string')
+    .map(item => item.trim())
+    .filter(Boolean);
+
+const firstText = (...candidates) => {
+  for (const value of candidates) {
+    if (typeof value === 'string' && value.trim()) {
+      return value.trim();
+    }
+  }
+  return '';
+};
+
+/** 与 server key-skill-gaps.normalizeKeySkillGaps 对齐；兼容 /person/report 的 snake_case */
+const mapKeySkillGap = (item, index) => {
+  if (!item || typeof item !== 'object') {
+    return null;
+  }
+  const skillFuture = firstText(item.skillFuture, item.skill_future, item.name, item.title);
+  const name = firstText(item.name, item.title, skillFuture);
+  if (!name) {
+    return null;
+  }
+  const rank = Number(item.rank);
+  const score = item.score == null || item.score === '' ? NaN : Number(item.score);
+  const category = typeof item.category === 'string' ? item.category.trim().toLowerCase() : '';
+  return {
+    rank: Number.isFinite(rank) ? Math.round(rank) : index + 1,
+    category: ['tool', 'action', 'knowledge'].includes(category) ? category : '',
+    name: name.slice(0, 200),
+    skillNow: toTextList(item.skillNow ?? item.skill_now),
+    skillFuture: (skillFuture || name).slice(0, 200),
+    evolution: toTextList(item.evolution),
+    score: Number.isFinite(score) ? score : null,
+    primaryTask: firstText(item.primaryTask, item.primary_task),
+    alsoOnTasks: toTextList(item.alsoOnTasks ?? item.also_on_tasks)
+  };
+};
+
 const CHANGE_TO_SKILL = {
   stable: 'stable',
   increasing: 'enhanced',
@@ -136,8 +177,8 @@ export const buildPersonAnalysis = ({ report, assess, forecast } = {}) => {
     }));
   const priorityGaps = reportGaps.length ? reportGaps : derivedGaps;
   const keySkillGaps = asArray(reportData.key_skill_gaps || reportData.keySkillGaps)
-    .map(mapGap)
-    .filter(item => item.title);
+    .map(mapKeySkillGap)
+    .filter(Boolean);
   const atOrAbove = skills.filter(item => item.status === 'onTarget' || item.status === 'above').length;
   const criticalGaps = skills.filter(item => item.status === 'critical' || item.status === 'gap').length;
   const readiness = reportData.readiness_score ?? reportData.readiness;
@@ -155,6 +196,18 @@ export const buildPersonAnalysis = ({ report, assess, forecast } = {}) => {
   };
 };
 
+const AI_EXPOSURE_LEVELS = ['high', 'medium', 'low'];
+const resolveAiExposure = (...candidates) => {
+  for (const value of candidates) {
+    const key = typeof value === 'string' ? value.trim().toLowerCase() : value;
+    if (AI_EXPOSURE_LEVELS.includes(key)) {
+      return key;
+    }
+  }
+  // 缺省不要回落 medium：否则 RoleAiMixBar 会把无暴露度任务全算成「AI 增强 100%」
+  return null;
+};
+
 const buildRoleSkills = forecast =>
   asArray(unwrap(forecast).tasks).map(task => ({
     id: String(task.task_id || task.task),
@@ -166,7 +219,7 @@ const buildRoleSkills = forecast =>
     importanceYear: task.importance_year,
     change: forecastChange(task.change),
     confidence: task.prediction_confidence || 'medium',
-    aiExposure: task.ai_exposure || 'medium',
+    aiExposure: resolveAiExposure(task.ai_exposure, task.aiExposure),
     contentItems: normalizeEvidence(task.evidence).map(item => ({
       title: item.title,
       description: item.summary,

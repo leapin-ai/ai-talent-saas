@@ -964,10 +964,34 @@ module.exports = fp(async (fastify, options) => {
       throw new Error('岗位与员工不能为空');
     }
 
-    await detail(authenticatePayload, { id: positionId });
+    const position = await detail(authenticatePayload, { id: positionId });
     const employee = await models.employee.findByPk(employeeId);
     if (!employee || employee.tenantId !== tenantId) {
       throw new Error('未找到员工');
+    }
+
+    // 无岗位归属时补上，租户「人员」Tab 才能列出写回后的就绪度
+    const currentPos = (() => {
+      const raw = employee.options && typeof employee.options === 'object' ? employee.options.position : null;
+      if (raw == null || raw === '') {
+        return null;
+      }
+      if (typeof raw === 'object') {
+        return raw.id != null ? String(raw.id) : null;
+      }
+      return String(raw);
+    })();
+    if (!currentPos) {
+      const nextOptions = Object.assign({}, employee.options || {}, { position: String(positionId) });
+      employee.set('options', nextOptions);
+      employee.changed('options', true);
+      if (position.tenantOrgId) {
+        const orgIds = Array.isArray(employee.tenantOrgIds) ? employee.tenantOrgIds.map(String) : [];
+        if (!orgIds.includes(String(position.tenantOrgId))) {
+          employee.tenantOrgIds = [...orgIds, String(position.tenantOrgId)];
+        }
+      }
+      await employee.save();
     }
 
     const payload = {

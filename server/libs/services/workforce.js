@@ -138,7 +138,7 @@ module.exports = fp(async (fastify, options) => {
     if (inviteStatus === 'done' || optionsStatus === 'done') {
       return 'assessed';
     }
-    if (['opened', 'filling', 'interviewing'].includes(inviteStatus) || optionsStatus === 'inProgress') {
+    if (['invited', 'opened', 'filling', 'interviewing'].includes(inviteStatus) || optionsStatus === 'inProgress') {
       return 'inProgress';
     }
     return null;
@@ -515,7 +515,7 @@ module.exports = fp(async (fastify, options) => {
     return { pageData: rows.map(row => (row.toJSON ? row.toJSON() : row)) };
   };
 
-  const replaceTasks = async (authenticatePayload, { positionId, tasks = [], outlook, workforceStrategy } = {}) => {
+  const replaceTasks = async (authenticatePayload, { positionId, tasks = [], outlook, workforceStrategy, skill } = {}) => {
     const { tenantId } = authenticatePayload;
     const position = await models.position.findOne({ where: { id: positionId, tenantId } });
     if (!position) {
@@ -563,8 +563,27 @@ module.exports = fp(async (fastify, options) => {
         await row.destroy();
       }
     }
+    const positionPatch = {};
     if (outlook && typeof outlook === 'object') {
-      await position.update({ outlook });
+      positionPatch.outlook = outlook;
+    }
+    // 列表 deriveAiMix / 洞察回填依赖 position.skill.aiExposure；并刷新列表用 changeMagnitude
+    if (Array.isArray(skill)) {
+      positionPatch.skill = skill;
+      const changes = skill.map(item => String(item?.change || '').toLowerCase());
+      const mustBuild = changes.filter(item => item === 'must_build').length;
+      const emergingOrNew = changes.filter(item => item === 'ai_emerging' || item === 'new').length;
+      const enhanced = changes.filter(item => item === 'enhanced').length;
+      if (mustBuild >= 1 || emergingOrNew >= 2) {
+        positionPatch.changeMagnitude = 'high';
+      } else if (emergingOrNew >= 1 || enhanced >= 1) {
+        positionPatch.changeMagnitude = 'medium';
+      } else {
+        positionPatch.changeMagnitude = 'low';
+      }
+    }
+    if (Object.keys(positionPatch).length) {
+      await position.update(positionPatch);
     }
     if (Array.isArray(workforceStrategy)) {
       await models.positionWorkforceStrategy.destroy({ where: { tenantId, positionId } });

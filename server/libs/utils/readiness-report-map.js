@@ -4,6 +4,8 @@
  * 组织：role_report + forecast → RoleInsights 只读视图 / position.outlook
  */
 
+const { normalizeKeySkillGaps } = require('./key-skill-gaps');
+
 const asArray = value => (Array.isArray(value) ? value : []);
 
 const unwrap = output => {
@@ -137,9 +139,8 @@ const buildPersonAnalysis = ({ report, assess, forecast } = {}) => {
       required: item.required
     }));
   const priorityGaps = reportGaps.length ? reportGaps : derivedGaps;
-  const keySkillGaps = asArray(reportData.key_skill_gaps || reportData.keySkillGaps)
-    .map(mapGap)
-    .filter(item => item.title);
+  // /person/report 为 snake_case（skill_now / skill_future）；KeySkillChanges 需要 name + skillNow/skillFuture
+  const keySkillGaps = normalizeKeySkillGaps(reportData.key_skill_gaps || reportData.keySkillGaps);
   const atOrAbove = skills.filter(item => item.current > 0 && item.current >= item.required).length;
   const criticalGaps = skills.filter(item => item.status === 'critical' || item.status === 'gap').length;
   const readiness = reportData.readiness_score ?? reportData.readiness;
@@ -157,6 +158,18 @@ const buildPersonAnalysis = ({ report, assess, forecast } = {}) => {
   };
 };
 
+const AI_EXPOSURE_LEVELS = ['high', 'medium', 'low'];
+const resolveAiExposure = (...candidates) => {
+  for (const value of candidates) {
+    const key = typeof value === 'string' ? value.trim().toLowerCase() : value;
+    if (AI_EXPOSURE_LEVELS.includes(key)) {
+      return key;
+    }
+  }
+  // 缺省不要回落 medium：否则 RoleAiMixBar / 列表 deriveAiMix 会把无暴露度任务全算成 AI 增强
+  return null;
+};
+
 /** forecast 任务 → RoleInsights SkillList 行 */
 const buildRoleSkills = forecast =>
   asArray(unwrap(forecast).tasks).map(task => ({
@@ -169,7 +182,7 @@ const buildRoleSkills = forecast =>
     importanceYear: task.importance_year,
     change: forecastChange(task.change),
     confidence: task.prediction_confidence || 'medium',
-    aiExposure: task.ai_exposure || 'medium',
+    aiExposure: resolveAiExposure(task.ai_exposure, task.aiExposure),
     contentItems: normalizeEvidence(task.evidence).map(item => ({
       title: item.title,
       description: item.summary,
@@ -214,7 +227,7 @@ const buildRoleStrategies = report =>
     })
     .filter(Boolean);
 
-/** forecast → workforce.replaceTasks 入参 */
+/** forecast → workforce.replaceTasks 入参（须带上 aiExposure，供 RoleAiMixBar / 列表 deriveAiMix） */
 const buildPositionTasks = forecast =>
   buildRoleSkills(forecast).map((skill, index) => ({
     activityGroup: skill.activityGroup || 'A01',
@@ -228,7 +241,9 @@ const buildPositionTasks = forecast =>
     importanceFuture: skill.importanceYear,
     change: skill.change,
     confidence: skill.confidence,
+    aiExposure: skill.aiExposure,
     detail: {
+      aiExposure: skill.aiExposure,
       contentItems: asArray(skill.contentItems),
       whyToday: skill.contentItems?.[0]?.description || '',
       whyFuture: skill.contentItems?.[1]?.description || ''
