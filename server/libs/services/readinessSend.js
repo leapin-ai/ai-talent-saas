@@ -149,12 +149,20 @@ module.exports = fp(async (fastify, options) => {
     const employeeIds = fresh.map(item => item.employeeId).filter(Boolean);
     const employees = create && employeeIds.length ? await models.employee.findAll({ where: { id: { [Op.in]: employeeIds }, tenantId } }) : [];
     const employeeSet = new Set(employees.map(item => String(item.id)));
+    const position = create && run.positionId ? await models.position.findByPk(run.positionId) : null;
+    const canEnsure = position && String(position.tenantId) === String(tenantId) && services.talentCollectInvite?.ensureEmployeeForInvite;
     const added = [];
     for (const item of fresh) {
+      let resolvedEmployeeId = item.employeeId && employeeSet.has(item.employeeId) ? item.employeeId : null;
+      // 手填邮箱：在岗位所属组织下找/建员工，写回「人员」与 AnalyzeTalent 才有档案
+      if (create && !resolvedEmployeeId && canEnsure && (item.email || item.name)) {
+        const employee = await services.talentCollectInvite.ensureEmployeeForInvite({ tenantId }, { position, name: item.name || item.email, email: item.email || undefined, phone: '' });
+        resolvedEmployeeId = String(employee.id);
+      }
       const values = {
         tenantId,
         runId: String(run.id),
-        employeeId: item.employeeId && employeeSet.has(item.employeeId) ? item.employeeId : null,
+        employeeId: resolvedEmployeeId,
         name: item.name,
         email: item.email,
         respondentType: 'employee',

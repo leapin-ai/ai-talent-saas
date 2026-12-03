@@ -4,6 +4,7 @@
   display: flex;
   flex-direction: column;
   gap: 16px;
+  min-width: 0;
 }
 
 .personReports {
@@ -453,10 +454,13 @@
 }
 
 .panelBody {
+  @include resp.responsive-container;
   margin: 0;
   padding: 16px;
   border-radius: var(--ant-border-radius);
   background: var(--ant-color-bg-container);
+  min-width: 0;
+  box-sizing: border-box;
 }
 
 .panelLoading {

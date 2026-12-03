@@ -1,9 +1,14 @@
 @use '~@kne/responsive-utils/scss' as resp;
 
 .stack {
+  /* 阶段结果侧栏等窄槽位：以本组件宽度做容器查询，勿跟宽页面根容器 */
+  @include resp.responsive-container;
   display: flex;
   flex-direction: column;
   gap: 16px;
+  min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
 }
 
 .metric-row {
@@ -184,15 +189,15 @@
     grid-template-columns: 1fr;
   }
 
+  /* 窄槽（约 <768）：四指标两行两列，比整列竖排更省空间 */
   .impact {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 12px;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px 24px;
+    align-items: start;
   }
 
   .impact-divider {
-    flex: 0 0 1px;
-    width: 100%;
-    height: 1px;
+    display: none;
   }
 }

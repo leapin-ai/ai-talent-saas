@@ -640,32 +640,14 @@ module.exports = fp(async (fastify, options) => {
       throw new Error('邀请有效期无效或已过期');
     }
 
-    // 员工邀请必须绑 employeeId，租户「人员」Tab 才认进度；并补 options.position 以便岗位详情列出
+    // 员工邀请必须绑 employeeId（手填邮箱无档案则在岗位所属组织下创建），租户「人员」Tab 才认进度
     let resolvedEmployeeId = employeeId ? String(employeeId) : null;
     const resolvedPositionId = positionId ? String(positionId) : null;
     if (type === 'employee' && resolvedPositionId) {
       const position = await models.position.findByPk(resolvedPositionId);
       if (position && String(position.tenantId) === String(tenantId)) {
-        let employee = resolvedEmployeeId ? await models.employee.findByPk(resolvedEmployeeId) : null;
-        if (!employee || employee.tenantId !== tenantId) {
-          employee = await findEmployeeByContact({ tenantId, email: mail });
-        }
-        if (employee && employee.tenantId === tenantId) {
-          resolvedEmployeeId = String(employee.id);
-          const currentPos = resolvePositionId(get(employee, 'options.position'));
-          if (!currentPos) {
-            const nextOptions = Object.assign({}, employee.options || {}, { position: resolvedPositionId });
-            employee.set('options', nextOptions);
-            employee.changed('options', true);
-            if (position.tenantOrgId) {
-              const orgIds = Array.isArray(employee.tenantOrgIds) ? employee.tenantOrgIds.map(String) : [];
-              if (!orgIds.includes(String(position.tenantOrgId))) {
-                employee.tenantOrgIds = [...orgIds, String(position.tenantOrgId)];
-              }
-            }
-            await employee.save();
-          }
-        }
+        const employee = await ensureEmployeeForInvite({ tenantId }, { position, name: displayName, email: mail, phone: '' });
+        resolvedEmployeeId = String(employee.id);
       }
     }
 
@@ -1339,6 +1321,7 @@ module.exports = fp(async (fastify, options) => {
       ensureInvite,
       markInterviewDone,
       createForReadiness,
+      ensureEmployeeForInvite,
       bindReadinessInvite,
       updateReadinessExpires,
       onVideoAsrSuccess,
