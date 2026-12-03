@@ -194,9 +194,15 @@ const personCurrentInvite = (person, invites) => {
   return list.find(item => item.kind === 'staff') || list[0];
 };
 
+/** 参与人处于答卷回收阶段时才展示邀请操作（个人评估 / 能力声明等自动阶段不挂复制链接） */
+const personAtAnswersStage = person => ['answers', 'reassess_answers'].includes(String(person?.stage || ''));
+
 /** 当前邀请的复制链接 / 重发（不含阶段主操作，避免与标题栏「获取结果」等挤出「更多」） */
 const personInviteActions = (t, person, invites, inviteActions) => {
   const primary = [];
+  if (!personAtAnswersStage(person)) {
+    return primary;
+  }
   const invite = personCurrentInvite(person, invites);
   if (invite?.url && inviteActions?.copyLink) {
     primary.push({ children: t('copyLink'), onClick: () => inviteActions.copyLink(invite) });
@@ -264,8 +270,8 @@ export const PersonFlowPanel = ({ t, title, extra, persons, personFlows, invites
               }
               return [{ key: `group:${milestone.key}`, isGroup: true, label: milestone.label, progress: milestone.progress }, ...milestone.stages];
             })
-            // 标题栏保留「获取结果 / 录入答卷」；时间线当前行改挂复制链接 / 重发，并保留退回等 secondary
-            .map(stage => (stage.key === current.active?.key ? { ...stage, primary: invitePrimary } : stage))}
+            // 仅答卷类阶段（action=answers）才把当前行改挂复制链接/重发；个人评估、更新评估、生成能力声明等一律保留自身操作
+            .map(stage => (stage.key === current.active?.key && stage.action === 'answers' ? { ...stage, primary: invitePrimary } : stage))}
         />
         <StageResultPanel key={person.id} t={t} stages={current.milestones.flatMap(milestone => milestone.stages)} />
       </div>
