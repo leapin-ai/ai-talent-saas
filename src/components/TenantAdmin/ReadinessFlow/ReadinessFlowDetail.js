@@ -257,7 +257,10 @@ const ReadinessFlowDetail = createWithRemoteLoader({
             footer: null,
             children: (
               <StageDataView
-                versions={[...versions].sort((a, b) => b.version - a.version)}
+                versions={[...versions].sort((a, b) => {
+                  const byName = String(a.personName || '').localeCompare(String(b.personName || ''), 'zh');
+                  return byName || b.version - a.version;
+                })}
                 call={call}
                 api={api}
                 restorable={restorable}
@@ -405,7 +408,7 @@ const ReadinessFlowDetail = createWithRemoteLoader({
     }
     const { run, persons, stageData, invites, confirmMails = [], flow, allPersonsDone } = detail;
     const canTrigger = !persons.length || allPersonsDone;
-    const stageProps = { t, run, rows: stageData, invites, canTrigger, actions };
+    const stageProps = { t, run, persons, rows: stageData, invites, canTrigger, actions };
     const currentInvites = invites.filter(item => item.isCurrent);
     const doneCount = persons.filter(item => item.stage === 'done').length;
 

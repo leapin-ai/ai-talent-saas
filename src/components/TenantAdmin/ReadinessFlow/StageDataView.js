@@ -167,7 +167,13 @@ const StageDataView = createWithRemoteLoader({
         status: item.data?.error ? 'error' : 'finish'
       }));
       const tabs = [
-        withResult ? { key: 'result', label: t('result.tab'), children: <StageResult stage={detail.stage} output={detail.output} input={detail.input} questionnaire={detail.questionnaire} /> } : null,
+        withResult
+          ? {
+              key: 'result',
+              label: t('result.tab'),
+              children: <StageResult stage={detail.stage} output={detail.output} input={detail.input} questionnaire={detail.questionnaire} personName={detail.personName || versionOf(detail.id)?.personName} />
+            }
+          : null,
         { key: 'output', label: withResult ? t('result.raw') : t('output'), children: <JsonBlock value={detail.output} /> },
         { key: 'input', label: t('input'), children: <JsonBlock value={detail.input} /> },
         {
@@ -223,7 +229,12 @@ const StageDataView = createWithRemoteLoader({
               <div className={style.detailHead}>
                 <div className={style.detailHeadline}>
                   <div className={style.detailTitleRow}>
-                    <span className={style.detailTitle}>{`v${detail.version}`}</span>
+                    <span className={style.detailTitle}>
+                      {(() => {
+                        const personLabel = detail.personName || versionOf(detail.id)?.personName;
+                        return personLabel ? `${personLabel} · v${detail.version}` : `v${detail.version}`;
+                      })()}
+                    </span>
                     {tagsOf(detail)}
                   </div>
                   <div className={style.detailMeta}>
@@ -274,7 +285,7 @@ const StageDataView = createWithRemoteLoader({
                 <li key={item.id}>
                   <button type="button" role="tab" aria-selected={selected} className={classnames(style.versionItem, { [style.versionSelected]: selected })} onClick={() => setSelectedId(String(item.id))}>
                     <span className={style.versionHead}>
-                      <span className={style.versionNo}>{`v${item.version}`}</span>
+                      <span className={style.versionNo}>{item.personName ? `${item.personName} · v${item.version}` : `v${item.version}`}</span>
                       {tagsOf(item)}
                     </span>
                     <span className={style.versionNote}>
