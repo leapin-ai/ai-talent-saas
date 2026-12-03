@@ -2,7 +2,7 @@ import dayjs from 'dayjs';
 import { useIntl } from '@kne/react-intl';
 import SendFormInner, { buildSendBody } from './SendFormInner';
 import SendResult from './SendResult';
-import { flowLanguage, notifyError } from './common';
+import { flowLanguage, notifyError, questionnaireLanguage } from './common';
 
 /** 创建时存的 managerRecipients → 发送表单：有租户用户进组织选择，仅邮箱进手动行 */
 const plannedManagerFields = recipients => {
@@ -39,7 +39,7 @@ const useSendReadiness = ({ useFormModal, useModal, call, api, onDone }) => {
 
     const data = {
       kind,
-      language: flowLanguage(runs.map(run => run.language)),
+      language: flowLanguage(runs.map(run => questionnaireLanguage(run, kind))),
       deadline: defaultDeadline,
       participants: [],
       members: kind === 'manager' ? null : [],

@@ -12,8 +12,26 @@ module.exports = ({ DataTypes, definePrimaryType, options }) => {
       },
       language: {
         type: DataTypes.ENUM('zh-CN', 'en-US'),
-        comment: '语言',
+        comment: '兼容旧字段：同步为报告语言',
         defaultValue: 'zh-CN'
+      },
+      managerQuestionnaireLanguage: {
+        type: DataTypes.ENUM('zh-CN', 'en-US'),
+        comment: '经理问卷语言',
+        defaultValue: 'zh-CN',
+        allowNull: false
+      },
+      employeeQuestionnaireLanguage: {
+        type: DataTypes.ENUM('zh-CN', 'en-US'),
+        comment: '员工问卷语言',
+        defaultValue: 'zh-CN',
+        allowNull: false
+      },
+      reportLanguage: {
+        type: DataTypes.ENUM('zh-CN', 'en-US'),
+        comment: '报告语言（中间分析阶段共用）',
+        defaultValue: 'zh-CN',
+        allowNull: false
       },
       jd: {
         type: DataTypes.TEXT,
