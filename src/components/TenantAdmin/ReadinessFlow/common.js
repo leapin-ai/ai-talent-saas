@@ -76,6 +76,20 @@ export const flowLanguage = (...values) => {
   return 'zh-CN';
 };
 
+/** 按问卷 kind 取创建时保存的问卷语言；缺省回退 language / reportLanguage */
+export const questionnaireLanguage = (run, kind) => {
+  if (!run) {
+    return 'zh-CN';
+  }
+  if (kind === 'manager') {
+    return flowLanguage(run.managerQuestionnaireLanguage, run.language, run.reportLanguage);
+  }
+  if (kind === 'staff' || kind === 'reassess') {
+    return flowLanguage(run.employeeQuestionnaireLanguage, run.language, run.reportLanguage);
+  }
+  return flowLanguage(run.reportLanguage, run.language);
+};
+
 /** 列表阶段筛选：与 Role 主流程 stage 一致 */
 export const ROLE_STAGE_FILTER_OPTIONS = [
   'draft',

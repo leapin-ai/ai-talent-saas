@@ -25,7 +25,9 @@ const useStartReadiness = ({ formModal, ajax, apis, orgListApi, userListApi }) =
         formProps: {
           data: {
             positionId: String(position.id),
-            language: systemLanguage,
+            managerQuestionnaireLanguage: systemLanguage,
+            employeeQuestionnaireLanguage: systemLanguage,
+            reportLanguage: systemLanguage,
             hasStaffQuestionnaire: true,
             roleName: position.name || '',
             jd: buildJdFromPosition(position),
@@ -36,13 +38,17 @@ const useStartReadiness = ({ formModal, ajax, apis, orgListApi, userListApi }) =
           },
           onSubmit: async formData => {
             try {
+              const reportLanguage = formData.reportLanguage || systemLanguage;
               const { data: res } = await ajax(
                 Object.assign({}, apis.startReadiness, {
                   data: {
                     positionId: String(position.id),
                     roleName: String(formData.roleName || '').trim(),
                     jd: String(formData.jd || '').trim(),
-                    language: formData.language,
+                    language: reportLanguage,
+                    managerQuestionnaireLanguage: formData.managerQuestionnaireLanguage || systemLanguage,
+                    employeeQuestionnaireLanguage: formData.employeeQuestionnaireLanguage || systemLanguage,
+                    reportLanguage,
                     hasStaffQuestionnaire: !!formData.hasStaffQuestionnaire,
                     managers: pickCreateManagers(formData),
                     employees: formData.hasStaffQuestionnaire ? pickCreateEmployees(formData) : []

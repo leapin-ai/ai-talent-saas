@@ -58,10 +58,36 @@ const requireOutput = (value, message) => {
   return value;
 };
 
+const LANG_VALUES = ['zh-CN', 'en-US'];
+
+const normalizeLang = (value, fallback = 'zh-CN') => (LANG_VALUES.includes(value) ? value : fallback);
+
+/** 旧 run 仅有 language 时，三字段均回退到 language */
+const resolveRunLanguages = run => {
+  const legacy = normalizeLang(run?.language);
+  return {
+    manager: normalizeLang(run?.managerQuestionnaireLanguage, legacy),
+    employee: normalizeLang(run?.employeeQuestionnaireLanguage, legacy),
+    report: normalizeLang(run?.reportLanguage, legacy)
+  };
+};
+
+/** 问卷 kind → 对应问卷语言；其它场景用报告语言 */
+const languageForKind = (run, kind) => {
+  const langs = resolveRunLanguages(run);
+  if (kind === 'manager') {
+    return langs.manager;
+  }
+  if (kind === 'staff' || kind === 'reassess') {
+    return langs.employee;
+  }
+  return langs.report;
+};
+
 const catalogOf = ({ run, get }) => {
   const source = get('revise') || get('draft');
   requireOutput(source, '缺少任务清单（draft/revise 尚未完成）');
-  return Object.assign({ language: run.language }, unwrap(source));
+  return Object.assign({ language: resolveRunLanguages(run).report }, unwrap(source));
 };
 
 /** form-creator schema：须含 blocks 数组（经理/员工/补充问卷统一落在 questionnaire） */
@@ -172,7 +198,11 @@ const assessCompletion = output => {
   return value == null || !Number.isFinite(pct) ? null : pct;
 };
 
-const personBase = ({ run, person }) => ({ language: run.language, person_id: String(person.id), role_id: String(run.id) });
+const personBase = ({ run, person, language }) => ({
+  language: language || resolveRunLanguages(run).employee,
+  person_id: String(person.id),
+  role_id: String(run.id)
+});
 
 /** 发布任务类型：不调 Readiness 上游，而是把确认后的问卷写入 AI 面试（建题、转数字人、建项目并开启） */
 const PUBLISH_TASK_TYPE = 'ReadinessPublish';
@@ -188,20 +218,20 @@ const publishParams = kind => ctx => {
   const confirm = requireOutput(ctx.get(info.confirmStage, personId), '缺少问卷确认信息');
   requireOutput(confirm.deadline, '确认信息缺少问卷截止日期');
   requireOutput(confirm.digitalId, '确认信息缺少数字人，请回退到“确认问卷”重新确认并选择数字人');
-  return { kind, roleName: ctx.run.roleName, language: ctx.run.language, deadline: confirm.deadline, digitalId: String(confirm.digitalId), questionnaireVersion: confirm.questionnaireVersion ?? null, questionnaire, interview };
+  return { kind, roleName: ctx.run.roleName, language: languageForKind(ctx.run, kind), deadline: confirm.deadline, digitalId: String(confirm.digitalId), questionnaireVersion: confirm.questionnaireVersion ?? null, questionnaire, interview };
 };
 
 const roleDefs = {
   draft: {
     mode: 'auto',
     path: '/role/draft',
-    buildParams: ({ run }) => ({ language: run.language, jd: run.jd, role_id: String(run.id), job_title: run.roleName }),
+    buildParams: ({ run }) => ({ language: resolveRunLanguages(run).report, jd: run.jd, role_id: String(run.id), job_title: run.roleName }),
     next: () => 'manager_questionnaire'
   },
   manager_questionnaire: {
     mode: 'auto',
     path: '/role/question/manager',
-    buildParams: ctx => ({ language: ctx.run.language, catalog: catalogOf(ctx) }),
+    buildParams: ctx => ({ language: resolveRunLanguages(ctx.run).manager, catalog: catalogOf(ctx) }),
     next: () => 'manager_confirm'
   },
   manager_confirm: { mode: 'manual', action: 'confirm', next: () => 'manager_publish' },
@@ -216,7 +246,7 @@ const roleDefs = {
       const { questionnaire, interview } = questionnaireOf(requireOutput(ctx.get('manager_questionnaire'), '缺少经理问卷'));
       const answersOutput = requireOutput(ctx.get('manager_answers'), '缺少经理答卷');
       return {
-        language: ctx.run.language,
+        language: resolveRunLanguages(ctx.run).manager,
         person_id: `manager:${ctx.run.id}`,
         role_id: String(ctx.run.id),
         catalog: catalogOf(ctx),
@@ -233,10 +263,11 @@ const roleDefs = {
     mode: 'auto',
     path: '/role/revise',
     buildParams: ctx => {
+      const reportLang = resolveRunLanguages(ctx.run).report;
       const { questionnaire, interview } = questionnaireOf(requireOutput(ctx.get('manager_questionnaire'), '缺少经理问卷'));
       return {
-        language: ctx.run.language,
-        catalog: Object.assign({ language: ctx.run.language }, unwrap(requireOutput(ctx.get('draft'), '缺少 draft 结果'))),
+        language: reportLang,
+        catalog: Object.assign({ language: reportLang }, unwrap(requireOutput(ctx.get('draft'), '缺少 draft 结果'))),
         questionnaire,
         interview,
         answers: answersOf(ctx.get('manager_answers'))
@@ -247,7 +278,7 @@ const roleDefs = {
   staff_questionnaire: {
     mode: 'auto',
     path: '/role/question/staff',
-    buildParams: ctx => ({ language: ctx.run.language, catalog: catalogOf(ctx) }),
+    buildParams: ctx => ({ language: resolveRunLanguages(ctx.run).employee, catalog: catalogOf(ctx) }),
     next: () => 'staff_confirm'
   },
   staff_confirm: { mode: 'manual', action: 'confirm', next: () => 'staff_publish' },
@@ -257,14 +288,14 @@ const roleDefs = {
   recall: {
     mode: 'auto',
     path: '/role/recall',
-    buildParams: ctx => ({ language: ctx.run.language, tasks: tasksBrief(catalogOf(ctx)), role_name: ctx.run.roleName }),
+    buildParams: ctx => ({ language: resolveRunLanguages(ctx.run).report, tasks: tasksBrief(catalogOf(ctx)), role_name: ctx.run.roleName }),
     next: () => 'skills'
   },
   skills: {
     mode: 'auto',
     path: '/role/skills',
     buildParams: ctx => ({
-      language: ctx.run.language,
+      language: resolveRunLanguages(ctx.run).report,
       catalog: catalogOf(ctx),
       internal: [...asArray(unwrap(ctx.get('manager_claims')).internal), ...ctx.persons.flatMap(person => asArray(unwrap(ctx.get('claims', person.id)).internal))],
       external: asArray(unwrap(requireOutput(ctx.get('recall'), '缺少外部证据（recall 尚未完成）')).external)
@@ -275,7 +306,7 @@ const roleDefs = {
     mode: 'auto',
     path: '/role/forecast',
     buildParams: ctx => ({
-      language: ctx.run.language,
+      language: resolveRunLanguages(ctx.run).report,
       tasks: asArray(catalogOf(ctx).tasks),
       role_name: ctx.run.roleName,
       role_id: String(ctx.run.id),
@@ -292,7 +323,7 @@ const roleDefs = {
     buildParams: ctx => {
       const forecast = unwrap(requireOutput(ctx.get('forecast'), '缺少岗位预测（forecast 尚未完成）'));
       const skills = unwrap(requireOutput(ctx.get('skills'), '缺少技能演进（skills 尚未完成）'));
-      return Object.assign(personBase(ctx), {
+      return Object.assign(personBase({ ...ctx, language: resolveRunLanguages(ctx.run).report }), {
         tasks: asArray(forecast.tasks),
         assess: unwrap(requireOutput(latestAssess(ctx.get, ctx.person.id), '缺少个人评估')),
         // 技能演进产出字段是 task_skills；skills/tasks 仅作兼容兜底（空数组不算有值）
@@ -308,7 +339,7 @@ const roleDefs = {
     buildParams: ctx => {
       const forecast = unwrap(requireOutput(ctx.get('forecast'), '缺少岗位预测（forecast 尚未完成）'));
       return {
-        language: ctx.run.language,
+        language: resolveRunLanguages(ctx.run).report,
         tasks: asArray(forecast.tasks),
         role_name: ctx.run.roleName,
         role_id: String(ctx.run.id),
@@ -546,6 +577,8 @@ module.exports = {
   ROLE_STAGES,
   PERSON_STAGES,
   QUESTIONNAIRE_KINDS,
+  resolveRunLanguages,
+  languageForKind,
   unwrap,
   isFormCreatorSchema,
   questionnaireOf,

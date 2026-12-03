@@ -53,12 +53,18 @@ export const buildJdFromPosition = position =>
     .filter(Boolean)
     .join('\n\n');
 
+const LANG_OPTIONS = localeFormatMessage => [
+  { label: localeFormatMessage({ id: 'tenantAdmin.readiness.languageZhCN' }), value: 'zh-CN' },
+  { label: localeFormatMessage({ id: 'tenantAdmin.readiness.languageEnUS' }), value: 'en-US' }
+];
+
 /**
  * 新建 / 启动 / 岗位重建 共用表单。
  * - 默认：可选岗位来源（已有 / 新建 Role）+ 岗位下拉（Admin 新建流程）
  * - fixedPosition：隐藏来源与岗位选择，默认当前岗位（租户岗位列表「启动」「岗位重建」）
  * - orgApi / userApi：租户侧传入会话内接口；缺省则走 Admin 的 tenantAdmin 接口并带 tenantId
  * - 经理 / 员工均支持组织选择 + 手动添加（经理选中组织后隐藏手动添加）
+ * - 三语言默认由外层 form data 注入系统语言；选岗位不覆盖
  */
 const CreateFormInner = createWithRemoteLoader({
   modules: ['components-core:FormInfo', 'components-core:Global@usePreset', 'components-admin:Tenant@TenantUserSelect']
@@ -78,6 +84,7 @@ const CreateFormInner = createWithRemoteLoader({
     const isNewRole = !locked && formData?.sourceType === 'new';
     const managerPicked = hasManagerPicked(formData?.managers);
     const showManagerManual = !managerPicked;
+    const langOptions = LANG_OPTIONS(formatMessage);
 
     // 锁定岗位时回填名称 / JD，保证只读区有值
     useEffect(() => {
@@ -115,9 +122,9 @@ const CreateFormInner = createWithRemoteLoader({
       if (!position) {
         return;
       }
+      // 选岗位只回填名称 / JD，不覆盖三语言（默认系统语言）
       openApi.setFields(
         [
-          { name: 'language', value: position.language || 'zh-CN' },
           { name: 'roleName', value: position.name || '' },
           { name: 'jd', value: buildJdFromPosition(position) }
         ],
@@ -171,29 +178,44 @@ const CreateFormInner = createWithRemoteLoader({
             isNewRole ? <SuperSelectTree name="tenantOrgId" label={t('department')} rule="REQ" api={resolvedOrgApi} valueKey="id" labelKey="name" single interceptor="object-output-value" /> : null,
             <Input name="roleName" label={t('roleName')} rule={locked ? undefined : 'REQ'} placeholder={t('roleNamePlaceholder')} disabled={locked} />,
             <TextArea name="jd" label={t('jd')} rule={locked ? undefined : 'REQ'} placeholder={t('jdPlaceholder')} autoSize={{ minRows: 4, maxRows: 12 }} disabled={locked} />,
-            <TenantUserSelect name="managers" label={t('selectManagers')} single userStatus="open" orgApi={resolvedOrgApi} userApi={resolvedUserApi} height={360} showSelectedFooter />,
-            <Typography.Text type="secondary">{t('managerRecipientTip')}</Typography.Text>
+            <Select name="reportLanguage" label={t('reportLanguage')} rule="REQ" options={langOptions} />
           ].filter(Boolean)}
         />
-        {showManagerManual ? (
-          <TableList
-            title={t('addManagers')}
-            name="manualManagers"
-            minLength={0}
-            maxLength={1}
-            list={[<Input name="name" label={t('participantName')} rule="LEN-0-100" />, <Input name="email" label={t('participantEmail')} rule="EMAIL LEN-0-100" />]}
-          />
-        ) : null}
         <FormInfo
+          title={t('managerGroup')}
+          column={1}
+          list={[
+            <Select name="managerQuestionnaireLanguage" label={t('managerQuestionnaireLanguage')} rule="REQ" options={langOptions} />,
+            <TenantUserSelect name="managers" label={t('selectManagers')} single userStatus="open" orgApi={resolvedOrgApi} userApi={resolvedUserApi} height={360} showSelectedFooter />,
+            <Typography.Text type="secondary">{t('managerRecipientTip')}</Typography.Text>,
+            showManagerManual ? (
+              <TableList
+                title={t('addManagers')}
+                name="manualManagers"
+                minLength={0}
+                maxLength={1}
+                list={[<Input name="name" label={t('participantName')} rule="LEN-0-100" />, <Input name="email" label={t('participantEmail')} rule="EMAIL LEN-0-100" />]}
+              />
+            ) : null
+          ].filter(Boolean)}
+        />
+        <FormInfo
+          title={t('employeeGroup')}
           column={1}
           list={[
             <Switch name="hasStaffQuestionnaire" label={t('hasStaffQuestionnaire')} />,
-            formData?.hasStaffQuestionnaire ? <TenantUserSelect name="employees" label={t('selectEmployees')} single={false} userStatus="open" orgApi={resolvedOrgApi} userApi={resolvedUserApi} height={360} showSelectedFooter /> : null
+            formData?.hasStaffQuestionnaire ? <Select name="employeeQuestionnaireLanguage" label={t('employeeQuestionnaireLanguage')} rule="REQ" options={langOptions} /> : null,
+            formData?.hasStaffQuestionnaire ? <TenantUserSelect name="employees" label={t('selectEmployees')} single={false} userStatus="open" orgApi={resolvedOrgApi} userApi={resolvedUserApi} height={360} showSelectedFooter /> : null,
+            formData?.hasStaffQuestionnaire ? (
+              <TableList
+                title={t('addEmployees')}
+                name="manualEmployees"
+                minLength={0}
+                list={[<Input name="name" label={t('participantName')} rule="LEN-0-100" />, <Input name="email" label={t('participantEmail')} rule="EMAIL LEN-0-100" />]}
+              />
+            ) : null
           ].filter(Boolean)}
         />
-        {formData?.hasStaffQuestionnaire ? (
-          <TableList title={t('addEmployees')} name="manualEmployees" minLength={0} list={[<Input name="name" label={t('participantName')} rule="LEN-0-100" />, <Input name="email" label={t('participantEmail')} rule="EMAIL LEN-0-100" />]} />
-        ) : null}
       </Flex>
     );
   })
