@@ -1451,9 +1451,7 @@ module.exports = fp(async (fastify, options) => {
       if (plan.personStages.includes('reassess_send')) {
         await invalidateInvites({ run, kinds: ['reassess'], personId: person.id });
       }
-      if (plan.personStages.includes('answers')) {
-        await invalidateInvites({ run, kinds: ['staff'], personId: person.id });
-      }
+      // 退回到 answers 时保留员工邀请：与经理退回到 manager_answers 一致，便于同步答卷或按原邀请重发；作废邀请只走「重新回答」
       if (plan.roleStageTarget) {
         await supersede({ runId: run.id, stages: plan.roleStages, allPersons: true });
         await run.update({ stage: plan.roleStageTarget });
@@ -1534,6 +1532,7 @@ module.exports = fp(async (fastify, options) => {
   /**
    * 重新回答：作废当前答卷并回退到发送阶段，再按原邀请收件人自动重发（无需人工再点发送）。
    * manager / staff / reassess 均支持；收件人取自当前有效邀请。
+   * 退回到答卷阶段后即使尚无当前答卷，也可按原邀请重发，避免流程卡死。
    */
   const reanswer = async ({ tenantId, userId }, { runId, kind, personId }) => {
     const info = QUESTIONNAIRE_KINDS[kind];
@@ -1543,16 +1542,10 @@ module.exports = fp(async (fastify, options) => {
     const run = await findRun({ tenantId, id: runId });
     if (kind === 'manager') {
       assertRoleStage(run, info.answersStage);
-      if (!(await hasCurrentAnswers({ run, stage: info.answersStage }))) {
-        throw new Error('尚未回收到经理答卷，不能重新回答');
-      }
     } else {
       const person = await findPerson({ run, personId });
       if (person.stage !== info.answersStage) {
         throw new Error(`参与人当前阶段为 ${person.stage}，不能重新回答`);
-      }
-      if (!(await hasCurrentAnswers({ run, stage: info.answersStage, personId: person.id }))) {
-        throw new Error('尚未回收到该参与人的答卷，不能重新回答');
       }
     }
 
