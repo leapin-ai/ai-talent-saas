@@ -1,5 +1,5 @@
 import dayjs from 'dayjs';
-import { ROLE_STAGE_FILTER_OPTIONS, STAGE_KIND, stageIndexOf } from './common';
+import { ROLE_STAGE_FILTER_OPTIONS, STAGE_KIND, formatAnswersBlockers, stageIndexOf } from './common';
 import { hasInlineResult } from './StageResult';
 
 /** Role 是否已到达员工问卷发送（及之后）：此前参与人仍停在 pending，不算「等待人工」 */
@@ -90,6 +90,7 @@ export const buildStageRows = ({ t, scope, stages, currentStage, person, run, ro
 
       const primary = [];
       const secondary = [];
+      let answersBlockReason = '';
       if (isCurrent && stage.action === 'confirm') {
         primary.push({ children: t('confirmQuestionnaire'), onClick: () => actions.confirm({ kind, personId }) });
         primary.push({ children: t('editQuestionnaire'), onClick: () => actions.editQuestionnaire({ kind, personId }) });
@@ -102,12 +103,15 @@ export const buildStageRows = ({ t, scope, stages, currentStage, person, run, ro
       }
       if (isCurrent && stage.action === 'answers') {
         // 视频/访谈未齐套时不展示「确认下一步」，改用同步；经理与员工/补充问卷同一套交互
-        const succeeded = current.filter(item => item.status === 'succeeded');
-        const hasSucceeded = succeeded.length > 0;
-        const answersReady = hasSucceeded && succeeded.some(item => item.answersReady === true);
+        const succeededRows = current.filter(item => item.status === 'succeeded');
+        const hasSucceeded = succeededRows.length > 0;
+        const answersReady = hasSucceeded && succeededRows.some(item => item.answersReady === true);
         if (answersReady) {
           primary.push({ children: t('confirmNextStage'), onClick: () => actions.advanceAnswers({ kind, personId }) });
           primary.push({ children: t('reanswer'), onClick: () => actions.reanswer({ kind, personId }) });
+        } else {
+          const blockers = hasSucceeded ? succeededRows.find(item => item.answersReady !== true)?.answersBlockers || succeededRows[0]?.answersBlockers || [] : [{ code: 'no_answers' }];
+          answersBlockReason = formatAnswersBlockers(t, blockers.length ? blockers : [{ code: 'incomplete' }]);
         }
         primary.push({ children: t('syncAnswers'), onClick: actions.fetchResult });
         primary.push({ children: t('enterAnswers'), onClick: () => actions.openAnswers({ kind, personId }) });
@@ -166,6 +170,9 @@ export const buildStageRows = ({ t, scope, stages, currentStage, person, run, ro
         if (targets.length) {
           const answered = targets.filter(item => item.status === 'answered' && item.collectionComplete !== false).length;
           facts.push(t('summary.inviteProgress', { answered, total: targets.length }));
+        }
+        if (answersBlockReason) {
+          facts.push(t('answersBlockReason', { reason: answersBlockReason }));
         }
       }
       if (state === 'done' && stage.mode === 'auto' && succeeded) {
