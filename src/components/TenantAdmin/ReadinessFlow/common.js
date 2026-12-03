@@ -85,6 +85,8 @@ export const inviteExpired = invite => ['sent', 'failed'].includes(invite?.statu
 /** 流程语言的展示名 */
 export const LANGUAGE_LABEL = { 'zh-CN': '中文', 'en-US': 'English' };
 
+export const languageDisplay = code => LANGUAGE_LABEL[code] || code || '-';
+
 /** 取流程语言作邮件/页面默认值；非法或缺省回退 zh-CN */
 export const flowLanguage = (...values) => {
   for (const value of values) {
@@ -113,6 +115,19 @@ export const questionnaireLanguage = (run, kind) => {
     return flowLanguage(run.employeeQuestionnaireLanguage, run.language, run.reportLanguage);
   }
   return flowLanguage(run.reportLanguage, run.language);
+};
+
+/**
+ * 详情/卡片 meta：经理问卷、员工问卷（开启时）、报告语言文案片段。
+ * t 为 tenantAdmin.readiness.* formatMessage 包装。
+ */
+export const runLanguageMetaParts = (run, t) => {
+  const parts = [t('langMetaManager', { lang: languageDisplay(questionnaireLanguage(run, 'manager')) })];
+  if (run?.hasStaffQuestionnaire !== false) {
+    parts.push(t('langMetaEmployee', { lang: languageDisplay(questionnaireLanguage(run, 'staff')) }));
+  }
+  parts.push(t('langMetaReport', { lang: languageDisplay(questionnaireLanguage(run)) }));
+  return parts;
 };
 
 /** 列表阶段筛选：与 Role 主流程 stage 一致 */
