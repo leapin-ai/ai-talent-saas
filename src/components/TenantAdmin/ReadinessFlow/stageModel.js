@@ -108,11 +108,12 @@ export const buildStageRows = ({ t, scope, stages, currentStage, person, run, ro
         const answersReady = hasSucceeded && succeededRows.some(item => item.answersReady === true);
         if (answersReady) {
           primary.push({ children: t('confirmNextStage'), onClick: () => actions.advanceAnswers({ kind, personId }) });
-          primary.push({ children: t('reanswer'), onClick: () => actions.reanswer({ kind, personId }) });
         } else {
           const blockers = hasSucceeded ? succeededRows.find(item => item.answersReady !== true)?.answersBlockers || succeededRows[0]?.answersBlockers || [] : [{ code: 'no_answers' }];
           answersBlockReason = formatAnswersBlockers(t, blockers.length ? blockers : [{ code: 'incomplete' }]);
         }
+        // 退回后无当前答卷也可按原邀请重发，避免只能同步却无处可发
+        primary.push({ children: t('reanswer'), onClick: () => actions.reanswer({ kind, personId }) });
         primary.push({ children: t('syncAnswers'), onClick: actions.fetchResult });
         primary.push({ children: t('enterAnswers'), onClick: () => actions.openAnswers({ kind, personId }) });
       }
