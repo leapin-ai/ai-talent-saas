@@ -42,7 +42,7 @@ test('经理答卷后走 /person/claims 生成能力声明，再进入 revise', 
       'manager_answers|': { answers: { Q1: 'A' }, profileData: { name: '经理', projects: [{ name: 'P' }] } }
     })
   });
-  assert.equal(params.respondent_type, 'manager');
+  assert.equal(params.respondent_type, 'line_manager');
   assert.equal(params.person_id, 'manager:1');
   assert.deepEqual(params.answers, { Q1: 'A' });
   assert.match(params.materials.projects, /P/);

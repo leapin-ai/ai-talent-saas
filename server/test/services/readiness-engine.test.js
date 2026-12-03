@@ -636,7 +636,7 @@ test('无员工问卷：人工确认/发送/答卷 → revise → 触发报告 �
     await h.settle();
     // 经理答卷后先走与员工相同的 /person/claims，再 revise
     const claims = h.received.find(item => item.path === '/person/claims');
-    assert.equal(claims.body.respondent_type, 'manager');
+    assert.equal(claims.body.respondent_type, 'line_manager');
     assert.deepEqual(claims.body.answers, { 1: 'a' });
     const revise = h.received.find(item => item.path === '/role/revise');
     assert.deepEqual(revise.body.answers, { 1: 'a' });
