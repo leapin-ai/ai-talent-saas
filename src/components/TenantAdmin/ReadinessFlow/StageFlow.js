@@ -385,7 +385,7 @@ export const PersonOverview = ({ t, persons, personFlows, invites = [], inviteAc
             </span>
             <span className={style.overviewStage}>{t('overview.stage')}</span>
             <span className={style.overviewProgress}>{t('overview.progress')}</span>
-            <span>{t('completion')}</span>
+            <span className={style.overviewCompletion}>{t('completion')}</span>
             <span className={style.overviewActions} />
           </div>
           {rows.map(({ person, flow, state, percent, primary }) => (
@@ -405,7 +405,7 @@ export const PersonOverview = ({ t, persons, personFlows, invites = [], inviteAc
                 <Progress percent={percent} size="small" showInfo={false} status={state === 'failed' ? 'exception' : undefined} />
                 <span className={style.detailMeta}>{percent}%</span>
               </span>
-              <span>{person.profileCompletionPct == null ? '-' : `${person.profileCompletionPct}%`}</span>
+              <span className={style.overviewCompletion}>{person.profileCompletionPct == null ? '-' : `${person.profileCompletionPct}%`}</span>
               <span className={style.overviewActions}>{primary.length ? <StageActions primary={primary} /> : null}</span>
             </div>
           ))}
