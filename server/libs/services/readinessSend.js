@@ -2,7 +2,7 @@ const fp = require('fastify-plugin');
 const dayjs = require('dayjs');
 const utc = require('dayjs/plugin/utc');
 const timezone = require('dayjs/plugin/timezone');
-const { QUESTIONNAIRE_KINDS, inviteDeleteBlock, materialsFromProfileData, expectedInterviewCountOf, answersCollectionReady } = require('../utils/readiness-stages');
+const { QUESTIONNAIRE_KINDS, inviteDeleteBlock, materialsFromProfileData, expectedInterviewCountOf, answersCollectionReady, languageForKind } = require('../utils/readiness-stages');
 const { createAdapter, NOT_READY_MESSAGE } = require('../utils/readiness-interview-adapter');
 const { getApiBase } = require('../utils/aiInterviewOpenApi');
 const { normalizeRecipients, groupItemsByEmail, isValidEmail } = require('../utils/readiness-send');
@@ -437,7 +437,7 @@ module.exports = fp(async (fastify, options) => {
                 email: target.email,
                 projectId,
                 projectName: run.roleName || '',
-                language: run.language || mailLanguage,
+                language: languageForKind(run, kind) || mailLanguage,
                 expiresAt: runExpires
               });
               url = collect.inviteUrl;
@@ -604,9 +604,9 @@ module.exports = fp(async (fastify, options) => {
     }
   };
 
-  /** 重发邮件语言：优先邀请上记录的上次发送语言，其次流程语言，最后才用入参（避免 UI 未传时默认成中文） */
+  /** 重发邮件语言：优先邀请上记录的上次发送语言，其次问卷 kind 对应语言，最后才用入参（避免 UI 未传时默认成中文） */
   const resendMailLanguage = (invite, run, language) => {
-    const candidates = [invite?.language, run?.language, language];
+    const candidates = [invite?.language, languageForKind(run, invite?.kind), run?.language, language];
     return candidates.find(item => MAIL_LANGUAGES.includes(item)) || 'zh-CN';
   };
 

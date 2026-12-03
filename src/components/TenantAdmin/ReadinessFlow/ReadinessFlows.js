@@ -11,7 +11,7 @@ import useConfirmReadiness from './useConfirmReadiness';
 import FlowCard from './FlowCard';
 import flowsStyle from './flows.module.scss';
 import { batchOpLabel, collectBatchOps } from './batchOps';
-import { LANGUAGE_LABEL, ROLE_STAGE_FILTER_OPTIONS, STATUS_COLOR, notifyError, useReadinessCall } from './common';
+import { LANGUAGE_LABEL, ROLE_STAGE_FILTER_OPTIONS, STATUS_COLOR, notifyError, questionnaireLanguage, useReadinessCall } from './common';
 
 const POLL_INTERVAL = 8000;
 
@@ -31,7 +31,8 @@ const ReadinessFlows = createWithRemoteLoader({
     const [usePreset, TablePage, Table, Filter, useFormModal, useModal, useConfirmModal] = remoteModules;
     const { SuperSelectFilterItem } = Filter.fields;
     const { apis, ajax } = usePreset();
-    const { formatMessage } = useIntl();
+    const { formatMessage, locale } = useIntl();
+    const systemLanguage = locale === 'zh-CN' ? 'zh-CN' : 'en-US';
     const call = useReadinessCall(ajax, { tenantId: adminTenantId });
     const api = apis.talentSaas.tenantAdmin.readiness;
     const formModal = useFormModal();
@@ -148,7 +149,7 @@ const ReadinessFlows = createWithRemoteLoader({
         const runId = String(item.id);
         const personId = todo.personId || undefined;
         if (type === 'confirm') {
-          await openConfirm({ runId, kind, personId, language: item.language });
+          await openConfirm({ runId, kind, personId, language: questionnaireLanguage(item, kind) });
           return;
         }
         if (type === 'send') {
@@ -217,7 +218,7 @@ const ReadinessFlows = createWithRemoteLoader({
               runId: item.id,
               kind,
               personId: todo.personId || undefined,
-              language: item.language
+              language: questionnaireLanguage(item, kind)
             }))
           });
           return;
@@ -278,7 +279,9 @@ const ReadinessFlows = createWithRemoteLoader({
           formProps: {
             data: {
               sourceType: 'existing',
-              language: 'zh-CN',
+              managerQuestionnaireLanguage: systemLanguage,
+              employeeQuestionnaireLanguage: systemLanguage,
+              reportLanguage: systemLanguage,
               hasStaffQuestionnaire: true,
               roleName: '',
               jd: '',
@@ -291,12 +294,16 @@ const ReadinessFlows = createWithRemoteLoader({
               try {
                 const isNewRole = formData.sourceType === 'new';
                 const tenantOrgId = formData.tenantOrgId && typeof formData.tenantOrgId === 'object' ? formData.tenantOrgId.id : formData.tenantOrgId;
+                const reportLanguage = formData.reportLanguage || systemLanguage;
                 const created = await call(api.create, {
                   positionId: isNewRole ? undefined : formData.positionId,
                   tenantOrgId: isNewRole ? (tenantOrgId != null ? String(tenantOrgId) : undefined) : undefined,
                   roleName: String(formData.roleName || '').trim(),
                   jd: String(formData.jd || '').trim(),
-                  language: formData.language,
+                  language: reportLanguage,
+                  managerQuestionnaireLanguage: formData.managerQuestionnaireLanguage || systemLanguage,
+                  employeeQuestionnaireLanguage: formData.employeeQuestionnaireLanguage || systemLanguage,
+                  reportLanguage,
                   hasStaffQuestionnaire: !!formData.hasStaffQuestionnaire,
                   managers: pickCreateManagers(formData),
                   employees: formData.hasStaffQuestionnaire ? pickCreateEmployees(formData) : []

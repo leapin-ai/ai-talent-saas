@@ -47,6 +47,9 @@ module.exports = fp(async (fastify, options) => {
         roleName: { type: 'string' },
         jd: { type: 'string' },
         language: { type: 'string', enum: ['zh-CN', 'en-US'] },
+        managerQuestionnaireLanguage: { type: 'string', enum: ['zh-CN', 'en-US'] },
+        employeeQuestionnaireLanguage: { type: 'string', enum: ['zh-CN', 'en-US'] },
+        reportLanguage: { type: 'string', enum: ['zh-CN', 'en-US'] },
         hasStaffQuestionnaire: { type: 'boolean' },
         employeeIds: stringArray,
         managers: {

@@ -119,13 +119,17 @@ const InviteAfterCreate = ({ FormInfo, ajax, apis, position, baseUrl, cardColor,
 
   const onSubmit = async formData => {
     try {
+      const reportLanguage = formData.reportLanguage || systemLanguage;
       const { data: res } = await ajax(
         Object.assign({}, apis.startReadiness, {
           data: {
             positionId: String(position.id),
             roleName: String(formData.roleName || position.name || '').trim(),
             jd: String(formData.jd || buildJdFromPosition(position) || '').trim(),
-            language: formData.language || position.language,
+            language: reportLanguage,
+            managerQuestionnaireLanguage: formData.managerQuestionnaireLanguage || systemLanguage,
+            employeeQuestionnaireLanguage: formData.employeeQuestionnaireLanguage || systemLanguage,
+            reportLanguage,
             hasStaffQuestionnaire: !!formData.hasStaffQuestionnaire,
             managers: pickCreateManagers(formData),
             employees: formData.hasStaffQuestionnaire ? pickCreateEmployees(formData) : []
@@ -150,7 +154,9 @@ const InviteAfterCreate = ({ FormInfo, ajax, apis, position, baseUrl, cardColor,
       className={style['form']}
       data={{
         positionId: String(position.id),
-        language: position.language || systemLanguage,
+        managerQuestionnaireLanguage: systemLanguage,
+        employeeQuestionnaireLanguage: systemLanguage,
+        reportLanguage: systemLanguage,
         hasStaffQuestionnaire: true,
         roleName: position.name || '',
         jd: buildJdFromPosition(position),

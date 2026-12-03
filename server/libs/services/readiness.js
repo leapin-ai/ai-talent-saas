@@ -14,7 +14,8 @@ const {
   inviteDeleteBlock,
   runProgress,
   runTodos,
-  isDraft423Error
+  isDraft423Error,
+  languageForKind
 } = require('../utils/readiness-stages');
 const { summarizeStageOutput } = require('../utils/readiness-summary');
 const { normalizeDeadline, digitalsOf, buildQuestionnaireSchema, countSchemaFields, isFormCreatorSchema } = require('../utils/readiness-publish');
@@ -483,7 +484,10 @@ module.exports = fp(async (fastify, options) => {
     return { id: String(run.id), status: 'canceled' };
   };
 
-  const createRun = async ({ tenantId, userId }, { positionId, tenantOrgId, language, jd, roleName, hasStaffQuestionnaire = true, employeeIds = [], managers = [], employees = [] } = {}) => {
+  const createRun = async (
+    { tenantId, userId },
+    { positionId, tenantOrgId, language, managerQuestionnaireLanguage, employeeQuestionnaireLanguage, reportLanguage, jd, roleName, hasStaffQuestionnaire = true, employeeIds = [], managers = [], employees = [] } = {}
+  ) => {
     let position = null;
     let resolvedPositionId = idOrNull(positionId);
     if (resolvedPositionId) {
@@ -501,7 +505,19 @@ module.exports = fp(async (fastify, options) => {
       throw new Error('岗位描述为空，无法生成流程');
     }
 
-    const resolvedLanguage = language === 'en-US' || language === 'zh-CN' ? language : position?.language || 'zh-CN';
+    const pickLang = (...candidates) => {
+      for (const value of candidates) {
+        if (value === 'en-US' || value === 'zh-CN') {
+          return value;
+        }
+      }
+      return null;
+    };
+    // 兼容旧入参 language；缺省不跟岗位 language（由前端默认系统语言）
+    const legacy = pickLang(language, reportLanguage, managerQuestionnaireLanguage, employeeQuestionnaireLanguage) || 'zh-CN';
+    const managerLang = pickLang(managerQuestionnaireLanguage) || legacy;
+    const employeeLang = pickLang(employeeQuestionnaireLanguage) || legacy;
+    const reportLang = pickLang(reportLanguage, language) || legacy;
 
     // 新建岗位：先落 position，再挂流程，前端岗位列表才能看见
     if (!position) {
@@ -526,7 +542,7 @@ module.exports = fp(async (fastify, options) => {
         { tenantId, userId },
         {
           name,
-          language: resolvedLanguage,
+          language: reportLang,
           tenantOrgId: orgId,
           description: jdText,
           status: 'draft',
@@ -584,7 +600,10 @@ module.exports = fp(async (fastify, options) => {
       tenantId,
       positionId: resolvedPositionId,
       roleName: name,
-      language: resolvedLanguage,
+      language: reportLang,
+      managerQuestionnaireLanguage: managerLang,
+      employeeQuestionnaireLanguage: employeeLang,
+      reportLanguage: reportLang,
       jd: jdText,
       hasStaffQuestionnaire: !!hasStaffQuestionnaire,
       managerRecipients: managerResult.resolved,
@@ -1088,7 +1107,7 @@ module.exports = fp(async (fastify, options) => {
       stage,
       editable: stage === info.confirmStage,
       version: row.version,
-      schema: buildQuestionnaireSchema({ questionnaire: schema, language: run.language }),
+      schema: buildQuestionnaireSchema({ questionnaire: schema, language: languageForKind(run, kind) }),
       interview,
       rejected,
       rejectComment: rejected ? rejectRow.output?.comment || '' : '',
@@ -1554,7 +1573,7 @@ module.exports = fp(async (fastify, options) => {
       await enterPerson(run, person, 'pending');
     }
 
-    const language = ['zh-CN', 'en-US'].includes(run.language) ? run.language : 'zh-CN';
+    const language = languageForKind(run, kind);
     // manager 按邀请邮箱重发；staff/reassess 按原参与人重发（发送逻辑用 personIds 选对象）
     const sendBody = kind === 'manager' ? { kind, runIds: [String(run.id)], recipients, language } : { kind, runIds: [String(run.id)], personIds: [String(personId)], language };
     const result = await fastify[options.name].services.readinessSend.send({ tenantId, userId }, sendBody);

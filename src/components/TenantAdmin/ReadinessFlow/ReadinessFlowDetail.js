@@ -15,7 +15,7 @@ import EditQuestionnaireFormInner from './EditQuestionnaireFormInner';
 import ResendFormInner from './ResendFormInner';
 import EnterAnswersForm, { DEFAULT_ANSWERS_JSON, loadAnswersDefaultJson, normalizeAnswersPayload } from './EnterAnswersForm';
 import { buildMilestones, buildStageRows, progressOf } from './stageModel';
-import { LANGUAGE_LABEL, STATUS_COLOR, inviteExpired, notifyError, useReadinessCall } from './common';
+import { LANGUAGE_LABEL, STATUS_COLOR, inviteExpired, notifyError, questionnaireLanguage, useReadinessCall } from './common';
 import classnames from 'classnames';
 import Section from './Section';
 import style from './style.module.scss';
@@ -279,7 +279,7 @@ const ReadinessFlowDetail = createWithRemoteLoader({
             footer: null,
             children: <ProjectPreviewView call={call} api={api} params={{ runId: String(idRef.current), kind, personId }} />
           }),
-        confirm: ({ kind, personId }) => openConfirm({ runId: String(idRef.current), kind, personId, language: detail?.language }),
+        confirm: ({ kind, personId }) => openConfirm({ runId: String(idRef.current), kind, personId, language: questionnaireLanguage(detail, kind) }),
         editQuestionnaire: async ({ kind, personId }) => {
           const runId = String(idRef.current);
           let payload;
