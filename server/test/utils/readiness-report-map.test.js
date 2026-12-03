@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { aiLevelToNum, buildPersonAnalysis, buildRolePreview, buildPositionOutlook, buildPositionTasks } = require('../../libs/utils/readiness-report-map');
+const { aiLevelToNum, mapLevelConfidence, buildPersonAnalysis, buildRolePreview, buildPositionOutlook, buildPositionTasks } = require('../../libs/utils/readiness-report-map');
 
 test('aiLevelToNum 识别 A1–A5 与 unknown', () => {
   assert.equal(aiLevelToNum('A3'), 3);
@@ -10,14 +10,31 @@ test('aiLevelToNum 识别 A1–A5 与 unknown', () => {
   assert.equal(aiLevelToNum(null), 0);
 });
 
+test('mapLevelConfidence 按 0.45 / 0.8 分档', () => {
+  assert.equal(mapLevelConfidence(0), 'low');
+  assert.equal(mapLevelConfidence(0.45), 'low');
+  assert.equal(mapLevelConfidence(0.46), 'medium');
+  assert.equal(mapLevelConfidence(0.79), 'medium');
+  assert.equal(mapLevelConfidence(0.8), 'high');
+  assert.equal(mapLevelConfidence(1), 'high');
+  assert.equal(mapLevelConfidence('high'), 'high');
+  assert.equal(mapLevelConfidence(null), null);
+});
+
 test('buildPersonAnalysis 用 forecast 任务 + assess 等级生成 skills，并在报告无差距时推导优先差距', () => {
   const analysis = buildPersonAnalysis({
     report: { result: { readiness_score: 50, where_they_stand: 'stand', months_to_close: 2, priority_gaps: [] } },
     assess: {
       result: {
         tasks: [
-          { task_id: 't1', task: 'Develop HR strategy', ai_level: 'A1', evidence: [{ title: 'e1', source: 's', summary: 'x' }] },
-          { task_id: 't2', task: 'Lead HR planning', ai_level: 'unknown' }
+          {
+            task_id: 't1',
+            task: 'Develop HR strategy',
+            ai_level: 'A1',
+            level_confidence: 0.82,
+            evidence: [{ title: 'e1', source: 's', summary: 'x' }]
+          },
+          { task_id: 't2', task: 'Lead HR planning', ai_level: 'unknown', level_confidence: 0.3 }
         ]
       }
     },
@@ -34,11 +51,11 @@ test('buildPersonAnalysis 用 forecast 任务 + assess 等级生成 skills，并
   assert.equal(analysis.summary, 'stand');
   assert.equal(analysis.skills.length, 2);
   assert.deepEqual(
-    analysis.skills.map(item => ({ name: item.name, current: item.current, required: item.required, status: item.status })),
+    analysis.skills.map(item => ({ name: item.name, current: item.current, required: item.required, status: item.status, confidence: item.confidence })),
     [
-      { name: 'Develop HR strategy', current: 1, required: 3, status: 'critical' },
+      { name: 'Develop HR strategy', current: 1, required: 3, status: 'critical', confidence: 'high' },
       // assess=unknown → current=0，仍按等级差记 critical（两边都有目标等级）
-      { name: 'Lead HR planning', current: 0, required: 2, status: 'critical' }
+      { name: 'Lead HR planning', current: 0, required: 2, status: 'critical', confidence: 'low' }
     ]
   );
   assert.equal(analysis.priorityGaps.length, 2);

@@ -16,7 +16,7 @@ import EditQuestionnaireFormInner from './EditQuestionnaireFormInner';
 import ResendFormInner from './ResendFormInner';
 import EnterAnswersForm, { DEFAULT_ANSWERS_JSON, loadAnswersDefaultJson, normalizeAnswersPayload } from './EnterAnswersForm';
 import { buildMilestones, buildStageRows, progressOf } from './stageModel';
-import { LANGUAGE_LABEL, STATUS_COLOR, inviteExpired, notifyError, questionnaireLanguage, useReadinessCall } from './common';
+import { STATUS_COLOR, inviteExpired, notifyError, questionnaireLanguage, runLanguageMetaParts, useReadinessCall } from './common';
 import classnames from 'classnames';
 import Section from './Section';
 import style from './style.module.scss';
@@ -33,7 +33,7 @@ const RoleFlowParts = ({ tools, t, run, persons, personFlows, doneCount, stageRo
   const { milestones, activeKey } = buildMilestones({ t, scope: 'role', stageRows });
   const percent = run.stage === 'done' ? 100 : progressOf(stageRows);
   const meta = [
-    LANGUAGE_LABEL[run.language] || run.language,
+    ...runLanguageMetaParts(run, t),
     t(run.hasStaffQuestionnaire ? 'withStaffQuestionnaire' : 'withoutStaffQuestionnaire'),
     run.createdAt ? t('createdOn', { time: dayjs(run.createdAt).format('YYYY-MM-DD HH:mm') }) : null
   ].filter(Boolean);
@@ -258,8 +258,8 @@ const ReadinessFlowDetail = createWithRemoteLoader({
             children: (
               <StageDataView
                 versions={[...versions].sort((a, b) => {
-                  const byName = String(a.personName || '').localeCompare(String(b.personName || ''), 'zh');
-                  return byName || b.version - a.version;
+                  const byPerson = String(a.personId || '').localeCompare(String(b.personId || ''));
+                  return byPerson || b.version - a.version;
                 })}
                 call={call}
                 api={api}

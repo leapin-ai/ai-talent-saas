@@ -1,9 +1,16 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const stages = require('../../libs/utils/readiness-stages');
-const { ROLE_STAGES, PERSON_STAGES, getDef, stageIndex, rollbackPlan, assessCompletion, materialsFromProfileData, personMaterials } = stages;
+const { ROLE_STAGES, PERSON_STAGES, getDef, stageIndex, rollbackPlan, assessCompletion, materialsFromProfileData, personMaterials, languageForKind } = stages;
 
 const run = { id: '1', roleName: '前端工程师', language: 'zh-CN', jd: 'jd', hasStaffQuestionnaire: true };
+const runTriLang = {
+  ...run,
+  managerQuestionnaireLanguage: 'en-US',
+  employeeQuestionnaireLanguage: 'zh-CN',
+  reportLanguage: 'en-US',
+  language: 'en-US'
+};
 const person = { id: '9', name: '张三', respondentType: 'employee', materials: {} };
 const makeGet = map => (stage, personId) => (map[`${stage}|${personId ?? ''}`] === undefined ? null : map[`${stage}|${personId ?? ''}`]);
 
@@ -95,6 +102,47 @@ test('依赖产物缺失时 buildParams 明确报错', () => {
 test('manager_questionnaire 使用 revise 之后的最新目录', () => {
   const get = makeGet({ 'draft|': { tasks: ['a'] }, 'revise|': { tasks: ['b'] } });
   assert.deepEqual(getDef('role', 'manager_questionnaire').buildParams({ run, get }).catalog.tasks, ['b']);
+});
+
+test('生成问卷用对应问卷语言，分析/报告接口用报告语言', () => {
+  assert.equal(languageForKind(runTriLang, 'manager'), 'en-US');
+  assert.equal(languageForKind(runTriLang, 'staff'), 'zh-CN');
+  assert.equal(languageForKind(runTriLang, 'reassess'), 'zh-CN');
+
+  const get = makeGet({
+    'draft|': { tasks: ['t'], language: 'zh-CN' },
+    'revise|': { tasks: ['t2'], language: 'zh-CN' },
+    'staff_questionnaire|': { questionnaire: { blocks: [] }, interview: [] },
+    'staff_publish|': {},
+    'manager_questionnaire|': { questionnaire: { blocks: [] }, interview: [] },
+    'manager_answers|': { answers: {} },
+    'manager_publish|': {},
+    'answers|9': { answers: {} },
+    'assess|9': { result: {} }
+  });
+
+  const managerQ = getDef('role', 'manager_questionnaire').buildParams({ run: runTriLang, get });
+  assert.equal(managerQ.language, 'en-US');
+  assert.equal(managerQ.catalog.language, 'en-US');
+
+  const staffQ = getDef('role', 'staff_questionnaire').buildParams({ run: runTriLang, get });
+  assert.equal(staffQ.language, 'zh-CN');
+  assert.equal(staffQ.catalog.language, 'zh-CN');
+
+  const draft = getDef('role', 'draft').buildParams({ run: runTriLang });
+  assert.equal(draft.language, 'en-US');
+
+  const reassess = getDef('person', 'reassess').buildParams({ run: runTriLang, person, persons: [person], get });
+  assert.equal(reassess.language, 'zh-CN');
+  assert.equal(reassess.catalog.language, 'zh-CN');
+
+  const assess = getDef('person', 'assess').buildParams({ run: runTriLang, person, persons: [person], get });
+  assert.equal(assess.language, 'en-US');
+  assert.equal(assess.catalog.language, 'en-US');
+
+  const managerClaims = getDef('role', 'manager_claims').buildParams({ run: runTriLang, get });
+  assert.equal(managerClaims.language, 'en-US');
+  assert.equal(managerClaims.catalog.language, 'en-US');
 });
 
 test('Role 退回：退回到 staff_send 及更早会重置所有参与人', () => {
