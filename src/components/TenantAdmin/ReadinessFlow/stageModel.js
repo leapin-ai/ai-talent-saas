@@ -189,6 +189,8 @@ export const buildStageRows = ({ t, scope, stages, currentStage, person, run, ro
       const version = stage.fanOut ? (current.length ? `${current.filter(item => item.status === 'succeeded').length}/${current.length}` : '') : current[0]?.version ? `v${current[0].version}` : '';
       return {
         key: stage.key,
+        // 供时间线判断是否可挂邀请操作（仅 action=answers）；个人评估 / 能力声明等自动阶段勿挂复制链接
+        action: stage.action || null,
         label,
         // 等待 Role 生成员工问卷时不算参与人侧人工待办；分组进度改挂本步骤额外信息，不单独出组标题
         waitingStaffQuestionnaire,
