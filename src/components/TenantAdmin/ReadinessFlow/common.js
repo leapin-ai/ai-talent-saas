@@ -29,6 +29,31 @@ export const notifyError = e => {
   }
 };
 
+/** 答卷阶段不能推进原因 → 文案（服务端 answersBlockers.code） */
+export const formatAnswersBlockers = (t, blockers) => {
+  if (!Array.isArray(blockers) || !blockers.length) {
+    return '';
+  }
+  return blockers
+    .map(item => {
+      if (item.code === 'no_answers') {
+        return t('answersBlocker.no_answers');
+      }
+      if (item.code === 'missing_video') {
+        return t('answersBlocker.missing_video', { missing: item.missing, expected: item.expected });
+      }
+      if (item.code === 'asr_pending') {
+        return t('answersBlocker.asr_pending', { count: item.count });
+      }
+      if (item.code === 'asr_failed') {
+        return t('answersBlocker.asr_failed', { count: item.count });
+      }
+      return t('answersBlocker.incomplete');
+    })
+    .filter(Boolean)
+    .join('；');
+};
+
 /** 人工阶段 → 问卷类型 */
 export const STAGE_KIND = {
   manager_confirm: 'manager',

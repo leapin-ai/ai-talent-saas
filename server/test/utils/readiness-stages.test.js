@@ -178,13 +178,79 @@ test('questionnaireOf 读取 form-creator schema（不再兼容旧题数组 / re
   assert.equal(stages.questionnaireOf({ result: { reassess: { rows: [{ no: 'Q01' }] } } }).schema, null);
 });
 
-test('answersCollectionReady：有访谈题时须有效视频作答齐套', () => {
+test('answersCollectionReady：有访谈题时须 ASR 转写齐套', () => {
   assert.equal(stages.answersCollectionReady({ expectedVideos: 0, videoAnswers: [] }), true);
   assert.equal(stages.answersCollectionReady({ expectedVideos: 2, videoAnswers: [{}] }), false);
   assert.equal(stages.answersCollectionReady({ expectedVideos: 2, videoAnswers: [{}, {}] }), false);
-  assert.equal(stages.answersCollectionReady({ expectedVideos: 2, videoAnswers: [{ submitted: true }, { fileIds: ['f1'] }] }), true);
+  // 仅提交/有录像、尚无转写 → 未齐套
+  assert.equal(stages.answersCollectionReady({ expectedVideos: 2, videoAnswers: [{ submitted: true }, { fileIds: ['f1'] }] }), false);
   assert.equal(stages.answersCollectionReady({ expectedVideos: 1, videoAnswers: [{ transcript: '已作答' }] }), true);
   assert.equal(stages.expectedInterviewCountOf({ result: { interview: [{ no: 'I1' }, { no: 'I2' }] } }), 2);
+});
+
+test('answersCollectionBlockers：覆盖缺答卷 / 缺录像 / 转写中 / 转写失败', () => {
+  assert.deepEqual(stages.answersCollectionBlockers({ hasAnswers: false }), [{ code: 'no_answers' }]);
+  assert.deepEqual(stages.answersCollectionBlockers({ expectedVideos: 2, videoAnswers: [{ submitted: true }] }), [
+    { code: 'missing_video', missing: 1, expected: 2, captured: 1 },
+    { code: 'asr_pending', count: 1 }
+  ]);
+  assert.deepEqual(
+    stages.answersCollectionBlockers({
+      expectedVideos: 1,
+      videoAnswers: [{ submitted: true, fileIds: ['f1'], error: '视频转写失败：timeout' }]
+    }),
+    [{ code: 'asr_failed', count: 1 }]
+  );
+  assert.deepEqual(stages.answersCollectionBlockers({ expectedVideos: 1, videoAnswers: [{ transcript: 'ok' }] }), []);
+  assert.match(stages.answersBlockersMessage([{ code: 'asr_pending', count: 2 }]), /仍在转写/);
+});
+
+test('answersOf：合并视频访谈 ASR，key 用题号', () => {
+  const merged = stages.answersOf(
+    {
+      answers: { Q1: '问卷答' },
+      videoAnswers: [
+        { questionId: 'qid-1', no: 'I1', transcript: '访谈转写一' },
+        { questionId: 'qid-2', transcript: '  访谈转写二  ' },
+        { questionId: 'qid-3', transcript: '' }
+      ]
+    },
+    { 'qid-2': 'I2' }
+  );
+  assert.deepEqual(merged, { Q1: '问卷答', I1: '访谈转写一', I2: '访谈转写二' });
+});
+
+test('manager_claims / assess 的 answers 含访谈 ASR（题号键）', () => {
+  const claims = getDef('role', 'manager_claims').buildParams({
+    run,
+    get: makeGet({
+      'draft|': { tasks: [{ task_id: 't1', task: '任务' }] },
+      'manager_questionnaire|': { questionnaire: { blocks: [] }, interview: [{ no: 'I1', question: '介绍项目' }] },
+      'manager_publish|': { questions: [{ no: 'I1', questionId: 'qid-1' }] },
+      'manager_answers|': {
+        answers: { Q1: 'A' },
+        videoAnswers: [{ questionId: 'qid-1', transcript: '我负责迁移' }],
+        profileData: { name: '经理' }
+      }
+    })
+  });
+  assert.deepEqual(claims.answers, { Q1: 'A', I1: '我负责迁移' });
+
+  const assess = getDef('person', 'assess').buildParams({
+    run,
+    person,
+    get: makeGet({
+      'draft|': { tasks: [{ task_id: 't1', task: '任务' }] },
+      'revise|': { tasks: [{ task_id: 't1', task: '任务' }] },
+      'staff_questionnaire|': { questionnaire: { blocks: [] }, interview: [{ no: 'V1', question: '挑战' }] },
+      'staff_publish|': { questions: [{ no: 'V1', questionId: 'vq-1' }] },
+      'answers|9': {
+        answers: { S01: 'x' },
+        videoAnswers: [{ questionId: 'vq-1', transcript: '数据迁移' }]
+      }
+    })
+  });
+  assert.deepEqual(assess.answers, { S01: 'x', V1: '数据迁移' });
 });
 
 test('inviteDeleteBlock：经理邀请在回收答卷阶段之前可删，之后不可删；参与人邀请答卷提交后不可删', () => {
@@ -218,7 +284,7 @@ test('runTodos：列出失败、Role 人工阶段与参与人人工阶段', () =
   });
   assert.deepEqual(todos, [
     { type: 'failed', scope: 'person', stage: 'assess', personId: '2', personName: '李四' },
-    { type: 'manual', scope: 'role', stage: 'manager_answers', action: 'answers', personId: null, answersReady: false, answered: 1, total: 2 },
+    { type: 'manual', scope: 'role', stage: 'manager_answers', action: 'answers', personId: null, answersReady: false, answersBlockers: [{ code: 'no_answers' }], answered: 1, total: 2 },
     { type: 'manual', scope: 'person', stage: 'reassess_confirm', action: 'confirm', personId: '1', personName: '张三' }
   ]);
   assert.deepEqual(stages.runTodos({ run: { stage: 'recall' }, failed: [{ personId: null, stage: 'recall' }] }), [{ type: 'failed', scope: 'role', stage: 'recall', personId: null, personName: '' }]);

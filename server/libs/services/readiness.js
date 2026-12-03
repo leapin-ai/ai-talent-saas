@@ -11,6 +11,8 @@ const {
   questionnaireOf,
   expectedInterviewCountOf,
   answersCollectionReady,
+  answersCollectionBlockers,
+  answersBlockersMessage,
   inviteDeleteBlock,
   runProgress,
   runTodos,
@@ -682,6 +684,15 @@ module.exports = fp(async (fastify, options) => {
       });
       return map;
     };
+    const answersBlockersMapFor = rowsForRun => {
+      const map = {};
+      (rowsForRun || []).forEach(item => {
+        const output = item.output || {};
+        const key = `${item.stage}:${item.personId ? String(item.personId) : ''}`;
+        map[key] = output.answersReady === true ? [] : answersCollectionBlockers({ expectedVideos: output.expectedVideos, videoAnswers: output.videoAnswers });
+      });
+      return map;
+    };
 
     // 旧数据：阶段 error 文案可能不含 423，再查任务日志里的 code
     const draftTaskIds = failedRows.filter(item => item.stage === 'draft' && !item.personId && item.taskId && !isDraft423Error(item.error)).map(item => String(item.taskId));
@@ -724,7 +735,8 @@ module.exports = fp(async (fastify, options) => {
             failed,
             managerInvites: invitesByRun.get(String(run.id)) || [],
             inputError,
-            answersReadyByKey: answersReadyMapFor(answersByRun.get(String(run.id)))
+            answersReadyByKey: answersReadyMapFor(answersByRun.get(String(run.id))),
+            answersBlockersByKey: answersBlockersMapFor(answersByRun.get(String(run.id)))
           })
         });
       })
@@ -849,20 +861,24 @@ module.exports = fp(async (fastify, options) => {
         }
       });
     });
-    const answersReadyOf = (stage, personId) => {
+    const answersMetaOf = (stage, personId) => {
       const personKey = personId ? String(personId) : '';
       const answersKind = Object.values(QUESTIONNAIRE_KINDS).find(info => info.answersStage === stage);
       if (!answersKind) {
-        return true;
+        return { ready: true, blockers: [] };
       }
       const expectedKey = `${stage}:${answersKind.scope === 'person' ? personKey : ''}`;
       const expectedVideos = expectedVideosByAnswersKey.get(expectedKey) ?? 0;
       const output = answersOutputByKey.get(`${stage}:${personKey}`);
-      // 手工录入会显式 answersReady=true；AI 同步按视频题数量判断
+      // 手工录入会显式 answersReady=true；AI 同步须访谈题 ASR 齐套
       if (output?.answersReady === true) {
-        return true;
+        return { ready: true, blockers: [] };
       }
-      return answersCollectionReady({ expectedVideos, videoAnswers: output?.videoAnswers });
+      if (!output) {
+        return { ready: false, blockers: answersCollectionBlockers({ expectedVideos, hasAnswers: false }) };
+      }
+      const blockers = answersCollectionBlockers({ expectedVideos, videoAnswers: output.videoAnswers });
+      return { ready: blockers.length === 0, blockers };
     };
     return {
       run: run.toJSON(),
@@ -871,6 +887,7 @@ module.exports = fp(async (fastify, options) => {
       stageData: stageData.map(item => {
         const reject = rejectByKey.get(`${item.stage}:${item.personId ? String(item.personId) : ''}`);
         const answersKind = Object.values(QUESTIONNAIRE_KINDS).find(info => info.answersStage === item.stage);
+        const answersMeta = answersKind && item.isCurrent && item.status === 'succeeded' ? answersMetaOf(item.stage, item.personId) : { ready: true, blockers: [] };
         return {
           ...item.toJSON(),
           skipped: skippedIds.has(String(item.id)),
@@ -880,7 +897,8 @@ module.exports = fp(async (fastify, options) => {
           rejectedByName: item.isCurrent && reject ? reject.rejectedByName : '',
           rejectedAt: item.isCurrent && reject ? reject.rejectedAt : null,
           summary: summaries.get(String(item.id)) || null,
-          answersReady: answersKind && item.isCurrent && item.status === 'succeeded' ? answersReadyOf(item.stage, item.personId) : true
+          answersReady: answersMeta.ready,
+          answersBlockers: answersMeta.blockers
         };
       }),
       // deletable：邀请对应的阶段未过才能删除；collectionComplete：已回答但访谈视频未齐时前端勿展示「已回答」
@@ -1248,8 +1266,12 @@ module.exports = fp(async (fastify, options) => {
     }
     // 以当前问卷访谈题数为准，避免 output.expectedVideos 陈旧偏大卡住推进
     const expectedVideos = await loadExpectedVideos({ run, kind, personId });
-    if (!answersCollectionReady({ expectedVideos, videoAnswers: row?.output?.videoAnswers })) {
-      throw new Error('问卷已回收，但仍有访谈题未完成 AI 数据采集，不能进入下一阶段');
+    if (!row) {
+      throw new Error(answersBlockersMessage([{ code: 'no_answers' }]));
+    }
+    const blockers = answersCollectionBlockers({ expectedVideos, videoAnswers: row.output?.videoAnswers });
+    if (blockers.length) {
+      throw new Error(answersBlockersMessage(blockers));
     }
   };
 
