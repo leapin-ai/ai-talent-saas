@@ -1628,6 +1628,51 @@ test('重新回答：员工问卷回退参与人并自动重发；补充问卷�
   }
 });
 
+test('退回到回收员工答卷：保留邀请，可同步重新落库或重新回答', async () => {
+  const h = await createHarness();
+  try {
+    const { id } = await toStaffSend(h);
+    const person = await h.models.readinessRunPerson.findOne({ where: { runId: String(id) } });
+    await h.sendService().send(h.auth, { kind: 'staff', runIds: [String(id)], personIds: [String(person.id)], language: 'zh-CN' });
+    await h.settle();
+    const invite = await h.models.readinessInvite.findOne({ where: { runId: String(id), kind: 'staff', personId: String(person.id), isCurrent: true } });
+    await invite.update({ shorten: 'sh-rb1', inviteId: 'i-rb1', status: 'answered', answers: { S01: 'old' }, answeredAt: new Date() });
+    await h.readiness.saveAnswers(h.auth, { runId: id, kind: 'staff', personId: person.id, answers: { S01: 'old' } });
+    assert.equal((await h.models.readinessRunPerson.findByPk(person.id)).stage, 'answers');
+    assert.equal(await h.models.readinessStageData.count({ where: { runId: String(id), stage: 'answers', personId: String(person.id), isCurrent: true, status: 'succeeded' } }), 1);
+
+    // 在答卷阶段退回至此：清空当前答卷数据，但保留邀请（与经理 manager_answers 一致）
+    await h.readiness.rollback(h.auth, { runId: id, scope: 'person', personId: person.id, stage: 'answers' });
+    assert.equal((await h.models.readinessRunPerson.findByPk(person.id)).stage, 'answers');
+    assert.equal(await h.models.readinessStageData.count({ where: { runId: String(id), stage: 'answers', personId: String(person.id), isCurrent: true, status: 'succeeded' } }), 0);
+    const kept = await h.models.readinessInvite.findOne({ where: { runId: String(id), kind: 'staff', personId: String(person.id), isCurrent: true } });
+    assert.ok(kept);
+    assert.equal(String(kept.id), String(invite.id));
+    assert.equal(kept.status, 'answered');
+
+    h.interviewRows.push({ id: 'rb1', code: 'sh-rb1', email: person.email });
+    h.interviewDetails.rb1 = {
+      options: { questionnaire: { submittedAt: new Date().toISOString(), answers: { S01: 'synced-again' } } },
+      answers: {}
+    };
+    const synced = await h.sendService().syncAnswers(h.auth, { runId: id });
+    assert.equal(synced.saved, 1);
+    const [row] = await h.models.readinessStageData.findAll({ where: { runId: String(id), stage: 'answers', personId: String(person.id), isCurrent: true, status: 'succeeded' } });
+    assert.deepEqual(row.output.answers, { S01: 'synced-again' });
+
+    // 再次退回后无当前答卷，仍可按原邀请重新回答
+    await h.readiness.rollback(h.auth, { runId: id, scope: 'person', personId: person.id, stage: 'answers' });
+    assert.equal(await h.models.readinessStageData.count({ where: { runId: String(id), stage: 'answers', personId: String(person.id), isCurrent: true, status: 'succeeded' } }), 0);
+    const again = await h.readiness.reanswer(h.auth, { runId: id, kind: 'staff', personId: person.id });
+    assert.ok((again.advanced || []).includes(String(id)));
+    const resent = await h.models.readinessInvite.findOne({ where: { runId: String(id), kind: 'staff', personId: String(person.id), isCurrent: true } });
+    assert.ok(resent);
+    assert.notEqual(String(resent.id), String(kept.id));
+  } finally {
+    await h.close();
+  }
+});
+
 test('预览面试项目：发布后返回项目详情与远程组件地址；未发布时提示', async () => {
   const h = await createHarness();
   try {

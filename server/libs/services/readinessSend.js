@@ -920,9 +920,9 @@ module.exports = fp(async (fastify, options) => {
 
   /**
    * 从 AI 面试回收答卷（问卷 + 视频题）：
-   * - 新回收的（sent / failed）：保存到当前阶段；仅当问卷 + 访谈视频齐套时才标记 answered
-   * - 已有阶段数据但邀请仍为 sent（只答了问卷）：继续合并视频，齐套后再标 answered
-   * - 已回收的（answered）：若之前没有带上视频题作答，补充进去
+   * - 当前阶段尚无答卷（含退回 answers 后）：重新保存到当前阶段；仅当问卷 + 访谈视频齐套时才标记 answered
+   * - 已有阶段数据：合并视频题；齐套后再标 answered
+   * - 邀请已 answered 但阶段数据被退回清空时，按「尚无答卷」重新落库，不能只走补视频分支
    */
   const syncAnswers = async ({ tenantId }, { runId } = {}) => {
     const where = { tenantId, isCurrent: true, status: { [Op.in]: ['sent', 'failed', 'answered'] }, projectId: { [Op.ne]: null } };
@@ -954,7 +954,7 @@ module.exports = fp(async (fastify, options) => {
         const expectedVideos = await expectedVideosForInvite(invite);
         const complete = answersCollectionReady({ expectedVideos, videoAnswers: item.videoAnswers });
         const existingRow = await findAnswersRow(invite);
-        if (invite.status === 'answered' || existingRow) {
+        if (existingRow) {
           const attached = await attachVideoAnswers({ tenantId, invite, item, expectedVideos });
           summary.video += attached.changed;
           summary.transcribing += attached.pending;
