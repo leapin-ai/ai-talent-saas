@@ -122,22 +122,13 @@ $subtle: #f6f8fb;
   margin-bottom: 12px;
 }
 
-/* 确认预览：整块禁用填写；遮罩在 inert 外，才能稳定出 not-allowed 光标 */
+/* 确认预览：只禁字段控件，保留滚动/选中文案；不整块 mask */
 .schema-preview-locked {
-  position: relative;
-  user-select: none;
-}
-
-.schema-preview-locked-body {
-  pointer-events: none;
-}
-
-.schema-preview-locked-mask {
-  position: absolute;
-  inset: 0;
-  z-index: 20;
-  cursor: not-allowed !important;
-  background: transparent;
+  :global(.react-form__field-component) {
+    pointer-events: none;
+    cursor: not-allowed;
+    user-select: none;
+  }
 }
 
 /* 确认预览：与 form-creator FocusSteps header 对齐（只读，无跳步） */

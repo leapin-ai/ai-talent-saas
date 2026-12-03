@@ -7,15 +7,8 @@ import style from './style.module.scss';
 
 const padStep = n => String(n).padStart(2, '0');
 
-/** 预览锁交互：内容 inert，外罩透明层负责禁用光标（inert 祖先会导致 ::after 也接不到 hover） */
-const SchemaPreviewLocked = ({ className, children }) => (
-  <div className={classnames(style['schema-preview-locked'], className)}>
-    <div className={style['schema-preview-locked-body']} inert>
-      {children}
-    </div>
-    <div className={style['schema-preview-locked-mask']} aria-hidden />
-  </div>
-);
+/** 预览只读：仅禁字段控件区（.react-form__field-component），不用整块 mask */
+const SchemaPreviewLocked = ({ className, children }) => <div className={classnames(style['schema-preview-locked'], className)}>{children}</div>;
 
 /** 与 form-creator FocusStepsHeader 同结构：序号 / 下一步提示 / 标题 / 分段进度（预览只读） */
 const FocusStepPreviewHeader = ({ index, total, title, nextTitle, locale }) => {
