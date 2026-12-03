@@ -153,11 +153,15 @@ export const buildStageRows = ({ t, scope, stages, currentStage, person, persons
         // restorable：可应用历史版本 / 修改当前输出（只限非 fanOut 的 AI 自动阶段；个人报告按人多条，不做整段版本替换）
         const restorable = !!stage.restorable && index <= currentIndex && run?.status !== 'canceled';
         const resetsAll = scope === 'role' && index <= stageIndexOf(stages, 'staff_send');
-        // fanOut 多版本会跨多人，侧栏需带员工名避免只显示重复的 v1/v2
+        // fanOut 多版本会跨多人：附带 person 元数据供 StageDataView 先选人再列版本（侧栏只显示 vN）
         const dataVersions = stage.fanOut
           ? all.map(item => {
               const meta = personMetaOf(item.personId);
-              return Object.assign({}, item, { personName: meta.name || meta.label || undefined, personEmail: meta.email || undefined });
+              return Object.assign({}, item, {
+                personId: item.personId != null && item.personId !== '' ? String(item.personId) : null,
+                personName: meta.label || undefined,
+                personEmail: meta.email || undefined
+              });
             })
           : all;
         secondary.push({ children: t('viewData'), onClick: () => actions.openData(`${label}${titleSuffix}`, dataVersions, { restorable, resetsAll }) });

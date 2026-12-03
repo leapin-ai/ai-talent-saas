@@ -84,10 +84,15 @@ const languageForKind = (run, kind) => {
   return langs.report;
 };
 
-const catalogOf = ({ run, get }) => {
+/**
+ * 任务清单目录：默认带报告语言（分析/报告类接口）。
+ * 生成问卷时须传入对应问卷语言，避免 catalog.language 盖住顶层 language。
+ */
+const catalogOf = ({ run, get }, language) => {
   const source = get('revise') || get('draft');
   requireOutput(source, '缺少任务清单（draft/revise 尚未完成）');
-  return Object.assign({ language: resolveRunLanguages(run).report }, unwrap(source));
+  const lang = language || resolveRunLanguages(run).report;
+  return Object.assign({}, unwrap(source), { language: lang });
 };
 
 /** form-creator schema：须含 blocks 数组（经理/员工/补充问卷统一落在 questionnaire） */
@@ -285,8 +290,9 @@ const assessCompletion = output => {
   return value == null || !Number.isFinite(pct) ? null : pct;
 };
 
+/** 个人侧分析/报告类接口默认报告语言；生成补问卷等须显式传入员工问卷语言 */
 const personBase = ({ run, person, language }) => ({
-  language: language || resolveRunLanguages(run).employee,
+  language: language || resolveRunLanguages(run).report,
   person_id: String(person.id),
   role_id: String(run.id)
 });
@@ -318,7 +324,10 @@ const roleDefs = {
   manager_questionnaire: {
     mode: 'auto',
     path: '/role/question/manager',
-    buildParams: ctx => ({ language: resolveRunLanguages(ctx.run).manager, catalog: catalogOf(ctx) }),
+    buildParams: ctx => {
+      const language = resolveRunLanguages(ctx.run).manager;
+      return { language, catalog: catalogOf(ctx, language) };
+    },
     next: () => 'manager_confirm'
   },
   manager_confirm: { mode: 'manual', action: 'confirm', next: () => 'manager_publish' },
@@ -334,11 +343,13 @@ const roleDefs = {
       const { questionnaire, interview } = questionnaireOf(requireOutput(ctx.get('manager_questionnaire'), '缺少经理问卷'));
       const answersOutput = requireOutput(ctx.get('manager_answers'), '缺少经理答卷');
       const questionNoById = questionNoByIdOf(ctx.get('manager_publish'));
+      // claims 产出进报告链路：language / catalog 均用报告语言（问卷文本本身已是经理语）
+      const language = resolveRunLanguages(ctx.run).report;
       return {
-        language: resolveRunLanguages(ctx.run).manager,
+        language,
         person_id: `manager:${ctx.run.id}`,
         role_id: String(ctx.run.id),
-        catalog: catalogOf(ctx),
+        catalog: catalogOf(ctx, language),
         respondent_type: 'line_manager',
         questionnaire,
         interview,
@@ -367,7 +378,10 @@ const roleDefs = {
   staff_questionnaire: {
     mode: 'auto',
     path: '/role/question/staff',
-    buildParams: ctx => ({ language: resolveRunLanguages(ctx.run).employee, catalog: catalogOf(ctx) }),
+    buildParams: ctx => {
+      const language = resolveRunLanguages(ctx.run).employee;
+      return { language, catalog: catalogOf(ctx, language) };
+    },
     next: () => 'staff_confirm'
   },
   staff_confirm: { mode: 'manual', action: 'confirm', next: () => 'staff_publish' },
@@ -493,9 +507,10 @@ const personDefs = {
     mode: 'auto',
     path: '/person/question/reassess',
     buildParams: ctx => {
+      const language = resolveRunLanguages(ctx.run).employee;
       const { questionnaire, interview } = questionnaireOf(requireOutput(ctx.get('staff_questionnaire'), '缺少员工问卷'));
-      return Object.assign(personBase(ctx), {
-        catalog: catalogOf(ctx),
+      return Object.assign(personBase({ ...ctx, language }), {
+        catalog: catalogOf(ctx, language),
         assess: unwrap(requireOutput(ctx.get('assess', ctx.person.id), '缺少第一次评估')),
         questionnaire,
         interview,

@@ -30,6 +30,30 @@ const aiLevelToNum = value => {
   return matched ? Number(matched[1]) : 0;
 };
 
+/** person/assess level_confidence（0–1）→ low / medium / high */
+const mapLevelConfidence = value => {
+  if (value == null || value === '') {
+    return null;
+  }
+  if (typeof value === 'string') {
+    const key = value.trim().toLowerCase();
+    if (key === 'high' || key === 'medium' || key === 'low') {
+      return key;
+    }
+  }
+  const n = Number(value);
+  if (!Number.isFinite(n)) {
+    return null;
+  }
+  if (n <= 0.45) {
+    return 'low';
+  }
+  if (n < 0.8) {
+    return 'medium';
+  }
+  return 'high';
+};
+
 const normalizeEvidence = list =>
   asArray(list)
     .map(item => {
@@ -157,7 +181,7 @@ export const buildPersonAnalysis = ({ report, assess, forecast } = {}) => {
       current,
       required,
       status,
-      confidence: assessTask.level_confidence ?? task.prediction_confidence,
+      confidence: mapLevelConfidence(assessTask.level_confidence) ?? mapLevelConfidence(task.prediction_confidence),
       evidence: normalizeEvidence(assessTask.evidence?.length ? assessTask.evidence : task.evidence)
     };
   });
