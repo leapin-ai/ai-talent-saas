@@ -101,6 +101,33 @@ const forecastChange = value => {
 };
 
 /**
+ * person/assess.tasks[].level_confidence（0–1）→ 档案置信度档位。
+ * ≤0.45 low；>0.45 且 <0.8 medium；≥0.8 high。已是 low/medium/high 则原样返回。
+ */
+const mapLevelConfidence = value => {
+  if (value == null || value === '') {
+    return null;
+  }
+  if (typeof value === 'string') {
+    const key = value.trim().toLowerCase();
+    if (key === 'high' || key === 'medium' || key === 'low') {
+      return key;
+    }
+  }
+  const n = Number(value);
+  if (!Number.isFinite(n)) {
+    return null;
+  }
+  if (n <= 0.45) {
+    return 'low';
+  }
+  if (n < 0.8) {
+    return 'medium';
+  }
+  return 'high';
+};
+
+/**
  * 个人就绪度：以 forecast 任务为骨架，当前等级取最新评估，目标等级取 forecast.expected_ai_level；
  * 优先差距优先用 person_reports，否则从技能差推导 Top 3。
  */
@@ -120,7 +147,7 @@ const buildPersonAnalysis = ({ report, assess, forecast } = {}) => {
       current,
       required,
       status: skillStatus(current, required),
-      confidence: assessTask.level_confidence ?? task.prediction_confidence,
+      confidence: mapLevelConfidence(assessTask.level_confidence) ?? mapLevelConfidence(task.prediction_confidence),
       evidence: normalizeEvidence(assessTask.evidence?.length ? assessTask.evidence : task.evidence)
     };
   });
@@ -274,6 +301,7 @@ module.exports = {
   asArray,
   unwrap,
   aiLevelToNum,
+  mapLevelConfidence,
   buildPersonAnalysis,
   buildRolePreview,
   buildRoleSkills,

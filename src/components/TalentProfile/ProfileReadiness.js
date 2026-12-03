@@ -87,12 +87,26 @@ const CONFIDENCE_KEYS = {
   low: 'talentProfile.confidenceLow'
 };
 
+/** 档位字符串，或 person/assess.level_confidence（0–1）：≤0.45 low，>0.45 且 <0.8 medium，≥0.8 high */
 const normalizeConfidence = value => {
-  const key = String(value || '')
-    .trim()
-    .toLowerCase();
-  if (key === 'high' || key === 'medium' || key === 'low') {
-    return key;
+  if (value == null || value === '') {
+    return null;
+  }
+  if (typeof value === 'string') {
+    const key = value.trim().toLowerCase();
+    if (key === 'high' || key === 'medium' || key === 'low') {
+      return key;
+    }
+  }
+  const n = Number(value);
+  if (Number.isFinite(n) && String(value).trim() !== '') {
+    if (n <= 0.45) {
+      return 'low';
+    }
+    if (n < 0.8) {
+      return 'medium';
+    }
+    return 'high';
   }
   return null;
 };

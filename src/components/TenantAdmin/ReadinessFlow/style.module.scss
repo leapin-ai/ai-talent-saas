@@ -123,7 +123,9 @@ $sticky-nav-gap: 16px;
 .meta {
   margin-top: 2px;
   font-size: 13px;
+  line-height: 20px;
   color: var(--ant-color-text-tertiary);
+  overflow-wrap: anywhere;
 }
 
 // 关键指标一行排开，右侧是当前待办操作

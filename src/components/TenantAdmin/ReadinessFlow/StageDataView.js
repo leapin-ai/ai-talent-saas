@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { Alert, Badge, Button, Flex, Spin, Tabs, Tag, Typography, message } from 'antd';
+import { useEffect, useMemo, useState } from 'react';
+import { Alert, Badge, Button, Flex, Select, Spin, Tabs, Tag, Typography, message } from 'antd';
 import { DiffOutlined, EditOutlined, RollbackOutlined } from '@ant-design/icons';
 import { createWithRemoteLoader } from '@kne/remote-loader';
 import JsonView from '@kne/json-view';
@@ -11,6 +11,8 @@ import withLocale from '../withLocale';
 import { STATUS_COLOR, notifyError } from './common';
 import StageResult, { hasStageResult } from './StageResult';
 import style from './StageDataView.module.scss';
+
+const personKeyOf = item => (item?.personId != null && item.personId !== '' ? String(item.personId) : '');
 
 const JsonBlock = ({ value }) => (value === undefined || value === null ? '-' : <JsonView data={value} theme="light" collapsedFrom={3} />);
 
@@ -69,9 +71,51 @@ const StageDataView = createWithRemoteLoader({
     const modal = useModal();
     const { formatMessage } = useIntl();
     const t = (id, values) => formatMessage({ id: `tenantAdmin.readiness.${id}`, defaultMessage: id }, values);
-    const [selectedId, setSelectedId] = useState(String((versions.find(item => item.isCurrent) || versions[0])?.id || ''));
+
+    // fanOut（如个人报告）多人版本勿混进同一列表：先选人，侧栏只显示该人的 v1/v2…
+    const personOptions = useMemo(() => {
+      const map = new Map();
+      (versions || []).forEach(item => {
+        const key = personKeyOf(item);
+        if (!key || map.has(key)) {
+          return;
+        }
+        map.set(key, item.personName || item.personEmail || key);
+      });
+      return [...map.entries()].map(([value, label]) => ({ value, label }));
+    }, [versions]);
+    const multiPerson = personOptions.length > 1;
+
+    const pickDefaultPerson = () => {
+      const current = (versions || []).find(item => item.isCurrent && personKeyOf(item));
+      if (current) {
+        return personKeyOf(current);
+      }
+      return personOptions[0]?.value || '';
+    };
+    const [personKey, setPersonKey] = useState(pickDefaultPerson);
+
+    const listVersions = useMemo(() => {
+      const source = multiPerson ? (versions || []).filter(item => personKeyOf(item) === personKey) : versions || [];
+      return [...source].sort((a, b) => Number(b.version || 0) - Number(a.version || 0));
+    }, [versions, multiPerson, personKey]);
+
+    const [selectedId, setSelectedId] = useState(String((listVersions.find(item => item.isCurrent) || listVersions[0] || versions?.[0])?.id || ''));
     const [detail, setDetail] = useState(null);
     const [loading, setLoading] = useState(false);
+
+    useEffect(() => {
+      if (!multiPerson || !personKey) {
+        return;
+      }
+      if (listVersions.some(item => String(item.id) === selectedId)) {
+        return;
+      }
+      const next = listVersions.find(item => item.isCurrent) || listVersions[0];
+      if (next) {
+        setSelectedId(String(next.id));
+      }
+    }, [multiPerson, personKey, listVersions, selectedId]);
 
     useEffect(() => {
       if (!selectedId) {
@@ -84,8 +128,8 @@ const StageDataView = createWithRemoteLoader({
         .finally(() => setLoading(false));
     }, [selectedId, call, api.stageDetail]);
 
-    const currentVersion = versions.find(item => item.isCurrent && item.status === 'succeeded');
-    const versionOf = id => versions.find(item => String(item.id) === String(id));
+    const currentVersion = listVersions.find(item => item.isCurrent && item.status === 'succeeded');
+    const versionOf = id => (versions || []).find(item => String(item.id) === String(id));
 
     const applyVersion = item =>
       confirmModal({
@@ -277,15 +321,16 @@ const StageDataView = createWithRemoteLoader({
     return (
       <div className={style.view}>
         <aside className={style.versions}>
-          <div className={style.versionsTitle}>{`${t('versions')} (${versions.length})`}</div>
+          <div className={style.versionsTitle}>{`${t('versions')} (${listVersions.length})`}</div>
+          {multiPerson ? <Select size="small" className={style.personSelect} value={personKey || undefined} options={personOptions} onChange={setPersonKey} placeholder={t('personName')} popupMatchSelectWidth={false} /> : null}
           <ul className={style.versionList} role="tablist" aria-orientation="vertical">
-            {versions.map(item => {
+            {listVersions.map(item => {
               const selected = String(item.id) === selectedId;
               return (
                 <li key={item.id}>
                   <button type="button" role="tab" aria-selected={selected} className={classnames(style.versionItem, { [style.versionSelected]: selected })} onClick={() => setSelectedId(String(item.id))}>
                     <span className={style.versionHead}>
-                      <span className={style.versionNo}>{item.personName ? `${item.personName} · v${item.version}` : `v${item.version}`}</span>
+                      <span className={style.versionNo}>{`v${item.version}`}</span>
                       {tagsOf(item)}
                     </span>
                     <span className={style.versionNote}>

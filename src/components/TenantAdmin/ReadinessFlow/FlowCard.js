@@ -2,7 +2,7 @@ import { Button, Checkbox, Flex, Progress, Space, Tag } from 'antd';
 import { ExclamationCircleOutlined, RightOutlined } from '@ant-design/icons';
 import classnames from 'classnames';
 import dayjs from 'dayjs';
-import { LANGUAGE_LABEL, STAGE_KIND, STATUS_COLOR, formatAnswersBlockers } from './common';
+import { STAGE_KIND, STATUS_COLOR, formatAnswersBlockers, runLanguageMetaParts } from './common';
 import style from './flows.module.scss';
 
 const TODO_LIMIT = 4;
@@ -105,7 +105,7 @@ const FlowCard = ({ t, item, selection, busy, onOpen, onTodoAction }) => {
             {t('participantsDone')}：{item.personDoneCount}/{item.personCount}
           </span>
         ) : null}
-        <span>{LANGUAGE_LABEL[item.language] || item.language}</span>
+        <span>{runLanguageMetaParts(item, t).join(' · ')}</span>
         <span className={style.progress}>
           <span>{t('progress')}</span>
           <Progress percent={item.progress || 0} size="small" status={PROGRESS_STATUS[item.status]} showInfo={false} className={style.progressBar} />
