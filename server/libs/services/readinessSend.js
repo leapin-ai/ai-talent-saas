@@ -2,7 +2,7 @@ const fp = require('fastify-plugin');
 const dayjs = require('dayjs');
 const utc = require('dayjs/plugin/utc');
 const timezone = require('dayjs/plugin/timezone');
-const { QUESTIONNAIRE_KINDS, inviteDeleteBlock, materialsFromProfileData, expectedInterviewCountOf, answersCollectionReady, languageForKind } = require('../utils/readiness-stages');
+const { QUESTIONNAIRE_KINDS, inviteDeleteBlock, materialsFromProfileData, expectedInterviewCountOf, answersCollectionReady, questionNoByIdOf, languageForKind } = require('../utils/readiness-stages');
 const { createAdapter, NOT_READY_MESSAGE } = require('../utils/readiness-interview-adapter');
 const { getApiBase } = require('../utils/aiInterviewOpenApi');
 const { normalizeRecipients, groupItemsByEmail, isValidEmail } = require('../utils/readiness-send');
@@ -839,6 +839,39 @@ module.exports = fp(async (fastify, options) => {
     return expectedInterviewCountOf(row?.output);
   };
 
+  /** 发布阶段 questions → 给 videoAnswers 补题号 no，供上游 answers 合并 */
+  const enrichVideoAnswersWithNo = async (invite, videoAnswers) => {
+    const list = Array.isArray(videoAnswers) ? videoAnswers : [];
+    if (!list.length) {
+      return list;
+    }
+    const info = QUESTIONNAIRE_KINDS[invite.kind];
+    if (!info?.publishStage) {
+      return list;
+    }
+    const row = await models.readinessStageData.findOne({
+      where: {
+        runId: String(invite.runId),
+        stage: info.publishStage,
+        personId: idOrNull(info.scope === 'person' ? invite.personId : null),
+        isCurrent: true,
+        status: 'succeeded'
+      },
+      attributes: ['output']
+    });
+    const noById = questionNoByIdOf(row?.output);
+    if (!Object.keys(noById).length) {
+      return list;
+    }
+    return list.map(video => {
+      if (!video || video.no) {
+        return video;
+      }
+      const no = noById[String(video.questionId)];
+      return no ? Object.assign({}, video, { no }) : video;
+    });
+  };
+
   const refreshAnswersReady = async (row, expectedVideos) => {
     const answersReady = answersCollectionReady({ expectedVideos, videoAnswers: row.output?.videoAnswers });
     if (row.output?.answersReady === answersReady && row.output?.expectedVideos === expectedVideos) {
@@ -865,9 +898,10 @@ module.exports = fp(async (fastify, options) => {
         return Object.assign(none, { ready: answersCollectionReady({ expectedVideos: expected, videoAnswers: row.output?.videoAnswers }) });
       }
       const existing = row.output?.videoAnswers || [];
-      const merged = item.videoAnswers.map(video => {
+      const incoming = await enrichVideoAnswersWithNo(invite, item.videoAnswers);
+      const merged = incoming.map(video => {
         const old = existing.find(entry => entry.questionId === video.questionId);
-        return old ? Object.assign({}, video, { transcript: old.transcript || video.transcript, files: old.files, asrDone: old.asrDone, error: old.error }) : video;
+        return old ? Object.assign({}, video, { no: video.no || old.no, transcript: old.transcript || video.transcript, files: old.files, asrDone: old.asrDone, error: old.error }) : video;
       });
       const changed = videoSignature(merged) === videoSignature(existing) ? 0 : merged.length;
       if (changed) {
@@ -933,9 +967,10 @@ module.exports = fp(async (fastify, options) => {
         }
         try {
           const profileData = await loadCollectProfile(invite);
-          await services.readiness.saveAnswers({ tenantId, userId: null }, { runId: invite.runId, kind: invite.kind, personId: invite.personId, answers: item.answers, videoAnswers: item.videoAnswers, profileData });
+          const videoAnswers = await enrichVideoAnswersWithNo(invite, item.videoAnswers);
+          await services.readiness.saveAnswers({ tenantId, userId: null }, { runId: invite.runId, kind: invite.kind, personId: invite.personId, answers: item.answers, videoAnswers, profileData });
           summary.saved += 1;
-          summary.video += (item.videoAnswers || []).length;
+          summary.video += (videoAnswers || []).length;
           if (complete) {
             await invite.update({ status: 'answered', answers: item.answers, answeredAt: new Date() });
             summary.collected += 1;

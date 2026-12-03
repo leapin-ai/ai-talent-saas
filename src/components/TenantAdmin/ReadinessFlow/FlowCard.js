@@ -2,7 +2,7 @@ import { Button, Checkbox, Flex, Progress, Space, Tag } from 'antd';
 import { ExclamationCircleOutlined, RightOutlined } from '@ant-design/icons';
 import classnames from 'classnames';
 import dayjs from 'dayjs';
-import { LANGUAGE_LABEL, STAGE_KIND, STATUS_COLOR } from './common';
+import { LANGUAGE_LABEL, STAGE_KIND, STATUS_COLOR, formatAnswersBlockers } from './common';
 import style from './flows.module.scss';
 
 const TODO_LIMIT = 4;
@@ -15,7 +15,8 @@ const todoText = (t, todo) => {
   if (todo.type === 'failed') {
     return { who, stage, tip: t('todoFailed') };
   }
-  const tip = [todo.action ? t(`todoAction.${todo.action}`) : '', todo.total ? t('todoAnswered', { answered: todo.answered, total: todo.total }) : ''].filter(Boolean).join(' · ');
+  const blockersTip = todo.action === 'answers' && todo.answersReady !== true ? formatAnswersBlockers(t, todo.answersBlockers) : '';
+  const tip = [todo.action ? t(`todoAction.${todo.action}`) : '', todo.total ? t('todoAnswered', { answered: todo.answered, total: todo.total }) : '', blockersTip].filter(Boolean).join(' · ');
   return { who, stage, tip };
 };
 

@@ -106,8 +106,8 @@ const questionnaireOf = output => {
 /** 问卷中访谈题数量（须通过 AI 面试回收视频作答） */
 const expectedInterviewCountOf = output => questionnaireOf(output).interview.length;
 
-/** 一条视频作答是否已采集到有效内容（提交标记 / 录像 / 转写） */
-const videoAnswerPresent = item => {
+/** 访谈题是否已采到录像/提交（尚不要求转写完成） */
+const videoAnswerCaptured = item => {
   if (!item || typeof item !== 'object') {
     return false;
   }
@@ -120,21 +120,108 @@ const videoAnswerPresent = item => {
   return !!(item.transcript && String(item.transcript).trim());
 };
 
+/** 访谈题是否已有非空 ASR 转写文本（上游 answers 入参依赖此文本） */
+const videoAnswerTranscribed = item => !!(item && item.transcript && String(item.transcript).trim());
+
 /**
- * 答卷采集是否齐套：无访谈题时问卷答完即可；有访谈题时有效视频作答数须 ≥ 期望访谈题数。
- * 只完成问卷、未采到 AI 视频时返回 false。
+ * 一条视频作答是否齐套：须有 ASR 转写文本。
+ * 仅 submitted / 有录像但未转写时不算齐套，避免推进后上游 answers 缺访谈结果。
  */
-const answersCollectionReady = ({ expectedVideos = 0, videoAnswers } = {}) => {
+const videoAnswerPresent = videoAnswerTranscribed;
+
+/**
+ * 不能推进的原因列表（可多条）：
+ * - no_answers：尚未回收答卷
+ * - missing_video：访谈录像不足
+ * - asr_pending：已有录像但仍在转写
+ * - asr_failed：转写失败
+ * hasAnswers=false 时只返回 no_answers（用于列表/详情尚无答卷行）。
+ */
+const answersCollectionBlockers = ({ expectedVideos = 0, videoAnswers, hasAnswers = true } = {}) => {
+  if (hasAnswers === false) {
+    return [{ code: 'no_answers' }];
+  }
   const expected = Number(expectedVideos) || 0;
   if (expected <= 0) {
-    return true;
+    return [];
   }
-  return asArray(videoAnswers).filter(videoAnswerPresent).length >= expected;
+  const list = asArray(videoAnswers);
+  const captured = list.filter(videoAnswerCaptured);
+  const blockers = [];
+  if (captured.length < expected) {
+    blockers.push({ code: 'missing_video', missing: expected - captured.length, expected, captured: captured.length });
+  }
+  const awaiting = list.filter(item => videoAnswerCaptured(item) && !videoAnswerTranscribed(item));
+  const failed = awaiting.filter(item => !!item.error);
+  const pending = awaiting.filter(item => !item.error);
+  if (failed.length) {
+    blockers.push({ code: 'asr_failed', count: failed.length });
+  }
+  if (pending.length) {
+    blockers.push({ code: 'asr_pending', count: pending.length });
+  }
+  return blockers;
 };
 
-const answersOf = output => {
+/** 答卷采集是否齐套：无访谈题即可；有访谈题时每题须有 ASR 转写文本 */
+const answersCollectionReady = opts => answersCollectionBlockers(opts).length === 0;
+
+/** 服务端推进失败文案：拼接全部 blockers */
+const answersBlockersMessage = blockers => {
+  const list = asArray(blockers);
+  if (!list.length) {
+    return '问卷已回收，但仍有访谈题未齐套，不能进入下一阶段';
+  }
+  const parts = list.map(item => {
+    if (item.code === 'no_answers') {
+      return '尚未回收到答卷';
+    }
+    if (item.code === 'missing_video') {
+      return `尚缺 ${item.missing} 道访谈题录像（期望 ${item.expected}）`;
+    }
+    if (item.code === 'asr_pending') {
+      return `有 ${item.count} 道访谈题视频仍在转写`;
+    }
+    if (item.code === 'asr_failed') {
+      return `有 ${item.count} 道访谈题视频转写失败`;
+    }
+    return '访谈答卷未齐套';
+  });
+  return `不能进入下一阶段：${parts.join('；')}`;
+};
+
+/** 发布产出 questions:[{ no, questionId }] → questionId→题号 */
+const questionNoByIdOf = publishOutput => {
+  const map = {};
+  asArray(publishOutput?.questions).forEach(item => {
+    const questionId = item?.questionId != null ? String(item.questionId) : '';
+    const no = item?.no != null ? String(item.no).trim() : '';
+    if (questionId && no) {
+      map[questionId] = no;
+    }
+  });
+  return map;
+};
+
+/**
+ * 上游 answers 入参：问卷答 + 视频访谈 ASR。
+ * 访谈结果 key 优先题号（video.no / 发布 questionMap），否则回退 questionId；值为转写文本。
+ */
+const answersOf = (output, questionNoById = {}) => {
   requireOutput(output, '缺少答卷');
-  return output.answers ?? {};
+  const base = output.answers && typeof output.answers === 'object' && !Array.isArray(output.answers) ? output.answers : {};
+  const answers = Object.assign({}, base);
+  asArray(output.videoAnswers).forEach(video => {
+    if (!video || typeof video !== 'object') {
+      return;
+    }
+    const key = String(video.no || questionNoById[String(video.questionId)] || video.questionId || '').trim();
+    const text = String(video.transcript || '').trim();
+    if (key && text) {
+      answers[key] = text;
+    }
+  });
+  return answers;
 };
 
 /**
@@ -245,6 +332,7 @@ const roleDefs = {
     buildParams: ctx => {
       const { questionnaire, interview } = questionnaireOf(requireOutput(ctx.get('manager_questionnaire'), '缺少经理问卷'));
       const answersOutput = requireOutput(ctx.get('manager_answers'), '缺少经理答卷');
+      const questionNoById = questionNoByIdOf(ctx.get('manager_publish'));
       return {
         language: resolveRunLanguages(ctx.run).manager,
         person_id: `manager:${ctx.run.id}`,
@@ -253,7 +341,7 @@ const roleDefs = {
         respondent_type: 'manager',
         questionnaire,
         interview,
-        answers: answersOf(answersOutput),
+        answers: answersOf(answersOutput, questionNoById),
         materials: materialsFromProfileData(answersOutput.profileData) || { resume: '', projects: '', reviews: '' }
       };
     },
@@ -270,7 +358,7 @@ const roleDefs = {
         catalog: Object.assign({ language: reportLang }, unwrap(requireOutput(ctx.get('draft'), '缺少 draft 结果'))),
         questionnaire,
         interview,
-        answers: answersOf(ctx.get('manager_answers'))
+        answers: answersOf(ctx.get('manager_answers'), questionNoByIdOf(ctx.get('manager_publish')))
       };
     },
     next: ({ run }) => (run.hasStaffQuestionnaire ? 'staff_questionnaire' : 'await_persons')
@@ -392,7 +480,7 @@ const personDefs = {
         materials: personMaterials(ctx),
         questionnaire,
         interview,
-        answers: answersOf(ctx.get('answers', ctx.person.id))
+        answers: answersOf(ctx.get('answers', ctx.person.id), questionNoByIdOf(ctx.get('staff_publish')))
       });
     },
     next: ({ output, threshold }) => {
@@ -410,7 +498,7 @@ const personDefs = {
         assess: unwrap(requireOutput(ctx.get('assess', ctx.person.id), '缺少第一次评估')),
         questionnaire,
         interview,
-        answers: answersOf(ctx.get('answers', ctx.person.id))
+        answers: answersOf(ctx.get('answers', ctx.person.id), questionNoByIdOf(ctx.get('staff_publish')))
       });
     },
     next: () => 'reassess_confirm'
@@ -434,7 +522,7 @@ const personDefs = {
       const reassessQ = questionnaireOf(requireOutput(ctx.get('reassess', ctx.person.id), '缺少补问卷'));
       return Object.assign(base, {
         questionnaire: reassessQ.questionnaire,
-        answers: answersOf(ctx.get('reassess_answers', ctx.person.id))
+        answers: answersOf(ctx.get('reassess_answers', ctx.person.id), questionNoByIdOf(ctx.get('reassess_publish', ctx.person.id)))
       });
     },
     // 质量达标规则文档未给出：v1 按更新成功即进入 claims
@@ -450,7 +538,7 @@ const personDefs = {
         respondent_type: ctx.person.respondentType || 'employee',
         questionnaire,
         interview,
-        answers: answersOf(ctx.get('answers', ctx.person.id)),
+        answers: answersOf(ctx.get('answers', ctx.person.id), questionNoByIdOf(ctx.get('staff_publish'))),
         materials: personMaterials(ctx)
       });
     },
@@ -525,16 +613,27 @@ const isDraft423Error = text => /\bcode\s*423\b/i.test(String(text || '')) || /\
 
 /**
  * 列表待办：失败阶段、Role 当前人工阶段、处在人工阶段的参与人。
- * 返回 [{ type: 'failed'|'manual', scope, stage, action?, personId?, personName?, answered?, total?, answersReady? }]
+ * 返回 [{ type: 'failed'|'manual', scope, stage, action?, personId?, personName?, answered?, total?, answersReady?, answersBlockers? }]
  * draft 423 / 已取消：不返回待办（与取消一致，不可重试）
- * answersReadyByKey：`${stage}:${personId||''}` → 当前答卷是否已齐套（未齐套前端用同步代替确认下一步）
+ * answersReadyByKey / answersBlockersByKey：`${stage}:${personId||''}` → 齐套与不能推进原因（未齐套前端用同步代替确认下一步，并展示原因）
  */
-const runTodos = ({ run, persons = [], failed = [], managerInvites = [], inputError = false, answersReadyByKey = {} } = {}) => {
+const runTodos = ({ run, persons = [], failed = [], managerInvites = [], inputError = false, answersReadyByKey = {}, answersBlockersByKey = {} } = {}) => {
   if (run.status === 'canceled' || inputError) {
     return [];
   }
   const nameOf = personId => persons.find(person => String(person.id) === String(personId))?.name || '';
   const readyOf = (stage, personId) => answersReadyByKey[`${stage}:${personId ? String(personId) : ''}`] === true;
+  const blockersOf = (stage, personId) => {
+    const key = `${stage}:${personId ? String(personId) : ''}`;
+    if (Object.prototype.hasOwnProperty.call(answersBlockersByKey, key)) {
+      return asArray(answersBlockersByKey[key]);
+    }
+    return [{ code: 'no_answers' }];
+  };
+  const attachAnswersMeta = (todo, stage, personId) => {
+    todo.answersReady = readyOf(stage, personId);
+    todo.answersBlockers = todo.answersReady ? [] : blockersOf(stage, personId);
+  };
   const todos = failed.map(item => ({
     type: 'failed',
     scope: item.personId ? 'person' : 'role',
@@ -547,7 +646,7 @@ const runTodos = ({ run, persons = [], failed = [], managerInvites = [], inputEr
     if (def.mode === 'manual') {
       const todo = { type: 'manual', scope: 'role', stage: run.stage, action: def.action || null, personId: null };
       if (def.action === 'answers') {
-        todo.answersReady = readyOf(run.stage, null);
+        attachAnswersMeta(todo, run.stage, null);
       }
       if (run.stage === 'manager_answers' && managerInvites.length) {
         Object.assign(todo, { answered: managerInvites.filter(item => item.status === 'answered').length, total: managerInvites.length });
@@ -563,7 +662,7 @@ const runTodos = ({ run, persons = [], failed = [], managerInvites = [], inputEr
     if (def.mode === 'manual') {
       const todo = { type: 'manual', scope: 'person', stage: person.stage, action: def.action || null, personId: String(person.id), personName: person.name || '' };
       if (def.action === 'answers') {
-        todo.answersReady = readyOf(person.stage, person.id);
+        attachAnswersMeta(todo, person.stage, person.id);
       }
       todos.push(todo);
     }
@@ -584,7 +683,13 @@ module.exports = {
   questionnaireOf,
   expectedInterviewCountOf,
   answersCollectionReady,
+  answersCollectionBlockers,
+  answersBlockersMessage,
   videoAnswerPresent,
+  videoAnswerCaptured,
+  videoAnswerTranscribed,
+  questionNoByIdOf,
+  answersOf,
   assessCompletion,
   materialsFromProfileData,
   personMaterials,
