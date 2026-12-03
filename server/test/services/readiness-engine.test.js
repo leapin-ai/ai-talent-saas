@@ -1535,9 +1535,42 @@ test('视频题录像按真实地址转存本仓文件系统，转存后不重�
     const done = (await load()).output.videoAnswers[0];
     assert.equal(done.transcript, '我负责迁移我负责迁移');
     assert.equal([...h.tasks.values()].find(item => item.type === 'invite-video-asr').targetType, 'readiness-stage');
+    // ASR 成功回调须刷新 answersReady，并在齐套后把邀请标为 answered
+    assert.equal((await load()).output.answersReady, true);
+    await invite.reload();
+    assert.equal(invite.status, 'answered');
     // 已转存、已转写：再次获取不重复处理
     assert.equal((await h.sendService().syncAnswers(h.auth, { runId: id })).transcribing, 0);
     assert.deepEqual(h.transferCalls, ['src1', 'src2']);
+  } finally {
+    await h.close();
+  }
+});
+
+test('详情：员工答卷带 personId 时 answersReady/collectionComplete 不应误报 no_answers', async () => {
+  const h = await createHarness();
+  try {
+    const { id } = await toStaffSend(h);
+    const person = await h.models.readinessRunPerson.findOne({ where: { runId: String(id) } });
+    await h.sendService().send(h.auth, { kind: 'staff', runIds: [String(id)], personIds: [String(person.id)], language: 'zh-CN' });
+    await h.settle();
+    // 手工录入会 answersReady=true；重点验证 detail 按 personId 索引 output，不再误报 no_answers
+    await h.readiness.saveAnswers(h.auth, {
+      runId: id,
+      kind: 'staff',
+      personId: person.id,
+      answers: { S01: 'ok' },
+      videoAnswers: [{ questionId: 'v1', transcript: '完整转写', submitted: true, fileIds: [] }]
+    });
+    await h.models.readinessInvite.update({ status: 'answered', answeredAt: new Date() }, { where: { runId: String(id), kind: 'staff', personId: String(person.id), isCurrent: true } });
+    const detail = await h.readiness.detail(h.auth, { id: String(id) });
+    const answersRow = detail.stageData.find(item => item.stage === 'answers' && String(item.personId) === String(person.id) && item.isCurrent);
+    assert.ok(answersRow);
+    assert.equal(answersRow.answersReady, true);
+    assert.deepEqual(answersRow.answersBlockers, []);
+    const staffInvite = detail.invites.find(item => item.kind === 'staff' && String(item.personId) === String(person.id) && item.isCurrent);
+    assert.equal(staffInvite.status, 'answered');
+    assert.equal(staffInvite.collectionComplete, true);
   } finally {
     await h.close();
   }

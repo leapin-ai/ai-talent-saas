@@ -759,7 +759,8 @@ module.exports = fp(async (fastify, options) => {
       models.readinessInvite.findAll({ where: { runId: String(run.id) }, attributes: { exclude: ['answers'] }, order: [['id', 'ASC']] }),
       models.readinessSendBatch.findAll({ where: { tenantId, kind: { [Op.like]: 'confirm:%' } }, order: [['id', 'ASC']] }).then(rows => rows.filter(row => (row.runIds || []).map(String).includes(String(run.id)))),
       models.readinessStageData.findAll({ where: { runId: String(run.id), stage: { [Op.in]: confirmStages }, status: 'succeeded' }, order: [['id', 'ASC']] }),
-      models.readinessStageData.findAll({ where: { runId: String(run.id), isCurrent: true, status: 'succeeded' }, attributes: ['id', 'stage', 'output'] })
+      // personId 必须带上：员工/补充答卷按 answers:${personId} 建索引，缺了会误报 no_answers、collectionComplete=false
+      models.readinessStageData.findAll({ where: { runId: String(run.id), isCurrent: true, status: 'succeeded' }, attributes: ['id', 'stage', 'personId', 'output'] })
     ]);
     /**
      * 确认邮件状态：按本批中属于当前 run 的 targets 核对（同 Role/参与人、同问卷版本）。
