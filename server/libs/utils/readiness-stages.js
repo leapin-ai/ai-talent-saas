@@ -326,6 +326,7 @@ const roleDefs = {
   manager_send: { mode: 'manual', action: 'send', next: () => 'manager_answers' },
   manager_answers: { mode: 'manual', action: 'answers', next: () => 'manager_claims' },
   // 与员工 claims 同一上游接口；经理答卷落 Role 级，person_id 用 manager:{runId} 区分
+  // 上游 respondent_type 只接受 employee | line_manager（勿传 manager）
   manager_claims: {
     mode: 'auto',
     path: '/person/claims',
@@ -338,7 +339,7 @@ const roleDefs = {
         person_id: `manager:${ctx.run.id}`,
         role_id: String(ctx.run.id),
         catalog: catalogOf(ctx),
-        respondent_type: 'manager',
+        respondent_type: 'line_manager',
         questionnaire,
         interview,
         answers: answersOf(answersOutput, questionNoById),
