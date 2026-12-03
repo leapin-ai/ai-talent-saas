@@ -78,6 +78,51 @@ module.exports = fp(async (fastify, options) => {
 
   const loadPersons = run => models.readinessRunPerson.findAll({ where: { runId: String(run.id), tenantId: run.tenantId }, order: [['id', 'ASC']] });
 
+  /**
+   * 写回前：手填邮箱参与人若无 employeeId，在岗位所属组织下找/建员工并回写 person（及同邮箱采集邀请）。
+   * 否则 role_apply 会 filter 掉这些人，阶段结果「人员」为空。
+   */
+  const ensureEmployeesForRunPersons = async run => {
+    if (!run?.positionId || !services.talentCollectInvite?.ensureEmployeeForInvite) {
+      return;
+    }
+    const position = await models.position.findByPk(run.positionId);
+    if (!position || String(position.tenantId) !== String(run.tenantId)) {
+      return;
+    }
+    const persons = await loadPersons(run);
+    for (const person of persons) {
+      if (person.employeeId) {
+        continue;
+      }
+      const email = String(person.email || '').trim();
+      const name = String(person.name || '').trim() || email;
+      if (!email && !name) {
+        continue;
+      }
+      try {
+        const employee = await services.talentCollectInvite.ensureEmployeeForInvite({ tenantId: run.tenantId }, { position, name, email: email || undefined, phone: '' });
+        const employeeId = String(employee.id);
+        await person.update({ employeeId });
+        if (email) {
+          await models.talentCollectInvite.update(
+            { employeeId },
+            {
+              where: {
+                tenantId: run.tenantId,
+                positionId: String(position.id),
+                email,
+                employeeId: null
+              }
+            }
+          );
+        }
+      } catch (e) {
+        fastify.log.warn(`readiness ensure employee for person ${person.id}: ${e.message || e}`);
+      }
+    }
+  };
+
   /** 当前成功版本的 output 映射，用于组装下一步请求 */
   const loadContext = async run => {
     const [persons, rows] = await Promise.all([loadPersons(run), models.readinessStageData.findAll({ where: { runId: String(run.id), isCurrent: true, status: 'succeeded' } })]);
@@ -187,6 +232,10 @@ module.exports = fp(async (fastify, options) => {
   /** 创建一次 Readiness 任务并记录阶段数据（running）；组装请求失败则直接记录 failed 版本 */
   const startTask = async ({ run, person, stage, def }) => {
     const personId = person ? String(person.id) : null;
+    // 写回岗位前补齐手填邮箱参与人的员工档案，避免「人员」Tab 空结果
+    if (stage === 'role_apply') {
+      await ensureEmployeesForRunPersons(run);
+    }
     const ctx = await loadContext(run);
     let params;
     try {
