@@ -813,7 +813,8 @@ module.exports = fp(async (fastify, options) => {
     ]);
     /**
      * 确认邮件状态：按本批中属于当前 run 的 targets 核对（同 Role/参与人、同问卷版本）。
-     * 全部真正确认 → confirmed；否则若有驳回 → rejected（带意见）；否则未确认。
+     * 取该版本「最后一条」成功确认/驳回记录（含回滚后 isCurrent=false 的历史），
+     * 避免任务回滚后已确认邮件被误标为未确认。
      */
     const confirmOf = mail => {
       const empty = { confirmed: false, rejected: false, confirmedAt: null, rejectComment: '', rejectedByEmail: '', rejectedAt: null };
@@ -845,23 +846,29 @@ module.exports = fp(async (fastify, options) => {
         const personId = target.personId ? String(target.personId) : null;
         const version = Number(target.questionnaireVersion);
         const rows = confirmRows.filter(row => row.stage === info.confirmStage && (row.personId ? String(row.personId) : null) === personId && Number(row.output?.questionnaireVersion) === version);
-        const confirmedRow = rows.filter(item => item.isCurrent && !item.output?.rejected && !item.output?.skipped).pop();
-        if (confirmedRow) {
-          confirmedAt = confirmedRow.output?.confirmedAt || confirmedAt;
+        // confirmRows 已按 id ASC；取该版本最后一条成功记录（不依赖 isCurrent）
+        const latest = rows[rows.length - 1];
+        if (!latest) {
+          allConfirmed = false;
           continue;
         }
-        allConfirmed = false;
-        const rejectRow = rows.filter(item => item.isCurrent && item.output?.rejected === true).pop();
-        if (rejectRow) {
+        if (latest.output?.rejected === true) {
+          allConfirmed = false;
           anyRejected = true;
-          if (rejectRow.output?.comment) {
-            rejectComments.push(String(rejectRow.output.comment).trim());
+          if (latest.output?.comment) {
+            rejectComments.push(String(latest.output.comment).trim());
           }
-          if (rejectRow.output?.rejectedByEmail) {
-            rejectEmails.push(String(rejectRow.output.rejectedByEmail).trim());
+          if (latest.output?.rejectedByEmail) {
+            rejectEmails.push(String(latest.output.rejectedByEmail).trim());
           }
-          rejectedAt = rejectRow.output?.rejectedAt || rejectedAt;
+          rejectedAt = latest.output?.rejectedAt || rejectedAt;
+          continue;
         }
+        if (latest.output?.skipped === true) {
+          allConfirmed = false;
+          continue;
+        }
+        confirmedAt = latest.output?.confirmedAt || confirmedAt;
       }
       if (allConfirmed) {
         return { confirmed: true, rejected: false, confirmedAt, rejectComment: '', rejectedByEmail: '', rejectedAt: null };

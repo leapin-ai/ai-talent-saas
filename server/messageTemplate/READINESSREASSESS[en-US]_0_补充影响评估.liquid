@@ -1,0 +1,23 @@
+<!-- subject -->
+{{ subject }}
+<!-- variables -->
+[{"name":"themeColor","label":"Theme color","example":"#4183F0"},{"name":"companyName","label":"Company","example":"Novonesis"},{"name":"expiresText","label":"Expires","example":"2026-12-31 23:59 (UTC+8)"},{"name":"items","label":"Items","example":[{"name":"Product Manager","url":"https://example.com/r/1","initial":"P"}]},{"name":"subject","label":"Subject","example":"You are invited to a follow-up impact assessment for [Product Manager]"},{"name":"recipientName","label":"Recipient","example":"Alex"}]
+<!-- html -->
+<div style="background-color:#f4f6fb;font-family:Arial,'PingFang SC','Microsoft YaHei',sans-serif;padding:24px 0;"><div style="background-color:#ffffff;border-radius:12px;margin:0 auto;max-width:600px;overflow:hidden;"><div style="background-color:{{themeColor}};color:#ffffff;font-size:22px;font-weight:bold;padding:24px;text-align:center;">Follow-up Impact Assessment</div><div style="color:#14142b;font-size:14px;line-height:1.8;padding:28px;"><p>{% if recipientName != blank %}{{ recipientName }}, {% endif %}hello,</p><p>Thank you for taking part in the Role Task &amp; AI Impact Assessment. During our consolidated analysis, some task details for your role need further clarification so we can better understand how AI affects real workflows. You are invited to a short follow-up impact assessment.</p><p><strong>Please note:</strong></p><ul style="margin:8px 0 16px;padding-left:20px;color:#14142b;"><li style="margin:6px 0;">This follow-up is not an evaluation or review of individual performance, and it does not involve performance conclusions;</li><li style="margin:6px 0;">The interview focuses on clarifying role tasks, task frequency, degree of AI involvement, and ways of collaborating;</li><li style="margin:6px 0;">Interview content is used only for role-readiness analysis and will be consolidated by the project team.</li></ul>{% for item in items %}<div style="background-color:#f7f8fc;border-radius:8px;margin:12px 0;padding:14px 16px;"><div style="font-size:16px;font-weight:bold;color:#14142b;">{{ item.name }}</div><div style="margin-top:12px;text-align:center;"><div style="background-color:{{themeColor}};border-radius:24px;display:inline-block;padding:8px 18px;"><a href="{{ item.url }}" style="color:#ffffff;text-decoration:none;"><span style="color:#ffffff;text-decoration:none;">Start assessment</span></a></div></div></div>{% endfor %}<div style="background-color:#f7f8fc;border-radius:8px;margin:16px 0;color:#5c5f73;font-size:12px;line-height:1.8;padding:12px 14px;">This assessment channel closes at <strong>{{ expiresText }}</strong>. This link is for the recipient only. Please do not forward it.</div><p style="color:#5c5f73;font-size:12px;">This email was sent by the {% if companyName != blank %}{{ companyName }}{% else %}LeapIn{% endif %} project team via the system. Contact the project team if you have questions.</p></div><div style="color:#999999;font-size:12px;padding:12px;text-align:center;">© LeapIn. All rights reserved.</div></div></div>
+<!-- signature -->
+LeapIn
+<!-- text -->
+{% if recipientName != blank %}{{ recipientName }}, {% endif %}hello,
+Thank you for taking part in the Role Task & AI Impact Assessment. During our consolidated analysis, some task details for your role need further clarification so we can better understand how AI affects real workflows. You are invited to a short follow-up impact assessment.
+
+Please note:
+- This follow-up is not an evaluation or review of individual performance, and it does not involve performance conclusions;
+- The interview focuses on clarifying role tasks, task frequency, degree of AI involvement, and ways of collaborating;
+- Interview content is used only for role-readiness analysis and will be consolidated by the project team.
+{% for item in items %}
+{{ item.name }}
+Start assessment: {{ item.url }}
+{% endfor %}
+This assessment channel closes at {{ expiresText }}. This link is for the recipient only. Please do not forward it.
+
+This email was sent by the {% if companyName != blank %}{{ companyName }}{% else %}LeapIn{% endif %} project team via the system. Contact the project team if you have questions.

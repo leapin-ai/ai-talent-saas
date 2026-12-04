@@ -1,67 +1,19 @@
 <!-- subject -->
-{{ subjectText }}
+{{ subject }}
+<!-- variables -->
+[{"name":"themeColor","label":"主题色","example":"#4183F0"},{"name":"companyName","label":"公司名称","example":"LeapIn"},{"name":"expiresText","label":"有效期","example":"2026-12-31 23:59（UTC+8）"},{"name":"items","label":"列表项","example":[{"name":"产品经理","url":"https://example.com/r/1","department":"产品部","positionName":"产品经理","initial":"产"}]},{"name":"subject","label":"邮件主题","example":"请确认岗位就绪度问卷"},{"name":"kind","label":"类型","example":"staff"},{"name":"sharedConfirmUrl","label":"确认链接","example":"https://example.com/readiness-confirm?code=demo"}]
 <!-- html -->
-<html>
-<head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>岗位就绪度问卷确认</title>
-    <style>
-        @media only screen and (max-width: 480px) {
-            .mail-outer { padding: 16px 10px !important; }
-            .mail-pad { padding: 20px 16px !important; }
-        }
-    </style>
-</head>
-<body style="margin:0;padding:0;background-color:{{ themeTint }};" bgcolor="{{ themeTint }}">
-<table width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="{{ themeTint }}" style="background-color:{{ themeTint }};background-image:linear-gradient(180deg,{{ themeLight }} 0%,{{ themeTint }} 320px,#F7F7F9 100%);">
-    <tr>
-        <td align="center" class="mail-outer" style="padding:40px 16px;">
-            <table width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',Arial,sans-serif;color:#1F1F1F;">
-                <tr>
-                    <td bgcolor="{{ themeColor }}" style="background-color:{{ themeColor }};background-image:linear-gradient(135deg,{{ themeColor }} 0%,{{ themeDark }} 100%);border-radius:16px 16px 0 0;padding:28px 28px 26px;" class="mail-pad">
-                        <table cellpadding="0" cellspacing="0" border="0">
-                            <tr>
-                                <td{% if logoUrl == blank %} bgcolor="#FFFFFF" style="background-color:#FFFFFF;border-radius:10px;padding:6px 10px;"{% endif %}>
-                                    {% if logoUrl != blank %}<img src="{{ logoUrl }}" alt="{{ companyName }}" height="28" style="display:block;height:28px;max-width:140px;border:0;">{% else %}<span style="display:block;height:28px;line-height:28px;font-size:16px;font-weight:700;color:{{ themeColor }};">{{ companyInitial }}</span>{% endif %}
-                                </td>
-                                <td style="padding-left:12px;font-size:14px;font-weight:600;color:#FFFFFF;">{{ companyName }}</td>
-                            </tr>
-                        </table>
-                        <div style="margin-top:22px;font-size:24px;line-height:32px;font-weight:700;color:#FFFFFF;">请确认岗位就绪度问卷</div>
-                        <div style="margin-top:6px;font-size:14px;line-height:22px;color:{{ themeLight }};">共 {{ itemsCount }} 个岗位 · 点击即可免登录确认</div>
-                    </td>
-                </tr>
-                <tr>
-                    <td bgcolor="#FFFFFF" style="background-color:#FFFFFF;border-radius:0 0 16px 16px;padding:28px;" class="mail-pad">
-                        <div style="font-size:14px;line-height:22px;color:#595959;margin:0 0 20px;">您好，{{ companyOrWe }} 请您确认以下岗位的就绪度问卷题目。打开链接后可在同一页面逐份确认并填写截止日期；确认后将自动发布。收件人中任意一人操作即可。</div>
-                        <table width="100%" cellpadding="0" cellspacing="0" border="0">
-                            {{ itemsHtml | raw }}
-                        </table>
-                        {{ confirmCtaHtml | raw }}
-                        <table width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:20px;">
-                            <tr>
-                                <td bgcolor="#FAFAFA" style="background-color:#FAFAFA;border-radius:10px;padding:12px 14px;font-size:12px;line-height:20px;color:#8C8C8C;">
-                                    确认链接有效期至 <span style="color:#595959;font-weight:600;">{{ expiresText }}</span>，请勿转发。
-                                </td>
-                            </tr>
-                        </table>
-                    </td>
-                </tr>
-                <tr>
-                    <td align="center" style="padding:20px 8px 0;font-size:12px;line-height:20px;color:#8C8C8C;">此邮件由 {{ companyOrBrand }} 发送，请勿直接回复。</td>
-                </tr>
-            </table>
-        </td>
-    </tr>
-</table>
-</body>
-</html>
+<div style="background-color:#f4f6fb;font-family:Arial,'PingFang SC','Microsoft YaHei',sans-serif;padding:24px 0;"><div style="background-color:#ffffff;border-radius:12px;margin:0 auto;max-width:600px;overflow:hidden;"><div style="background-color:{{themeColor}};color:#ffffff;font-size:22px;font-weight:bold;padding:24px;text-align:center;">{% if kind == 'manager' %}请确认【经理端】岗位任务与 AI 影响评估问卷{% else %}请确认【员工端】岗位任务与 AI 影响评估问卷{% endif %}</div><div style="color:#14142b;font-size:14px;line-height:1.8;padding:28px;"><p>{% if kind == 'manager' %}您好，为了更好地筹备 AI 时代的人才就绪度项目，全面了解 AI 对未来工作模式的实际影响，现已针对岗位初步梳理了经理卷。在正式邀请各经理参与探讨之前，需要请您先协助把关：请点击下方链接，审阅这些题目是否可以直接应用。您的确认将帮助我们校准方向。{% else %}您好，基于前期已完成的经理端影响评估，系统已生成对应岗位的“员工端评估问卷”。为确保评估内容的业务贴合度与准确性，现邀请您审阅该问卷题目。若确认无误，请同时设定问卷收集的截止日期，系统将自动向员工下发。(注：本任务支持协同处理，以首位操作人的确认为准。){% endif %}</p>{% for item in items %}<div style="background-color:#f7f8fc;border-radius:8px;margin:12px 0;padding:14px 16px;"><div style="font-size:16px;font-weight:bold;color:#14142b;">{{ item.name }}</div></div>{% endfor %}<div style="margin:24px 0;text-align:center;"><div style="background-color:{{themeColor}};border-radius:24px;display:inline-block;padding:12px 32px;"><a href="{{ sharedConfirmUrl }}" style="color:#ffffff;text-decoration:none;"><span style="color:#ffffff;text-decoration:none;">审阅并确认</span></a></div></div><div style="background-color:#f7f8fc;border-radius:8px;margin:16px 0;color:{{themeColor}};font-size:16px;padding:14px 16px;text-align:center;word-break:break-all;">{{ sharedConfirmUrl }}</div><div style="background-color:#f7f8fc;border-radius:8px;margin:16px 0;color:#5c5f73;font-size:12px;line-height:1.8;padding:12px 14px;">本次确认通道将于 {{ expiresText }} 关闭。此链接仅限本人操作，请勿转发。</div><p style="color:#5c5f73;font-size:12px;">此邮件由 {% if companyName != blank %}{{ companyName }}{% else %}LeapIn{% endif %} 项目组通过系统发送。</p></div><div style="color:#999999;font-size:12px;padding:12px;text-align:center;">© LeapIn. All rights reserved.</div></div></div>
 <!-- signature -->
 LeapIn
 <!-- text -->
-您好，{{ companyOrWe }} 请您确认以下 {{ itemsCount }} 个岗位的就绪度问卷（打开链接后可在同一页面逐份确认，任意一人操作即可）：
-{{ itemsText }}
-确认链接有效期至 {{ expiresText }}，请勿转发。
+{% if kind == 'manager' %}您好，为了更好地筹备 AI 时代的人才就绪度项目，全面了解 AI 对未来工作模式的实际影响，现已针对岗位初步梳理了经理卷。在正式邀请各经理参与探讨之前，需要请您先协助把关：请点击下方链接，审阅这些题目是否可以直接应用。您的确认将帮助我们校准方向。{% else %}您好，基于前期已完成的经理端影响评估，系统已生成对应岗位的“员工端评估问卷”。为确保评估内容的业务贴合度与准确性，现邀请您审阅该问卷题目。若确认无误，请同时设定问卷收集的截止日期，系统将自动向员工下发。(注：本任务支持协同处理，以首位操作人的确认为准。){% endif %}
+{% for item in items %}
+{{ item.name }}
+{% endfor %}
+{% if sharedConfirmUrl != blank %}
+审阅并确认：{{ sharedConfirmUrl }}
+{% endif %}
+本次确认通道将于 {{ expiresText }} 关闭。此链接仅限本人操作，请勿转发。
 
-{{ companyName }}
+此邮件由 {% if companyName != blank %}{{ companyName }}{% else %}LeapIn{% endif %} 项目组通过系统发送。

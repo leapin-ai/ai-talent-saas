@@ -1,86 +1,9 @@
 <!-- subject -->
-{{ subjectText }}
+{% if subject != blank %}{{ subject }}{% else %}{{ subjectText }}{% endif %}
+<!-- variables -->
+[{"name":"themeColor","label":"主题色","example":"#4183F0"},{"name":"subject","label":"邮件主题","example":"LeapIn | 问卷：岗位补充"},{"name":"name","label":"收件人姓名","example":"张三"},{"name":"projectName","label":"问卷名称","example":"岗位补充问卷"},{"name":"orgName","label":"机构名称","example":"LeapIn"},{"name":"inviteUrl","label":"邀请链接","example":"https://example.com/survey?code=demo"},{"name":"deadlineText","label":"截止时间","example":"2026-12-31 18:00"},{"name":"contactEmail","label":"联系邮箱","example":"support@example.com"},{"name":"teamDisplay","label":"落款","example":"LeapIn 项目组"}]
 <!-- html -->
-<html>
-<head>
-    <meta charset="utf-8">
-    <title>问卷邀请</title>
-    <style>
-        .container {
-            max-width: 600px;
-            margin: 0 auto;
-            font-family: Arial, sans-serif;
-            color: #1f2937;
-            line-height: 1.6;
-        }
-
-        .header {
-            background: {{ themeColor }};
-            color: white;
-            padding: 20px;
-            text-align: center;
-        }
-
-        .content {
-            padding: 28px 24px;
-            background: #f9f9f9;
-        }
-
-        .content p {
-            margin: 0 0 14px;
-        }
-
-        .cta {
-            margin: 24px 0;
-        }
-
-        .cta a {
-            display: inline-block;
-            padding: 12px 20px;
-            background: {{ themeColor }};
-            color: #fff !important;
-            text-decoration: none;
-            border-radius: 6px;
-            font-weight: 600;
-        }
-
-        .link {
-            word-break: break-all;
-            margin-top: 12px;
-            font-size: 12px;
-            color: #64748b;
-        }
-
-        .footer {
-            margin-top: 20px;
-            color: #64748b;
-            font-size: 13px;
-        }
-    </style>
-</head>
-<body>
-<div class="container">
-    <div class="header">
-        <h1 style="margin:0;font-size:20px;">{{ projectName }}</h1>
-    </div>
-    <div class="content">
-        <p>您好，{{ name }}：</p>
-        <p>作为 {{ orgName }} Workforce Readiness 项目的一部分，我们邀请您补充填写问卷「{{ projectName }}」。</p>
-        <p>您的回答将用于完善您的人才档案与岗位就绪度分析。</p>
-        <p>请{% if deadlineText != blank %}于 <strong>{{ deadlineText }}</strong> 前{% endif %}完成填写。</p>
-        <div class="cta">
-            <a href="{{ inviteUrl }}" target="_blank">开始填写</a>
-        </div>
-        <div class="link">若按钮无法打开，请复制以下链接到浏览器访问：<br/><a href="{{ inviteUrl }}" target="_blank" style="color: {{ themeColor }};">{{ inviteUrl }}</a></div>
-        {% if contactEmail != blank %}
-        <p class="footer">如有任何问题或需要支持，请联系 <a href="mailto:{{ contactEmail }}" style="color: {{ themeColor }};">{{ contactEmail }}</a>。</p>
-        {% endif %}
-        <p class="footer">感谢您的参与和反馈。</p>
-        <p class="footer" style="margin-bottom:0;">{{ teamDisplay }}</p>
-    </div>
-</div>
-</body>
-</html>
+<div style="background-color:#f4f6fb;font-family:Arial,'PingFang SC','Microsoft YaHei',sans-serif;padding:24px 0;"><div style="background-color:#ffffff;border-radius:12px;margin:0 auto;max-width:600px;overflow:hidden;"><div style="background-color:{{themeColor}};color:#ffffff;font-size:22px;font-weight:bold;padding:24px;text-align:center;">{{ projectName }}</div><div style="color:#14142b;font-size:14px;line-height:1.8;padding:28px;"><p>您好，{{ name }}：</p><p>作为 {{ orgName }} Workforce Readiness 项目的一部分，我们邀请您补充填写问卷「{{ projectName }}」。</p><p>您的回答将用于完善您的人才档案与岗位就绪度分析。</p><p>请{% if deadlineText != blank %}于 {{ deadlineText }} 前{% endif %}完成填写。</p><div style="margin:24px 0;text-align:center;"><div style="background-color:{{themeColor}};border-radius:24px;display:inline-block;padding:12px 32px;"><a href="{{ inviteUrl }}" style="color:#ffffff;text-decoration:none;"><span style="color:#ffffff;text-decoration:none;">开始填写</span></a></div></div><p><span style="color:#5c5f73;">若按钮无法打开，请复制以下链接到浏览器访问：</span></p><div style="background-color:#f7f8fc;border-radius:8px;margin:16px 0;color:{{themeColor}};font-size:16px;padding:14px 16px;text-align:center;word-break:break-all;">{{ inviteUrl }}</div><p>{% if contactEmail != blank %}如有任何问题或需要支持，请联系 <a href="mailto:{{ contactEmail }}" style="color:{{themeColor}};">{{ contactEmail }}</a>。{% endif %}</p><p>感谢您的参与和反馈。</p><p>{{ teamDisplay }}</p></div><div style="color:#999999;font-size:12px;padding:12px;text-align:center;">© LeapIn. All rights reserved.</div></div></div>
 <!-- signature -->
 LeapIn
 <!-- text -->

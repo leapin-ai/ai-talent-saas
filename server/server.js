@@ -7,7 +7,6 @@ const fastifyEnv = require('@fastify/env');
 const packageJson = require('./package.json');
 const path = require('node:path');
 const ensureSlash = require('@kne/ensure-slash');
-const { prepareMessageProps } = require('./libs/utils/messageProps');
 
 const version = `v${packageJson.version.split('.')[0]}`;
 
@@ -274,13 +273,16 @@ const createServer = () => {
 
       // 兼容 @kne/fastify-tenant 硬编码 code=INVITETENANT：映射为 INVITETENANT[locale]
       // 仅 zh-CN 用中文，其余默认英文（与采集邀请一致）
-      // 另外：fastify-message 2.x 的模板不支持 JS 表达式/循环，发送前用 prepareMessageProps 预算派生变量；
       // 2.x 发送失败不再抛错（只写失败记录），这里还原为抛错，业务侧沿用 try/catch 判断失败
+      // 邀请/预览缺 themeColor 时兜底，避免 header background 为空导致主题色不显示
+      const DEFAULT_MAIL_THEME_COLOR = '#4183F0';
+      const ensureMailThemeProps = (props = {}) => (props.themeColor ? props : Object.assign({}, props, { themeColor: DEFAULT_MAIL_THEME_COLOR }));
       fastify.register(
         require('fastify-plugin')(async fastify => {
           const originalSendMessage = fastify.message.services.sendMessage.bind(fastify.message.services);
+          const originalTemplateRender = fastify.message.services.template.render.bind(fastify.message.services.template);
           fastify.message.services.sendMessage = async params => {
-            let { code, options: targetOptions } = params;
+            let { code, options: targetOptions, props } = params;
             if (code === 'INVITETENANT') {
               const language = params.props?.language === 'zh-CN' ? 'zh-CN' : 'en-US';
               code = `INVITETENANT[${language}]`;
@@ -288,12 +290,16 @@ const createServer = () => {
                 title: language === 'zh-CN' ? '加入租户邀请' : 'Tenant Invitation'
               });
             }
-            const record = await originalSendMessage(Object.assign({}, params, { code, props: prepareMessageProps({ code, props: params.props }), options: targetOptions }));
+            // 所有邮件缺 themeColor 时补默认色（预览/发送 header 都依赖它）
+            props = ensureMailThemeProps(props);
+            const record = await originalSendMessage(Object.assign({}, params, { code, props, options: targetOptions }));
             if (!record || Number(record.status) === 1) {
               throw new Error(record?.error || '消息发送失败');
             }
             return record;
           };
+          // 系统模版预览：variables 无 themeColor 示例时补默认色
+          fastify.message.services.template.render = async ({ templateId, template, props }) => originalTemplateRender({ templateId, template, props: ensureMailThemeProps(props) });
         })
       );
 
@@ -353,6 +359,31 @@ const createServer = () => {
           });
         }
       });
+
+      // 租户邮件模版预览：注入本租户 themeColor，避免预览 header 无主题色
+      fastify.register(
+        require('fastify-plugin')(async fastify => {
+          const mail = fastify.tenant?.services?.mail;
+          if (!mail?.templatePreview) {
+            return;
+          }
+          const originalPreview = mail.templatePreview.bind(mail);
+          mail.templatePreview = async args => {
+            let props = args.props || {};
+            if (!props.themeColor && args.tenantId) {
+              try {
+                const tenant = await fastify.tenant.models.tenant.findByPk(String(args.tenantId), { attributes: ['themeColor'] });
+                if (tenant?.themeColor) {
+                  props = Object.assign({}, props, { themeColor: tenant.themeColor });
+                }
+              } catch (e) {
+                fastify.log.warn(`mail templatePreview resolve themeColor failed: ${e.message}`);
+              }
+            }
+            return originalPreview(Object.assign({}, args, { props: ensureMailThemeProps(props) }));
+          };
+        })
+      );
 
       // @fastify/env 7 不再把 .env 写入 process.env，fastify-oidc 的环境变量默认值读不到，需显式传入
       // 显式传入 tenant 开启应用中心宿主租户能力（tenantRole=host），否则无法向子应用同步/获取平台租户
