@@ -4,6 +4,32 @@ const utc = require('dayjs/plugin/utc');
 const timezone = require('dayjs/plugin/timezone');
 const get = require('lodash/get');
 const ensureSlash = require('@kne/ensure-slash');
+const DEFAULT_THEME_COLOR = '#4183F0';
+
+const normalizeHex = value => {
+  const hex = String(value || '')
+    .trim()
+    .replace(/^#/, '');
+  if (/^[0-9a-f]{3}$/i.test(hex)) {
+    return `#${hex
+      .split('')
+      .map(c => c + c)
+      .join('')}`.toUpperCase();
+  }
+  return /^[0-9a-f]{6}$/i.test(hex) ? `#${hex}`.toUpperCase() : null;
+};
+
+const mixHex = (color, target, weight) => {
+  const parse = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
+  const [a, b] = [parse(color), parse(target)];
+  return `#${a
+    .map((v, i) =>
+      Math.round(v * (1 - weight) + b[i] * weight)
+        .toString(16)
+        .padStart(2, '0')
+    )
+    .join('')}`.toUpperCase();
+};
 
 dayjs.extend(utc);
 dayjs.extend(timezone);
@@ -59,33 +85,6 @@ const resolvePositionId = value => {
   }
   const id = typeof value === 'object' ? (value.id ?? value.value) : value;
   return id == null || id === '' ? null : String(id);
-};
-
-const DEFAULT_THEME_COLOR = '#4183F0';
-
-const normalizeHex = value => {
-  const hex = String(value || '')
-    .trim()
-    .replace(/^#/, '');
-  if (/^[0-9a-f]{3}$/i.test(hex)) {
-    return `#${hex
-      .split('')
-      .map(c => c + c)
-      .join('')}`.toUpperCase();
-  }
-  return /^[0-9a-f]{6}$/i.test(hex) ? `#${hex}`.toUpperCase() : null;
-};
-
-const mixHex = (color, target, weight) => {
-  const parse = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
-  const [a, b] = [parse(color), parse(target)];
-  return `#${a
-    .map((v, i) =>
-      Math.round(v * (1 - weight) + b[i] * weight)
-        .toString(16)
-        .padStart(2, '0')
-    )
-    .join('')}`.toUpperCase();
 };
 
 module.exports = fp(async (fastify, options) => {
@@ -158,12 +157,32 @@ module.exports = fp(async (fastify, options) => {
     };
   };
 
+  /** 邮件头像首字：Liquid 白名单无截取 filter，在分享/就绪度发信入口补齐 */
+  const firstChar = (value, fallback, upper) => {
+    const char = String(value || fallback).slice(0, 1);
+    return upper ? char.toUpperCase() : char;
+  };
+
+  const enrichMailListProps = (props, language) => {
+    const isEn = normalizeMessageLanguage(language) === 'en-US';
+    const items = (Array.isArray(props?.items) ? props.items : []).map(item =>
+      Object.assign({}, item, {
+        initial: firstChar(item.name, '-', isEn)
+      })
+    );
+    return Object.assign({}, props, {
+      companyInitial: firstChar(props?.companyName, '·', isEn),
+      items
+    });
+  };
+
   const sendMail = async ({ email, code, props, subject }) => {
+    const language = props?.language || (String(code || '').includes('[zh-CN]') ? 'zh-CN' : 'en-US');
     await fastify.message.services.sendMessage({
       name: email,
       type: 0,
       code,
-      props: Object.assign({}, props, { subject }),
+      props: enrichMailListProps(Object.assign({}, props, { subject }), language),
       options: { title: subject }
     });
   };

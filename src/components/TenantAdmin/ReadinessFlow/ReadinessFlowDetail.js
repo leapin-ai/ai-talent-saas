@@ -19,6 +19,7 @@ import { buildMilestones, buildStageRows, progressOf } from './stageModel';
 import { STATUS_COLOR, inviteExpired, notifyError, questionnaireLanguage, runLanguageMetaParts, useReadinessCall } from './common';
 import classnames from 'classnames';
 import Section from './Section';
+import ConfirmMailDetail from './ConfirmMailDetail';
 import style from './style.module.scss';
 
 const POLL_INTERVAL = 5000;
@@ -719,6 +720,25 @@ const ReadinessFlowDetail = createWithRemoteLoader({
                         </Tag>
                       );
                     }
+                  },
+                  {
+                    name: 'options',
+                    title: t('actions'),
+                    width: 120,
+                    fixed: 'right',
+                    renderType: 'options',
+                    getValueOf: item => [
+                      {
+                        children: t('viewConfirmMail'),
+                        onClick: () =>
+                          modal({
+                            title: t('confirmMailDetailTitle'),
+                            footer: null,
+                            size: 'small',
+                            children: <ConfirmMailDetail mail={item} persons={persons} roleName={run.roleName} />
+                          })
+                      }
+                    ]
                   }
                 ]}
               />

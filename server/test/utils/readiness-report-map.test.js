@@ -32,7 +32,7 @@ test('buildPersonAnalysis 用 forecast 任务 + assess 等级生成 skills，并
             task: 'Develop HR strategy',
             ai_level: 'A1',
             level_confidence: 0.82,
-            evidence: [{ title: 'e1', source: 's', summary: 'x' }]
+            evidence: [{ title: 'e1', source: 'questionnaire', summary: 'x' }]
           },
           { task_id: 't2', task: 'Lead HR planning', ai_level: 'unknown', level_confidence: 0.3 }
         ]
@@ -41,8 +41,27 @@ test('buildPersonAnalysis 用 forecast 任务 + assess 等级生成 skills，并
     forecast: {
       result: {
         tasks: [
-          { task_id: 't1', task: 'Develop HR strategy', expected_ai_level: 'A3', importance_now: 4, importance_year: 4, change: 'Stable' },
-          { task_id: 't2', task: 'Lead HR planning', expected_ai_level: 'A2', importance_now: 3, importance_year: 3, change: 'Increasing' }
+          {
+            task_id: 't1',
+            task: 'Develop HR strategy',
+            expected_ai_level: 'A3',
+            importance_now: 4,
+            importance_year: 4,
+            change: 'Stable',
+            evidence: [
+              { title: 'e1', source: 'questionnaire', summary: 'x' },
+              { title: '预测依据', source: 'forecast', summary: '任务预测证据' }
+            ]
+          },
+          {
+            task_id: 't2',
+            task: 'Lead HR planning',
+            expected_ai_level: 'A2',
+            importance_now: 3,
+            importance_year: 3,
+            change: 'Increasing',
+            evidence: [{ title: '仅预测', source: 'forecast', summary: 'y' }]
+          }
         ]
       }
     }
@@ -58,6 +77,12 @@ test('buildPersonAnalysis 用 forecast 任务 + assess 等级生成 skills，并
       { name: 'Lead HR planning', current: 0, required: 2, status: 'critical', confidence: 'low' }
     ]
   );
+  // 有评估证据时仍叠加 forecast tasks[].evidence，重复项去重
+  assert.deepEqual(analysis.skills[0].evidence, [
+    { title: 'e1', summary: 'x', source: 'questionnaire' },
+    { title: '预测依据', summary: '任务预测证据', source: 'forecast' }
+  ]);
+  assert.deepEqual(analysis.skills[1].evidence, [{ title: '仅预测', summary: 'y', source: 'forecast' }]);
   assert.equal(analysis.priorityGaps.length, 2);
   assert.equal(analysis.priorityGaps[0].title, 'Develop HR strategy');
   assert.equal(analysis.metrics.monthsToClose, 2);

@@ -219,6 +219,9 @@ module.exports = fp(async (fastify, options) => {
       companyName,
       tenantName,
       teamName,
+      // 模版用：机构名 / 落款（本服务独有，不放进全局 messageProps）
+      orgName: orgLabel,
+      teamDisplay: teamName,
       positionName: position?.name || '',
       inviteUrl,
       inviteType: inviteTypeLabel,
