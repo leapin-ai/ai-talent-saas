@@ -1,67 +1,19 @@
 <!-- subject -->
-{{ subjectText }}
+{{ subject }}
+<!-- variables -->
+[{"name":"themeColor","label":"Theme color","example":"#4183F0"},{"name":"companyName","label":"Company","example":"LeapIn"},{"name":"expiresText","label":"Expires","example":"2026-12-31 23:59 (UTC+8)"},{"name":"items","label":"Items","example":[{"name":"Product Manager","url":"https://example.com/r/1","initial":"P"}]},{"name":"subject","label":"Subject","example":"Please confirm the Role Readiness Survey"},{"name":"kind","label":"Kind","example":"staff"},{"name":"sharedConfirmUrl","label":"Confirm URL","example":"https://example.com/readiness-confirm?code=demo"}]
 <!-- html -->
-<html>
-<head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Confirm Role Readiness Survey</title>
-    <style>
-        @media only screen and (max-width: 480px) {
-            .mail-outer { padding: 16px 10px !important; }
-            .mail-pad { padding: 20px 16px !important; }
-        }
-    </style>
-</head>
-<body style="margin:0;padding:0;background-color:{{ themeTint }};" bgcolor="{{ themeTint }}">
-<table width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="{{ themeTint }}" style="background-color:{{ themeTint }};background-image:linear-gradient(180deg,{{ themeLight }} 0%,{{ themeTint }} 320px,#F7F7F9 100%);">
-    <tr>
-        <td align="center" class="mail-outer" style="padding:40px 16px;">
-            <table width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;color:#1F1F1F;">
-                <tr>
-                    <td bgcolor="{{ themeColor }}" style="background-color:{{ themeColor }};background-image:linear-gradient(135deg,{{ themeColor }} 0%,{{ themeDark }} 100%);border-radius:16px 16px 0 0;padding:28px 28px 26px;" class="mail-pad">
-                        <table cellpadding="0" cellspacing="0" border="0">
-                            <tr>
-                                <td{% if logoUrl == blank %} bgcolor="#FFFFFF" style="background-color:#FFFFFF;border-radius:10px;padding:6px 10px;"{% endif %}>
-                                    {% if logoUrl != blank %}<img src="{{ logoUrl }}" alt="{{ companyName }}" height="28" style="display:block;height:28px;max-width:140px;border:0;">{% else %}<span style="display:block;height:28px;line-height:28px;font-size:16px;font-weight:700;color:{{ themeColor }};">{{ companyInitial }}</span>{% endif %}
-                                </td>
-                                <td style="padding-left:12px;font-size:14px;font-weight:600;color:#FFFFFF;">{{ companyName }}</td>
-                            </tr>
-                        </table>
-                        <div style="margin-top:22px;font-size:24px;line-height:32px;font-weight:700;color:#FFFFFF;">Please confirm the Role Readiness Survey</div>
-                        <div style="margin-top:6px;font-size:14px;line-height:22px;color:{{ themeLight }};">{{ itemsCount }} role{{ itemsPlural }} · Confirm without signing in</div>
-                    </td>
-                </tr>
-                <tr>
-                    <td bgcolor="#FFFFFF" style="background-color:#FFFFFF;border-radius:0 0 16px 16px;padding:28px;" class="mail-pad">
-                        <div style="font-size:14px;line-height:22px;color:#595959;margin:0 0 20px;">Hello, {{ companyOrWe }} asks you to review the readiness surveys below. Open the link to confirm each one and set its deadline on the same page. Once confirmed, the survey is published automatically. Any one recipient can do this.</div>
-                        <table width="100%" cellpadding="0" cellspacing="0" border="0">
-                            {{ itemsHtml | raw }}
-                        </table>
-                        {{ confirmCtaHtml | raw }}
-                        <table width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:20px;">
-                            <tr>
-                                <td bgcolor="#FAFAFA" style="background-color:#FAFAFA;border-radius:10px;padding:12px 14px;font-size:12px;line-height:20px;color:#8C8C8C;">
-                                    Confirmation links are valid until <span style="color:#595959;font-weight:600;">{{ expiresText }}</span>. Please do not forward.
-                                </td>
-                            </tr>
-                        </table>
-                    </td>
-                </tr>
-                <tr>
-                    <td align="center" style="padding:20px 8px 0;font-size:12px;line-height:20px;color:#8C8C8C;">This email was sent by {{ companyOrBrand }}. Please do not reply to this email.</td>
-                </tr>
-            </table>
-        </td>
-    </tr>
-</table>
-</body>
-</html>
+<div style="background-color:#f4f6fb;font-family:Arial,'PingFang SC','Microsoft YaHei',sans-serif;padding:24px 0;"><div style="background-color:#ffffff;border-radius:12px;margin:0 auto;max-width:600px;overflow:hidden;"><div style="background-color:{{themeColor}};color:#ffffff;font-size:22px;font-weight:bold;padding:24px;text-align:center;">{% if kind == 'manager' %}Please confirm the Manager Role Task &amp; AI Impact Assessment{% else %}Please confirm the Employee Role Task &amp; AI Impact Assessment{% endif %}</div><div style="color:#14142b;font-size:14px;line-height:1.8;padding:28px;"><p>{% if kind == 'manager' %}Hello. To prepare the AI-era talent readiness program and understand how AI will reshape future ways of working, we have drafted the manager survey for the roles below. Before inviting managers, please help review whether these questions can be used as-is. Your confirmation will help us calibrate direction.{% else %}Hello. Based on the completed manager-side impact assessment, the system has generated the corresponding employee assessment survey. Please review the questions for business fit and accuracy. If everything looks correct, set the collection deadline as well — the system will then send it to employees automatically. (This task supports collaboration; the first confirmation wins.){% endif %}</p>{% for item in items %}<div style="background-color:#f7f8fc;border-radius:8px;margin:12px 0;padding:14px 16px;"><div style="font-size:16px;font-weight:bold;color:#14142b;">{{ item.name }}</div></div>{% endfor %}<div style="margin:24px 0;text-align:center;"><div style="background-color:{{themeColor}};border-radius:24px;display:inline-block;padding:12px 32px;"><a href="{{ sharedConfirmUrl }}" style="color:#ffffff;text-decoration:none;"><span style="color:#ffffff;text-decoration:none;">Review &amp; confirm</span></a></div></div><div style="background-color:#f7f8fc;border-radius:8px;margin:16px 0;color:{{themeColor}};font-size:16px;padding:14px 16px;text-align:center;word-break:break-all;">{{ sharedConfirmUrl }}</div><div style="background-color:#f7f8fc;border-radius:8px;margin:16px 0;color:#5c5f73;font-size:12px;line-height:1.8;padding:12px 14px;">This confirmation channel closes at {{ expiresText }}. This link is for the recipient only. Please do not forward it.</div><p style="color:#5c5f73;font-size:12px;">This email was sent by the {% if companyName != blank %}{{ companyName }}{% else %}LeapIn{% endif %} project team via the system.</p></div><div style="color:#999999;font-size:12px;padding:12px;text-align:center;">© LeapIn. All rights reserved.</div></div></div>
 <!-- signature -->
 LeapIn
 <!-- text -->
-Hello, {{ companyOrWe }} asks you to confirm the readiness surveys for the following {{ itemsCount }} role{{ itemsPlural }} (open the link and confirm each one on the same page; any one recipient can do this):
-{{ itemsText }}
-Confirmation links are valid until {{ expiresText }}. Please do not forward.
+{% if kind == 'manager' %}Hello. To prepare the AI-era talent readiness program and understand how AI will reshape future ways of working, we have drafted the manager survey for the roles below. Before inviting managers, please help review whether these questions can be used as-is. Your confirmation will help us calibrate direction.{% else %}Hello. Based on the completed manager-side impact assessment, the system has generated the corresponding employee assessment survey. Please review the questions for business fit and accuracy. If everything looks correct, set the collection deadline as well — the system will then send it to employees automatically. (This task supports collaboration; the first confirmation wins.){% endif %}
+{% for item in items %}
+{{ item.name }}
+{% endfor %}
+{% if sharedConfirmUrl != blank %}
+Review & confirm: {{ sharedConfirmUrl }}
+{% endif %}
+This confirmation channel closes at {{ expiresText }}. This link is for the recipient only. Please do not forward it.
 
-This email was sent by {{ companyOrBrand }}. Please do not reply to this email.
+This email was sent by the {% if companyName != blank %}{{ companyName }}{% else %}LeapIn{% endif %} project team via the system.

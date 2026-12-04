@@ -1,86 +1,9 @@
 <!-- subject -->
-{{ subjectText }}
+{% if subject != blank %}{{ subject }}{% else %}{{ subjectText }}{% endif %}
+<!-- variables -->
+[{"name":"themeColor","label":"Theme color","example":"#4183F0"},{"name":"subject","label":"Subject","example":"LeapIn | Survey: Follow-up"},{"name":"name","label":"Recipient name","example":"Alex"},{"name":"projectName","label":"Survey name","example":"Follow-up Survey"},{"name":"orgName","label":"Organization","example":"LeapIn"},{"name":"inviteUrl","label":"Invite URL","example":"https://example.com/survey?code=demo"},{"name":"deadlineText","label":"Deadline","example":"2026-12-31 18:00"},{"name":"contactEmail","label":"Contact email","example":"support@example.com"},{"name":"teamDisplay","label":"Sign-off","example":"LeapIn Project Team"}]
 <!-- html -->
-<html>
-<head>
-    <meta charset="utf-8">
-    <title>Survey Invitation</title>
-    <style>
-        .container {
-            max-width: 600px;
-            margin: 0 auto;
-            font-family: Arial, sans-serif;
-            color: #1f2937;
-            line-height: 1.6;
-        }
-
-        .header {
-            background: {{ themeColor }};
-            color: white;
-            padding: 20px;
-            text-align: center;
-        }
-
-        .content {
-            padding: 28px 24px;
-            background: #f9f9f9;
-        }
-
-        .content p {
-            margin: 0 0 14px;
-        }
-
-        .cta {
-            margin: 24px 0;
-        }
-
-        .cta a {
-            display: inline-block;
-            padding: 12px 20px;
-            background: {{ themeColor }};
-            color: #fff !important;
-            text-decoration: none;
-            border-radius: 6px;
-            font-weight: 600;
-        }
-
-        .link {
-            word-break: break-all;
-            margin-top: 12px;
-            font-size: 12px;
-            color: #64748b;
-        }
-
-        .footer {
-            margin-top: 20px;
-            color: #64748b;
-            font-size: 13px;
-        }
-    </style>
-</head>
-<body>
-<div class="container">
-    <div class="header">
-        <h1 style="margin:0;font-size:20px;">{{ projectName }}</h1>
-    </div>
-    <div class="content">
-        <p>Dear {{ name }},</p>
-        <p>As part of the {{ orgName }} Workforce Readiness program, we invite you to complete the survey "{{ projectName }}".</p>
-        <p>Your answers will help complete your talent profile and role readiness analysis.</p>
-        <p>Please complete it{% if deadlineText != blank %} by <strong>{{ deadlineText }}</strong>{% endif %}.</p>
-        <div class="cta">
-            <a href="{{ inviteUrl }}" target="_blank">Start Survey</a>
-        </div>
-        <div class="link">If the button does not work, copy this link into your browser:<br/><a href="{{ inviteUrl }}" target="_blank" style="color: {{ themeColor }};">{{ inviteUrl }}</a></div>
-        {% if contactEmail != blank %}
-        <p class="footer">If you have any questions, please contact <a href="mailto:{{ contactEmail }}" style="color: {{ themeColor }};">{{ contactEmail }}</a>.</p>
-        {% endif %}
-        <p class="footer">Thank you for your participation.</p>
-        <p class="footer" style="margin-bottom:0;">{{ teamDisplay }}</p>
-    </div>
-</div>
-</body>
-</html>
+<div style="background-color:#f4f6fb;font-family:Arial,'PingFang SC','Microsoft YaHei',sans-serif;padding:24px 0;"><div style="background-color:#ffffff;border-radius:12px;margin:0 auto;max-width:600px;overflow:hidden;"><div style="background-color:{{themeColor}};color:#ffffff;font-size:22px;font-weight:bold;padding:24px;text-align:center;">{{ projectName }}</div><div style="color:#14142b;font-size:14px;line-height:1.8;padding:28px;"><p>Dear {{ name }},</p><p>As part of the {{ orgName }} Workforce Readiness program, we invite you to complete the survey "{{ projectName }}".</p><p>Your answers will help complete your talent profile and role readiness analysis.</p><p>Please complete it{% if deadlineText != blank %} by {{ deadlineText }}{% endif %}.</p><div style="margin:24px 0;text-align:center;"><div style="background-color:{{themeColor}};border-radius:24px;display:inline-block;padding:12px 32px;"><a href="{{ inviteUrl }}" style="color:#ffffff;text-decoration:none;"><span style="color:#ffffff;text-decoration:none;">Start Survey</span></a></div></div><p><span style="color:#5c5f73;">If the button does not work, copy this link into your browser:</span></p><div style="background-color:#f7f8fc;border-radius:8px;margin:16px 0;color:{{themeColor}};font-size:16px;padding:14px 16px;text-align:center;word-break:break-all;">{{ inviteUrl }}</div><p>{% if contactEmail != blank %}If you have any questions, please contact {{ contactEmail }}.{% endif %}</p><p>Thank you for your participation.</p><p>{{ teamDisplay }}</p></div><div style="color:#999999;font-size:12px;padding:12px;text-align:center;">© LeapIn. All rights reserved.</div></div></div>
 <!-- signature -->
 LeapIn
 <!-- text -->

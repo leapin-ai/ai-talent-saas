@@ -67,6 +67,23 @@ const normalizeEvidence = list =>
     })
     .filter(Boolean);
 
+/** 个人评估证据 + 任务预测证据合并去重（先评估后预测，同 title/summary/source 只留一条） */
+const mergeEvidence = (...lists) => {
+  const seen = new Set();
+  const merged = [];
+  lists.forEach(list => {
+    normalizeEvidence(list).forEach(item => {
+      const key = `${item.title}\0${item.summary}\0${item.source}`;
+      if (seen.has(key)) {
+        return;
+      }
+      seen.add(key);
+      merged.push(item);
+    });
+  });
+  return merged;
+};
+
 const mapGap = (item, index) => ({
   rank: item.rank ?? index + 1,
   title: item.title || item.name || '',
@@ -148,7 +165,8 @@ const buildPersonAnalysis = ({ report, assess, forecast } = {}) => {
       required,
       status: skillStatus(current, required),
       confidence: mapLevelConfidence(assessTask.level_confidence) ?? mapLevelConfidence(task.prediction_confidence),
-      evidence: normalizeEvidence(assessTask.evidence?.length ? assessTask.evidence : task.evidence)
+      // 问卷/评估证据与 forecast（任务预测）tasks[].evidence 叠加，避免有评估时丢掉预测证据
+      evidence: mergeEvidence(assessTask.evidence, task.evidence)
     };
   });
   const reportGaps = asArray(reportData.priority_gaps || reportData.priorityGaps)

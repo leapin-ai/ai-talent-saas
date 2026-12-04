@@ -7,6 +7,7 @@ const { createAdapter, NOT_READY_MESSAGE } = require('../utils/readiness-intervi
 const { getApiBase } = require('../utils/aiInterviewOpenApi');
 const { normalizeRecipients, groupItemsByEmail, isValidEmail } = require('../utils/readiness-send');
 const { deadlineEndTime, DISPLAY_TZ } = require('../utils/readiness-publish');
+const { getMessageLocale } = require('../utils/messageLocale');
 
 dayjs.extend(utc);
 dayjs.extend(timezone);
@@ -61,10 +62,12 @@ module.exports = fp(async (fastify, options) => {
     return expires;
   };
 
-  const subjectOf = ({ companyName, count, language }) => {
-    const prefix = companyName ? `${companyName} ` : '';
-    return language === 'zh-CN' ? `${prefix}岗位就绪度问卷（${count} 个岗位）` : `${prefix}Role Readiness Survey (${count} role${count > 1 ? 's' : ''})`;
-  };
+  const subjectOf = ({ companyName, count, language, kind }) =>
+    getMessageLocale(language).readinessQuestionnaireSubject({
+      companyName,
+      count,
+      isManager: kind === 'manager'
+    });
 
   /** 确认后「发布」阶段的产出：AI 面试项目 ID、截止日期、对应问卷版本 */
   const currentPublish = async ({ run, kind, personId }) => {
@@ -322,11 +325,12 @@ module.exports = fp(async (fastify, options) => {
   };
 
   /** 同一邮箱一封邮件，列出其所有 Role 的链接 */
-  const sendGroupedMails = async ({ tenantId, entries, language }) => {
+  const sendGroupedMails = async ({ tenantId, entries, language, kind }) => {
     const tenant = await services.shareReport.getTenant(tenantId);
     const groups = groupItemsByEmail(entries.map(entry => ({ email: entry.email, name: entry.name, runId: entry.runId, roleName: entry.roleName, url: entry.url })));
     const sent = [];
     const failed = [];
+    const mailKind = kind || entries[0]?.invite?.kind || entries[0]?.kind || 'staff';
     for (const group of groups) {
       const related = entries.filter(entry => entry.email === group.email);
       const context = services.shareReport.buildMailContext(tenant, language, Math.min(...related.map(entry => entry.expires)));
@@ -334,8 +338,8 @@ module.exports = fp(async (fastify, options) => {
         await services.shareReport.sendMail({
           email: group.email,
           code: `READINESSQUESTIONNAIRE[${language}]`,
-          subject: subjectOf({ companyName: context.companyName, count: group.items.length, language }),
-          props: Object.assign({}, context, { items: group.items, recipientName: group.name })
+          subject: subjectOf({ companyName: context.companyName, count: group.items.length, language, kind: mailKind }),
+          props: Object.assign({}, context, { items: group.items, recipientName: group.name, kind: mailKind })
         });
         await markInvites(
           related.map(entry => entry.invite),
@@ -504,7 +508,7 @@ module.exports = fp(async (fastify, options) => {
     }
 
     if (entries.length) {
-      const mailResult = await sendGroupedMails({ tenantId, entries, language: mailLanguage });
+      const mailResult = await sendGroupedMails({ tenantId, entries, language: mailLanguage, kind });
       result.sent = mailResult.sent;
       result.failed.push(...mailResult.failed);
     }
@@ -514,7 +518,7 @@ module.exports = fp(async (fastify, options) => {
       kind,
       runIds: [...runEntries.keys()],
       recipients: [...new Set(entries.map(entry => entry.email))],
-      subject: subjectOf({ companyName: '', count: runEntries.size, language: mailLanguage }),
+      subject: subjectOf({ companyName: '', count: runEntries.size, language: mailLanguage, kind }),
       result: { sent: result.sent, failed: result.failed, skipped: result.skipped },
       createdUserId: idOrNull(userId)
     });
@@ -633,9 +637,9 @@ module.exports = fp(async (fastify, options) => {
     }
   };
 
-  /** 重发邮件语言：优先邀请上记录的上次发送语言，其次问卷 kind 对应语言，最后才用入参（避免 UI 未传时默认成中文） */
+  /** 重发邮件语言：优先邀请上次发送语言，其次 run.language，再次 kind 问卷语言，最后才用入参 */
   const resendMailLanguage = (invite, run, language) => {
-    const candidates = [invite?.language, languageForKind(run, invite?.kind), run?.language, language];
+    const candidates = [invite?.language, run?.language, languageForKind(run, invite?.kind), language];
     return candidates.find(item => MAIL_LANGUAGES.includes(item)) || 'zh-CN';
   };
 
@@ -679,7 +683,12 @@ module.exports = fp(async (fastify, options) => {
     }
     const mailResult = { sent: [], failed: [] };
     for (const [mailLanguage, list] of byLanguage) {
-      const part = await sendGroupedMails({ tenantId, entries: list, language: mailLanguage });
+      const part = await sendGroupedMails({
+        tenantId,
+        entries: list,
+        language: mailLanguage,
+        kind: list[0]?.invite?.kind || list[0]?.kind
+      });
       mailResult.sent.push(...part.sent);
       mailResult.failed.push(...part.failed);
       // 历史邀请可能没有 language 字段，重发成功后回写，下次继续沿用

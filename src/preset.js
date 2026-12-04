@@ -80,14 +80,14 @@ export const globalInit = async () => {
         //url: 'http://localhost:3016',
         //tpl: '{{url}}',
         remote: 'components-admin',
-        defaultVersion: '1.1.168'
+        defaultVersion: '1.1.169'
       },
       'components-thirdparty': {
         ...registry,
         //url: 'http://localhost:3015',
         //tpl: '{{url}}',
         remote: 'components-thirdparty',
-        defaultVersion: '0.1.69'
+        defaultVersion: '0.1.76'
       },
       'components-app-manager': {
         ...registry,

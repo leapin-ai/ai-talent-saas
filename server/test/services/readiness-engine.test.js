@@ -1180,7 +1180,7 @@ test('删除问卷邀请：员工邀请删除时同时删除参与人；已提�
   }
 });
 
-test('确认邮件详情：展示是否已确认与确认时间；确认后回退则不再算确认', async () => {
+test('确认邮件详情：展示是否已确认与确认时间；回滚后仍保留已确认', async () => {
   const h = await createHarness();
   try {
     const id = await runToManagerConfirm(h);
@@ -1197,6 +1197,14 @@ test('确认邮件详情：展示是否已确认与确认时间；确认后回�
     const after = await h.readiness.detail(h.auth, { id: String(id) });
     assert.equal(after.confirmMails[0].confirmed, true);
     assert.ok(after.confirmMails[0].confirmedAt, '有确认时间');
+    const confirmedAt = after.confirmMails[0].confirmedAt;
+
+    // 回滚到确认阶段：历史确认记录仍应算「已确认」，不能变成未确认
+    await h.readiness.rollback(h.auth, { runId: id, scope: 'role', stage: 'manager_confirm' });
+    const rolled = await h.readiness.detail(h.auth, { id: String(id) });
+    assert.equal(rolled.confirmMails.length, 1);
+    assert.equal(rolled.confirmMails[0].confirmed, true, '回滚后该封确认邮件仍显示已确认');
+    assert.equal(rolled.confirmMails[0].confirmedAt, confirmedAt);
   } finally {
     await h.close();
   }
@@ -1357,7 +1365,7 @@ test('重发邀请：邮件语言沿用上次发送（未传 language 时不默�
     await h.sendService().resend(h.auth, { inviteIds: [String(invite.id)] });
     assert.equal(h.mails.length, mailCount + 1);
     assert.match(h.mails.at(-1).code, /READINESSQUESTIONNAIRE\[en-US\]/);
-    assert.match(h.mails.at(-1).subject, /Role Readiness Survey/);
+    assert.match(h.mails.at(-1).subject, /AI-era Role Task & Impact Assessment \(Manager\)/);
 
     // 历史邀请无 language 时回退到 run.language
     await invite.update({ language: null });
