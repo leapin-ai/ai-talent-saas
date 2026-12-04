@@ -97,6 +97,33 @@ test('READINESSQUESTIONNAIRE liquid：kind 与 for 卡片', () => {
   assert.match(renderTemplate(enHtml, en, { type: 'html' }), /Start assessment/);
 });
 
+test('READINESSREASSESS liquid：补充影响评估文案与 CTA', () => {
+  const props = withInitials(
+    {
+      companyName: '诺维昂',
+      recipientName: '张三',
+      subject: '诺维昂 邀请您参与【前端工程师】补充影响评估',
+      themeColor: '#123456',
+      themeTint: '#eef',
+      themeBorder: '#ddd',
+      expiresText: '2026-12-31 23:59（UTC+8）',
+      items: [{ name: '前端工程师', url: 'http://i/invite?nl=abc' }]
+    },
+    false
+  );
+  const { html, text } = templateOf('READINESSREASSESS[zh-CN]_0_补充影响评估.liquid');
+  assert.equal(validateTemplateHtml(html).ok, true);
+  const renderedHtml = renderTemplate(html, props, { type: 'html' });
+  assert.match(renderedHtml, /开始评估/);
+  assert.match(renderedHtml, /补充影响评估/);
+  assert.match(renderedHtml, /不是对个人表现的评价或复核/);
+  assert.match(renderedHtml, /前端工程师/);
+  assert.match(renderedHtml, /#123456/);
+  assert.match(renderTemplate(text, props, { type: 'text' }), /开始评估：http:\/\/i\/invite\?nl=abc/);
+  const enHtml = templateOf('READINESSREASSESS[en-US]_0_补充影响评估.liquid').html;
+  assert.match(renderTemplate(enHtml, withInitials(props, true), { type: 'html' }), /Start assessment/);
+});
+
 test('READINESSCONFIRM liquid：共用 CTA 与岗位列表', () => {
   const props = withInitials(
     {

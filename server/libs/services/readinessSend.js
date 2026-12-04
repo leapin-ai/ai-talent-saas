@@ -62,12 +62,19 @@ module.exports = fp(async (fastify, options) => {
     return expires;
   };
 
-  const subjectOf = ({ companyName, count, language, kind }) =>
-    getMessageLocale(language).readinessQuestionnaireSubject({
+  const subjectOf = ({ companyName, count, language, kind, names }) => {
+    const locale = getMessageLocale(language);
+    if (kind === 'reassess') {
+      return locale.readinessReassessSubject({ companyName, names });
+    }
+    return locale.readinessQuestionnaireSubject({
       companyName,
       count,
       isManager: kind === 'manager'
     });
+  };
+
+  const questionnaireMailCode = ({ language, kind }) => (kind === 'reassess' ? `READINESSREASSESS[${language}]` : `READINESSQUESTIONNAIRE[${language}]`);
 
   /** 确认后「发布」阶段的产出：AI 面试项目 ID、截止日期、对应问卷版本 */
   const currentPublish = async ({ run, kind, personId }) => {
@@ -337,8 +344,14 @@ module.exports = fp(async (fastify, options) => {
       try {
         await services.shareReport.sendMail({
           email: group.email,
-          code: `READINESSQUESTIONNAIRE[${language}]`,
-          subject: subjectOf({ companyName: context.companyName, count: group.items.length, language, kind: mailKind }),
+          code: questionnaireMailCode({ language, kind: mailKind }),
+          subject: subjectOf({
+            companyName: context.companyName,
+            count: group.items.length,
+            language,
+            kind: mailKind,
+            names: group.items.map(item => item.name)
+          }),
           props: Object.assign({}, context, { items: group.items, recipientName: group.name, kind: mailKind })
         });
         await markInvites(
@@ -518,7 +531,13 @@ module.exports = fp(async (fastify, options) => {
       kind,
       runIds: [...runEntries.keys()],
       recipients: [...new Set(entries.map(entry => entry.email))],
-      subject: subjectOf({ companyName: '', count: runEntries.size, language: mailLanguage, kind }),
+      subject: subjectOf({
+        companyName: '',
+        count: runEntries.size,
+        language: mailLanguage,
+        kind,
+        names: entries.map(entry => entry.roleName)
+      }),
       result: { sent: result.sent, failed: result.failed, skipped: result.skipped },
       createdUserId: idOrNull(userId)
     });
