@@ -1,71 +1,18 @@
 <!-- subject -->
-{{ subjectText }}
+{{ subject }}
+<!-- variables -->
+[{"name":"themeColor","label":"Theme color","example":"#4183F0"},{"name":"companyName","label":"Company","example":"LeapIn"},{"name":"expiresText","label":"Expires","example":"2026-12-31 23:59 (UTC+8)"},{"name":"items","label":"Items","example":[{"name":"Alex","url":"https://example.com/r/1","positionName":"PM","department":"Product","initial":"A"}]},{"name":"subject","label":"Subject","example":"Role Readiness Report"},{"name":"isSelf","label":"Is self","example":false},{"name":"recipientName","label":"Recipient","example":"Alex"}]
 <!-- html -->
-<html>
-<head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Role Readiness Report</title>
-    <style>
-        @media only screen and (max-width: 480px) {
-            .mail-outer { padding: 16px 10px !important; }
-            .mail-pad { padding: 20px 16px !important; }
-        }
-    </style>
-</head>
-<body style="margin:0;padding:0;background-color:{{ themeTint }};" bgcolor="{{ themeTint }}">
-<table width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="{{ themeTint }}" style="background-color:{{ themeTint }};background-image:linear-gradient(180deg,{{ themeLight }} 0%,{{ themeTint }} 320px,#F7F7F9 100%);">
-    <tr>
-        <td align="center" class="mail-outer" style="padding:40px 16px;">
-            <table width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;color:#1F1F1F;">
-                <tr>
-                    <td bgcolor="{{ themeColor }}" style="background-color:{{ themeColor }};background-image:linear-gradient(135deg,{{ themeColor }} 0%,{{ themeDark }} 100%);border-radius:16px 16px 0 0;padding:28px 28px 26px;" class="mail-pad">
-                        <table cellpadding="0" cellspacing="0" border="0">
-                            <tr>
-                                <td{% if logoUrl == blank %} bgcolor="#FFFFFF" style="background-color:#FFFFFF;border-radius:10px;padding:6px 10px;"{% endif %}>
-                                    {% if logoUrl != blank %}<img src="{{ logoUrl }}" alt="{{ companyName }}" height="28" style="display:block;height:28px;max-width:140px;border:0;">{% else %}<span style="display:block;height:28px;line-height:28px;font-size:16px;font-weight:700;color:{{ themeColor }};">{{ companyInitial }}</span>{% endif %}
-                                </td>
-                                <td style="padding-left:12px;font-size:14px;font-weight:600;color:#FFFFFF;">{{ companyName }}</td>
-                            </tr>
-                        </table>
-                        <div style="margin-top:22px;font-size:24px;line-height:32px;font-weight:700;color:#FFFFFF;">Role Readiness Report</div>
-                        <div style="margin-top:6px;font-size:14px;line-height:22px;color:{{ themeLight }};">{% if isSelf %}Your personal report{% else %}{{ itemsCount }} {{ peopleWord }}{% endif %} · Open without signing in</div>
-                    </td>
-                </tr>
-                <tr>
-                    <td bgcolor="#FFFFFF" style="background-color:#FFFFFF;border-radius:0 0 16px 16px;padding:28px;" class="mail-pad">
-                        {% if isSelf %}
-                        <div style="font-size:14px;line-height:22px;color:#595959;margin:0 0 20px;">Hi {{ recipientName }}, {{ companyOrWe }} shared your role readiness report with you, covering how your skills match your current role and suggested next steps.</div>
-                        {% else %}
-                        <div style="font-size:14px;line-height:22px;color:#595959;margin:0 0 20px;">Hello, {{ companyOrWe }} shared role readiness reports for the people below, covering how their skills match their current roles and suggested next steps.</div>
-                        {% endif %}
-                        <table width="100%" cellpadding="0" cellspacing="0" border="0">
-                            {{ itemsHtml | raw }}
-                        </table>
-                        <table width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:20px;">
-                            <tr>
-                                <td bgcolor="#FAFAFA" style="background-color:#FAFAFA;border-radius:10px;padding:12px 14px;font-size:12px;line-height:20px;color:#8C8C8C;">
-                                    Links are valid until <span style="color:#595959;font-weight:600;">{{ expiresText }}</span>. For the recipient only; please do not forward.
-                                </td>
-                            </tr>
-                        </table>
-                    </td>
-                </tr>
-                <tr>
-                    <td align="center" style="padding:20px 8px 0;font-size:12px;line-height:20px;color:#8C8C8C;">Sent by {{ companyOrBrand }}. Please do not reply to this email.</td>
-                </tr>
-            </table>
-        </td>
-    </tr>
-</table>
-</body>
-</html>
+<div style="background-color:#f4f6fb;font-family:Arial,'PingFang SC','Microsoft YaHei',sans-serif;padding:24px 0;"><div style="background-color:#ffffff;border-radius:12px;margin:0 auto;max-width:600px;overflow:hidden;"><div style="background-color:{{themeColor}};color:#ffffff;font-size:22px;font-weight:bold;padding:24px;text-align:center;">Role Readiness Report</div><div style="color:#14142b;font-size:14px;line-height:1.8;padding:28px;"><p>{% if isSelf %}{{ recipientName }}, hello: {% if companyName != blank %}{{ companyName }}{% else %}we{% endif %} shared your role readiness report, including capability fit and development suggestions for your current role.{% else %}Hello, {% if companyName != blank %}{{ companyName }}{% else %}we{% endif %} shared the following talent readiness reports with you, including capability fit and development suggestions.{% endif %}</p>{% for item in items %}<div style="background-color:#f7f8fc;border-radius:8px;margin:12px 0;padding:14px 16px;"><div style="font-size:16px;font-weight:bold;color:#14142b;">{{ item.name }}</div><div style="margin-top:4px;color:#5c5f73;font-size:12px;">{{ item.positionName }}{% if item.department != blank %} · {{ item.department }}{% endif %}</div><div style="margin-top:12px;text-align:center;"><div style="background-color:{{themeColor}};border-radius:24px;display:inline-block;padding:8px 18px;"><a href="{{ item.url }}" style="color:#ffffff;text-decoration:none;"><span style="color:#ffffff;text-decoration:none;">View report</span></a></div></div></div>{% endfor %}<div style="background-color:#f7f8fc;border-radius:8px;margin:16px 0;color:#5c5f73;font-size:12px;line-height:1.8;padding:12px 14px;">Links are valid until <strong>{{ expiresText }}</strong>. For the recipient only — please do not forward.</div><p style="color:#5c5f73;font-size:12px;">This email was sent by {% if companyName != blank %}{{ companyName }}{% else %}LeapIn{% endif %}. Please do not reply.</p></div><div style="color:#999999;font-size:12px;padding:12px;text-align:center;">© LeapIn. All rights reserved.</div></div></div>
 <!-- signature -->
 LeapIn
 <!-- text -->
-{% if isSelf %}Hi {{ recipientName }}, {{ companyOrWe }} shared your role readiness report with you:
-{% else %}Hello, {{ companyOrWe }} shared role readiness reports for the following {{ itemsCount }} {{ peopleWord }}:
-{% endif %}{{ itemsText }}
+{% if isSelf %}Hi {{ recipientName }}, {% if companyName != blank %}{{ companyName }}{% else %}we{% endif %} shared your role readiness report with you:
+{% else %}Hello, {% if companyName != blank %}{{ companyName }}{% else %}we{% endif %} shared role readiness reports for the following {{ items.size }} {% if items.size > 1 %}people{% else %}person{% endif %}:
+{% endif %}{% for item in items %}
+{{ item.name }}{% if item.positionName != blank or item.department != blank %} ({% if item.positionName != blank %}{{ item.positionName }}{% if item.department != blank %} · {% endif %}{% endif %}{% if item.department != blank %}{{ item.department }}{% endif %}){% endif %}
+View report: {{ item.url }}
+{% endfor %}
 Links are valid until {{ expiresText }}. For the recipient only; please do not forward.
 
 {{ companyName }}

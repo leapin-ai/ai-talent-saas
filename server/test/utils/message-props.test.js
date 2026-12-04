@@ -1,71 +1,87 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { prepareMessageProps } = require('../../libs/utils/messageProps');
+const fs = require('node:fs');
+const path = require('node:path');
+const { renderTemplate, validateTemplateHtml } = require('@kne/message-template');
 
-test('非业务模板编码原样返回 props', () => {
-  const props = { code: '123456' };
-  assert.equal(prepareMessageProps({ code: 'UNKNOWN', props }), props);
-  assert.equal(prepareMessageProps({ code: 'REGISTERCODE[zh-CN]', props }), props);
-});
+const templateOf = fileName => {
+  const raw = fs.readFileSync(path.join(__dirname, '../../messageTemplate', fileName), 'utf8');
+  const htmlMatch = raw.match(/<!-- html -->\s*([\s\S]*?)(?:<!-- signature -->|$)/);
+  const textMatch = raw.match(/<!-- text -->\s*([\s\S]*)$/);
+  return {
+    html: (htmlMatch?.[1] || '').trim(),
+    text: (textMatch?.[1] || '').trim()
+  };
+};
 
-test('CANDIDATECODE 缺省主题色', () => {
-  assert.equal(prepareMessageProps({ code: 'CANDIDATECODE[zh-CN]', props: {} }).themeColor, '#2A5CAA');
-  assert.equal(prepareMessageProps({ code: 'CANDIDATECODE[zh-CN]', props: { themeColor: '#123456' } }).themeColor, '#123456');
-});
+const assertFlowupShell = html => {
+  assert.match(html, /background-color:#f4f6fb/);
+  assert.match(html, /max-width:600px/);
+  assert.match(html, /background-color:\{\{\s*themeColor\s*\}\}/);
+  assert.doesNotMatch(html, /linear-gradient/);
+  assert.doesNotMatch(html, /<style>/);
+  assert.doesNotMatch(html, /class="header"/);
+  assert.doesNotMatch(html, /mail-outer/);
+};
 
-test('问卷与采集邀请：主题与机构名派生', () => {
-  const questionnaire = prepareMessageProps({ code: 'EMPLOYEEQUESTIONNAIRE[en-US]', props: { tenantName: 'T', projectName: 'P' } });
-  assert.equal(questionnaire.orgName, 'T');
-  assert.equal(questionnaire.teamDisplay, 'T');
-  assert.equal(questionnaire.subjectText, 'T | Survey: P');
-
-  const collect = prepareMessageProps({ code: 'INVITETALENTCOLLECT[zh-CN]', props: { companyName: 'C', tenantName: 'T', isManager: true } });
-  assert.equal(collect.orgName, 'C');
-  assert.equal(collect.subjectText, 'C 人才队伍就绪度 | 经理岗位访谈');
-
-  const custom = prepareMessageProps({ code: 'INVITETALENTCOLLECT[zh-CN]', props: { subject: '自定义', isManager: false } });
-  assert.equal(custom.subjectText, '自定义');
-});
-
-test('分享报告：数量、首字、主题与缺省公司名', () => {
+test('分享报告 liquid：for 循环与转义', () => {
   const props = {
-    isSelf: false,
+    companyName: '公司',
+    subject: '公司 岗位洞察报告分享',
     themeColor: '#111111',
-    themeTint: '#222222',
-    themeBorder: '#333333',
+    expiresText: '2026-12-31',
     items: [
-      { name: 'abc', url: 'https://x.test/a' },
+      { name: 'abc', url: 'https://x.test/a', department: 'D' },
       { name: 'def', url: 'https://x.test/b' }
     ]
   };
-  const en = prepareMessageProps({ code: 'SHARETALENTREPORT[en-US]', props });
-  assert.equal(en.itemsCount, 2);
-  assert.equal(en.peopleWord, 'people');
-  assert.equal(en.itemsPlural, 's');
-  assert.equal(en.companyOrWe, 'we');
-  assert.equal(en.companyOrBrand, 'LeapIn');
-  assert.equal(en.companyInitial, '·');
-  assert.equal(en.subjectText, 'Talent Readiness Report');
+  const { text, html } = templateOf('SHAREPOSITIONREPORT[zh-CN]_0_分享岗位洞察报告.liquid');
+  assert.equal(validateTemplateHtml(html).ok, true);
+  assertFlowupShell(html);
+  assert.match(renderTemplate(text, props, { type: 'text' }), /abc（D）\n查看报告：https:\/\/x\.test\/a\n/);
+  assert.match(renderTemplate(text, props, { type: 'text' }), /以下 2 个岗位/);
 
-  const zh = prepareMessageProps({ code: 'SHAREPOSITIONREPORT[zh-CN]', props: Object.assign({}, props, { companyName: '公司' }) });
-  assert.equal(zh.companyOrWe, '公司');
-  assert.equal(zh.companyInitial, '公');
-  assert.equal(zh.subjectText, '公司 岗位洞察报告分享');
-  assert.match(zh.itemsText, /abc\n查看报告：https:\/\/x\.test\/a\n/);
+  const unsafe = {
+    themeColor: '#111111',
+    expiresText: 't',
+    items: [{ name: '<img src=x onerror=1>', department: 'a&b', url: 'https://x.test/?a=1&b="2"' }]
+  };
+  const out = renderTemplate(html, unsafe, { type: 'html' });
+  assert.ok(!out.includes('<img'));
+  assert.ok(out.includes('&lt;img src=x onerror=1&gt;'));
+  assert.ok(out.includes('a&amp;b'));
 });
 
-test('分享报告：用户输入在 itemsHtml 中被转义', () => {
-  const props = { themeColor: '#111111', themeTint: '#222222', themeBorder: '#333333', items: [{ name: '<img src=x onerror=1>', department: 'a&b', url: 'https://x.test/?a=1&b="2"' }] };
-  const { itemsHtml } = prepareMessageProps({ code: 'SHAREPOSITIONREPORT[zh-CN]', props });
-  assert.ok(!itemsHtml.includes('<img'));
-  assert.ok(itemsHtml.includes('&lt;img src=x onerror=1&gt;'));
-  assert.ok(itemsHtml.includes('a&amp;b'));
-  assert.ok(itemsHtml.includes('?a=1&amp;b=&quot;2&quot;'));
+test('租户邀请 liquid：companyName/tenantName 回退', () => {
+  const raw = fs.readFileSync(path.join(__dirname, '../../messageTemplate/INVITETENANT[zh-CN]_1_邀请加入租户.liquid'), 'utf8');
+  assert.equal(validateTemplateHtml(raw).ok, true);
+  assert.match(renderTemplate(raw, { username: 'U', companyName: 'C', inviteUrl: 'http://x' }, { type: 'text' }), /【C】/);
+  assert.match(renderTemplate(raw, { username: 'U', tenantName: 'T', inviteUrl: 'http://x' }, { type: 'text' }), /【T】/);
 });
 
-test('不修改传入的 props 对象', () => {
-  const props = { companyName: 'C' };
-  const result = prepareMessageProps({ code: 'INVITETENANT[zh-CN]', props });
-  assert.notEqual(result, props);
-  assert.equal(props.orgName, undefined);
+test('租户邀请 HTML：flowup 外壳 + themeColor', () => {
+  const { html } = templateOf('INVITETENANT[en-US]_0_邀请加入租户.liquid');
+  assert.equal(validateTemplateHtml(html).ok, true);
+  assertFlowupShell(html);
+  const withColor = renderTemplate(html, { username: 'A', companyName: 'C', inviteUrl: 'https://x', themeColor: '#123456' });
+  assert.match(withColor, /background-color:#123456/);
+  const without = renderTemplate(html, { username: 'A', companyName: 'C', inviteUrl: 'https://x', themeColor: '#4183F0' });
+  assert.match(without, /background-color:#4183F0/);
+});
+
+test('确认邮件 HTML：for items + flowup 外壳', () => {
+  const { html } = templateOf('READINESSCONFIRM[zh-CN]_0_确认岗位就绪度问卷.liquid');
+  assert.equal(validateTemplateHtml(html).ok, true);
+  assertFlowupShell(html);
+  const out = renderTemplate(html, {
+    themeColor: '#4183F0',
+    kind: 'staff',
+    companyName: 'Acme',
+    expiresText: 't',
+    sharedConfirmUrl: 'https://x',
+    items: [{ name: '角色A' }, { name: '角色B' }]
+  });
+  assert.match(out, /角色A/);
+  assert.match(out, /角色B/);
+  assert.match(out, /审阅并确认/);
 });

@@ -1,63 +1,6 @@
 <!-- subject -->
 LeapIn Talent SaaS 注册验证码
+<!-- variables -->
+[{"name":"themeColor","label":"主题色","example":"#4183F0"},{"name":"code","label":"验证码","example":"123456"}]
 <!-- html -->
-<html>
-<head>
-    <meta charset="utf-8">
-    <title>LeapIn Talent SaaS 注册验证码</title>
-    <style>
-        .container {
-            max-width: 600px;
-            margin: 0 auto;
-            font-family: Arial, sans-serif;
-        }
-
-        .header {
-            background: #2A5CAA;
-            color: white;
-            padding: 20px;
-            text-align: center;
-        }
-
-        .content {
-            padding: 25px;
-            background: #f9f9f9;
-        }
-
-        .code {
-            font-size: 28px;
-            letter-spacing: 5px;
-            background: #fff;
-            padding: 15px;
-            text-align: center;
-            margin: 20px 0;
-            border: 1px dashed #2A5CAA;
-            color: #2A5CAA;
-        }
-
-        .footer {
-            padding: 10px;
-            text-align: center;
-            font-size: 12px;
-            color: #777;
-        }
-    </style>
-</head>
-<body>
-<div class="container">
-    <div class="header">
-        <h1>LeapIn Talent SaaS</h1>
-    </div>
-    <div class="content">
-        <p>尊敬的用户，您好！</p>
-        <p>感谢您注册 LeapIn Talent SaaS。请使用以下验证码完成注册：</p>
-        <div class="code">{{ code }}</div>
-        <p><strong>此验证码将在 10 分钟后失效</strong>，请勿向他人泄露。</p>
-        <p>如非本人操作，请忽略此邮件。</p>
-    </div>
-    <div class="footer">
-        <p>© 2025 LeapIn. All rights reserved.</p>
-    </div>
-</div>
-</body>
-</html>
+<div style="background-color:#f4f6fb;font-family:Arial,'PingFang SC','Microsoft YaHei',sans-serif;padding:24px 0;"><div style="background-color:#ffffff;border-radius:12px;margin:0 auto;max-width:600px;overflow:hidden;"><div style="background-color:{{themeColor}};color:#ffffff;font-size:22px;font-weight:bold;padding:24px;text-align:center;">LeapIn Talent SaaS</div><div style="color:#14142b;font-size:14px;line-height:1.8;padding:28px;"><p>尊敬的用户，您好！</p><p>感谢您注册 LeapIn Talent SaaS。请使用以下验证码完成注册：</p><div style="background-color:#f7f8fc;border-radius:8px;margin:16px 0;color:{{themeColor}};font-size:28px;font-weight:bold;letter-spacing:5px;padding:16px;text-align:center;">{{ code }}</div><p><strong>此验证码将在 10 分钟后失效</strong>，请勿向他人泄露。</p><p>如非本人操作，请忽略此邮件。</p></div><div style="color:#999999;font-size:12px;padding:12px;text-align:center;">© LeapIn. All rights reserved.</div></div></div>

@@ -1,0 +1,23 @@
+<!-- subject -->
+{{ subject }}
+<!-- variables -->
+[{"name":"themeColor","label":"主题色","example":"#4183F0"},{"name":"companyName","label":"公司名称","example":"诺维昂"},{"name":"expiresText","label":"有效期","example":"2026-12-31 23:59（UTC+8）"},{"name":"items","label":"列表项","example":[{"name":"产品经理","url":"https://example.com/r/1","initial":"产"}]},{"name":"subject","label":"邮件主题","example":"邀请您参与【产品经理】补充影响评估"},{"name":"recipientName","label":"收件人","example":"张三"}]
+<!-- html -->
+<div style="background-color:#f4f6fb;font-family:Arial,'PingFang SC','Microsoft YaHei',sans-serif;padding:24px 0;"><div style="background-color:#ffffff;border-radius:12px;margin:0 auto;max-width:600px;overflow:hidden;"><div style="background-color:{{themeColor}};color:#ffffff;font-size:22px;font-weight:bold;padding:24px;text-align:center;">补充影响评估</div><div style="color:#14142b;font-size:14px;line-height:1.8;padding:28px;"><p>{% if recipientName != blank %}{{ recipientName }}{% endif %}您好，</p><p>感谢您此前参与“岗位任务与 AI 影响评估”。在汇总分析中，您所在岗位的部分任务信息需要进一步澄清，以便我们更准确地理解 AI 对工作流的实际影响。现诚邀您参与一次简短的补充影响评估。</p><p><strong>说明：</strong></p><ul style="margin:8px 0 16px;padding-left:20px;color:#14142b;"><li style="margin:6px 0;">本次补充影响评估不是对个人表现的评价或复核，不涉及绩效结论；</li><li style="margin:6px 0;">访谈聚焦于岗位任务、任务频率、AI 介入程度及协作方式的澄清；</li><li style="margin:6px 0;">访谈内容仅用于岗位就绪度分析，将由项目组统一汇总处理。</li></ul>{% for item in items %}<div style="background-color:#f7f8fc;border-radius:8px;margin:12px 0;padding:14px 16px;"><div style="font-size:16px;font-weight:bold;color:#14142b;">{{ item.name }}</div><div style="margin-top:12px;text-align:center;"><div style="background-color:{{themeColor}};border-radius:24px;display:inline-block;padding:8px 18px;"><a href="{{ item.url }}" style="color:#ffffff;text-decoration:none;"><span style="color:#ffffff;text-decoration:none;">开始评估</span></a></div></div></div>{% endfor %}<div style="background-color:#f7f8fc;border-radius:8px;margin:16px 0;color:#5c5f73;font-size:12px;line-height:1.8;padding:12px 14px;">本次评估通道将于 <strong>{{ expiresText }}</strong> 关闭。此链接仅限本人操作，请勿转发。</div><p style="color:#5c5f73;font-size:12px;">此邮件由 {% if companyName != blank %}{{ companyName }}{% else %}LeapIn{% endif %} 项目组通过系统发送，如有疑问请联系项目组。</p></div><div style="color:#999999;font-size:12px;padding:12px;text-align:center;">© LeapIn. All rights reserved.</div></div></div>
+<!-- signature -->
+LeapIn
+<!-- text -->
+{% if recipientName != blank %}{{ recipientName }}{% endif %}您好，
+感谢您此前参与“岗位任务与 AI 影响评估”。在汇总分析中，您所在岗位的部分任务信息需要进一步澄清，以便我们更准确地理解 AI 对工作流的实际影响。现诚邀您参与一次简短的补充影响评估。
+
+说明：
+- 本次补充影响评估不是对个人表现的评价或复核，不涉及绩效结论；
+- 访谈聚焦于岗位任务、任务频率、AI 介入程度及协作方式的澄清；
+- 访谈内容仅用于岗位就绪度分析，将由项目组统一汇总处理。
+{% for item in items %}
+{{ item.name }}
+开始评估：{{ item.url }}
+{% endfor %}
+本次评估通道将于 {{ expiresText }} 关闭。此链接仅限本人操作，请勿转发。
+
+此邮件由 {% if companyName != blank %}{{ companyName }}{% else %}LeapIn{% endif %} 项目组通过系统发送，如有疑问请联系项目组。

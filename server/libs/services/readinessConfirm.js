@@ -4,6 +4,7 @@ const ensureSlash = require('@kne/ensure-slash');
 const { QUESTIONNAIRE_KINDS, questionnaireOf, languageForKind } = require('../utils/readiness-stages');
 const { normalizeRecipients } = require('../utils/readiness-send');
 const { countSchemaFields } = require('../utils/readiness-publish');
+const { getMessageLocale } = require('../utils/messageLocale');
 
 const CONFIRM_SHORTEN_TYPE = 'readinessConfirm';
 const CONFIRM_TTL_DAYS = 14;
@@ -190,10 +191,14 @@ module.exports = fp(async (fastify, options) => {
     const tenant = await services.shareReport.getTenant(tenantId);
     const context = services.shareReport.buildMailContext(tenant, mailLanguage, expires);
     const names = loaded.map(({ run, person }) => (person ? `${run.roleName} / ${person.name}` : run.roleName));
-    const subject =
-      mailLanguage === 'zh-CN'
-        ? `${context.companyName ? `${context.companyName} ` : ''}请确认岗位就绪度问卷${names.length > 1 ? `（${names.length}）` : `：${names[0]}`}`
-        : `${context.companyName ? `${context.companyName} ` : ''}Please confirm the Role Readiness Survey${names.length > 1 ? ` (${names.length})` : `: ${names[0]}`}`;
+    const kinds = loaded.map(({ kind }) => kind);
+    // 全部为经理卷 → 经理确认文案；其余（员工/复评/混合）→ 员工确认文案
+    const confirmKind = kinds.length && kinds.every(item => item === 'manager') ? 'manager' : 'staff';
+    const subject = getMessageLocale(mailLanguage).readinessConfirmSubject({
+      companyName: context.companyName,
+      names,
+      isManager: confirmKind === 'manager'
+    });
 
     const items = names.map(name => ({ name }));
     const sent = [];
@@ -219,7 +224,7 @@ module.exports = fp(async (fastify, options) => {
           email: recipient.email,
           code: `READINESSCONFIRM[${mailLanguage}]`,
           subject,
-          props: Object.assign({}, context, { items, sharedConfirmUrl: url, recipientName: recipient.name })
+          props: Object.assign({}, context, { items, sharedConfirmUrl: url, recipientName: recipient.name, kind: confirmKind, kinds })
         });
         sent.push(recipient.email);
       } catch (e) {
