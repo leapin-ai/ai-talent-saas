@@ -57,6 +57,8 @@ export const taskToSkill = (task, skillByTitle = null) => {
     origin: task.changeTag === 'new' || task.changeTag === 'ai_emerging' ? 'new' : 'existing',
     importanceNow: task.importanceNow,
     importanceYear: task.importanceFuture,
+    value: detail.value ?? task.value ?? matchedSkill?.value ?? null,
+    investment: detail.investment ?? task.investment ?? matchedSkill?.investment ?? null,
     change: TAG_TO_CHANGE[task.changeTag] || 'stable',
     confidence: task.confidence || 'medium',
     // 与列表 deriveAiMix(position.skill) 对齐：优先 task.detail，缺省回落到 position.skill
@@ -73,7 +75,8 @@ export const outlookToVerdict = outlook => {
     summary: data.summary || '',
     today,
     future,
-    aiEfficiencyGain: data.aiEfficiencyGain ?? null
+    aiEfficiencyGain: data.aiEfficiencyGain ?? null,
+    impactScore: data.impactScore ?? data.impact_score ?? null
   };
 };
 

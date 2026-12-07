@@ -365,13 +365,17 @@ module.exports = fp(async (fastify, options) => {
       const hasResults = plain.assessmentStatus === 'completed';
       const timeReleased = hasResults ? normalizeAiEfficiencyGain(plain.outlook?.aiEfficiencyGain ?? plain.verdict?.aiEfficiencyGain) : null;
       const readiness = readinessAvgMap.has(String(plain.id)) ? readinessAvgMap.get(String(plain.id)) : null;
+      const impactScore = hasResults
+        ? normalizeImpactScore(plain.outlook?.impactScore ?? plain.outlook?.impact_score ?? plain.verdict?.impactScore ?? plain.verdict?.impact_score)
+        : null;
       return Object.assign({}, plain, {
         tenantOrgId,
         employeeCount: employeeCountMap.get(String(plain.id)) || 0,
         changeMagnitude: CHANGE_MAGNITUDE_VALUES.includes(plain.changeMagnitude) ? plain.changeMagnitude : deriveChangeMagnitude(plain.skill),
         aiMix: hasResults ? deriveAiMix(plain.skill) : null,
         timeReleased,
-        readiness
+        readiness,
+        impactScore
       });
     });
 
@@ -806,6 +810,16 @@ module.exports = fp(async (fastify, options) => {
       }
       return (c || t).slice(0, 200);
     };
+    const clampTaskAxis = value => {
+      if (value == null || value === '') {
+        return null;
+      }
+      const num = Number(value);
+      if (!Number.isFinite(num)) {
+        return null;
+      }
+      return Math.min(5, Math.max(1, Math.round(num)));
+    };
     return {
       id: typeof raw.id === 'string' && raw.id ? raw.id : `skill-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
       name: name.slice(0, 200),
@@ -815,6 +829,8 @@ module.exports = fp(async (fastify, options) => {
       origin,
       importanceNow,
       importanceYear,
+      value: clampTaskAxis(raw.value),
+      investment: clampTaskAxis(raw.investment),
       change,
       aiExposure: levelValues.includes(raw.aiExposure) ? raw.aiExposure : 'medium',
       confidence: levelValues.includes(raw.confidence) ? raw.confidence : 'medium',
@@ -905,16 +921,28 @@ module.exports = fp(async (fastify, options) => {
     return Math.max(0, Math.min(100, Math.round(num)));
   };
 
+  const normalizeImpactScore = value => {
+    if (value == null || value === '') {
+      return null;
+    }
+    const num = Number(value);
+    if (!Number.isFinite(num)) {
+      return null;
+    }
+    return Math.min(100, Math.max(0, Math.round(num * 10) / 10));
+  };
+
   const normalizePositionVerdict = raw => {
     if (!raw || typeof raw !== 'object') {
-      return { summary: '', today: '', future: '', futureLabel: '', aiEfficiencyGain: null };
+      return { summary: '', today: '', future: '', futureLabel: '', aiEfficiencyGain: null, impactScore: null };
     }
     return {
       summary: typeof raw.summary === 'string' ? raw.summary : '',
       today: typeof raw.today === 'string' ? raw.today : '',
       future: typeof raw.future === 'string' ? raw.future : '',
       futureLabel: typeof raw.futureLabel === 'string' ? raw.futureLabel : '',
-      aiEfficiencyGain: normalizeAiEfficiencyGain(raw.aiEfficiencyGain)
+      aiEfficiencyGain: normalizeAiEfficiencyGain(raw.aiEfficiencyGain),
+      impactScore: normalizeImpactScore(raw.impactScore ?? raw.impact_score)
     };
   };
 

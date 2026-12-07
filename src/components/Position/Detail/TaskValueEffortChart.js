@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { useIntl } from '@kne/react-intl';
 import classnames from 'classnames';
 import withLocale from '../withLocale';
-import { CHANGE_META } from './SkillList/skillModel';
+import { CHANGE_META, LEVEL_META } from './SkillList/skillModel';
 import style from './TaskValueEffortChart.module.scss';
 
 const DOMAIN_MIN = 0;
@@ -19,6 +19,16 @@ const QUADRANTS = [
   { id: 'fill_ins', pos: 'bl' },
   { id: 'quick_wins', pos: 'br' }
 ];
+
+const confidenceTone = confidence => {
+  if (confidence === 'low') {
+    return 'conf-low';
+  }
+  if (confidence === 'medium') {
+    return 'conf-medium';
+  }
+  return 'conf-high';
+};
 
 const changeTone = change => {
   if (change === 'enhanced' || change === 'must_build' || change === 'ai_emerging' || change === 'new') {
@@ -164,7 +174,7 @@ const TaskValueEffortChart = ({ points, focusedId = null, onPointClick }) => {
               </div>
             ))}
             {placed.map(point => {
-              const tone = changeTone(point.change);
+              const tone = confidenceTone(point.confidence);
               return (
                 <button
                   key={point.id}
@@ -195,6 +205,9 @@ const TaskValueEffortChart = ({ points, focusedId = null, onPointClick }) => {
                 <span className={style['tip-meta']}>{formatMessage({ id: 'position.taskValueEffortTipMeta' }, { value: tipPoint.value, effort: tipPoint.effort })}</span>
                 <span className={style['tip-foot']}>
                   <span className={classnames(style.badge, style[changeTone(tipPoint.change)])}>{formatMessage({ id: (CHANGE_META[tipPoint.change] || CHANGE_META.stable).labelKey })}</span>
+                  <span className={classnames(style.badge, style[confidenceTone(tipPoint.confidence)])}>
+                    {formatMessage({ id: 'position.confidence' })} · {formatMessage({ id: (LEVEL_META[tipPoint.confidence] || LEVEL_META.medium).labelKey })}
+                  </span>
                   <span className={style['tip-quad']}>{formatMessage({ id: `position.taskValueEffortQ.${tipPoint.quadrant}` })}</span>
                 </span>
               </ChartTip>

@@ -96,22 +96,42 @@ test('buildRolePreview 把 forecast 与 role_report 转成 RoleInsights 结构',
         headline: 'h',
         what_drives_success_now: 'now',
         how_the_role_is_changing: 'change',
+        impact_score: 72.4,
         workforce_strategy: [{ action: 'BUILD', title: 'Hire', detail: 'd', score: 9.5 }]
       }
     },
     forecast: {
       result: {
-        tasks: [{ task_id: 't1', task: 'Develop HR strategy', importance_now: 4, importance_year: 5, change: 'Increasing', ai_exposure: 'high', evidence: [] }]
+        tasks: [
+          {
+            task_id: 't1',
+            task: 'Develop HR strategy',
+            importance_now: 4,
+            importance_year: 5,
+            value: 4,
+            investment: 2,
+            prediction_confidence: 0.9,
+            change: 'Increasing',
+            ai_exposure: 'high',
+            evidence: []
+          }
+        ]
       }
     }
   });
   assert.equal(role.verdict.summary, 'h');
   assert.equal(role.verdict.today, 'now');
+  assert.equal(role.verdict.impactScore, 72.4);
   assert.equal(role.skills[0].change, 'enhanced');
   assert.equal(role.skills[0].importanceNow, 4);
+  assert.equal(role.skills[0].value, 4);
+  assert.equal(role.skills[0].investment, 2);
+  assert.equal(role.skills[0].confidence, 'high');
   assert.equal(role.strategies[0].action, 'BUILD');
   assert.equal(role.strategies[0].score, 9.5);
-  assert.deepEqual(buildPositionOutlook({ result: { headline: 'h', what_drives_success_now: 'now', how_the_role_is_changing: 'f' } }).drivesSuccessNow, ['now']);
+  const outlook = buildPositionOutlook({ result: { headline: 'h', what_drives_success_now: 'now', how_the_role_is_changing: 'f', impact_score: 55 } });
+  assert.deepEqual(outlook.drivesSuccessNow, ['now']);
+  assert.equal(outlook.impactScore, 55);
 });
 
 test('buildPersonAnalysis 映射 /person/report.key_skill_gaps（snake_case）供关键技能变化展示 name', () => {
@@ -146,7 +166,18 @@ test('buildPositionTasks 须把 forecast.ai_exposure 写入 aiExposure 与 detai
   const tasks = buildPositionTasks({
     result: {
       tasks: [
-        { task_id: 't1', task: 'Publish jobs', importance_now: 4, importance_year: 4, change: 'Stable', ai_exposure: 'high', evidence: [] },
+        {
+          task_id: 't1',
+          task: 'Publish jobs',
+          importance_now: 4,
+          importance_year: 4,
+          value: 5,
+          investment: 3,
+          prediction_confidence: 'medium',
+          change: 'Stable',
+          ai_exposure: 'high',
+          evidence: []
+        },
         { task_id: 't2', task: 'Screen resumes', importance_now: 3, importance_year: 3, change: 'Stable', ai_exposure: 'low', evidence: [] }
       ]
     }
@@ -154,6 +185,9 @@ test('buildPositionTasks 须把 forecast.ai_exposure 写入 aiExposure 与 detai
   assert.equal(tasks.length, 2);
   assert.equal(tasks[0].aiExposure, 'high');
   assert.equal(tasks[0].detail.aiExposure, 'high');
+  assert.equal(tasks[0].detail.value, 5);
+  assert.equal(tasks[0].detail.investment, 3);
+  assert.equal(tasks[0].confidence, 'medium');
   assert.equal(tasks[1].aiExposure, 'low');
   assert.equal(tasks[1].detail.aiExposure, 'low');
 });

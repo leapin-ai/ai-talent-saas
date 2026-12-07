@@ -17,7 +17,15 @@ export const magnitudeScore = level => {
   return 0;
 };
 
+/** 优先用 role_report.impact_score（列表 impactScore）；无则回落合成分，兼容旧数据 */
 export const computeImpactScore = role => {
+  const fromReport = role?.impactScore ?? role?.impact_score;
+  if (fromReport != null && fromReport !== '') {
+    const num = Number(fromReport);
+    if (Number.isFinite(num)) {
+      return Math.round(Math.min(100, Math.max(0, num)) * 10) / 10;
+    }
+  }
   const mag = magnitudeScore(role.changeMagnitude);
   const capacity = Number(role.capacityRelease) || 0;
   const automated = Number(role.automatedPercent) || 0;

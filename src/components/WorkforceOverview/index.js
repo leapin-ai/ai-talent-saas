@@ -83,6 +83,7 @@ const WorkforceOverview = createWithRemoteLoader({
               departmentName: resolveDepartment(item, orgEnums),
               capacityRelease: mix.aiEfficiencyGain == null ? null : Number(mix.aiEfficiencyGain),
               readiness: item.readiness == null && item.avgAlignment == null ? null : Number(item.readiness ?? item.avgAlignment),
+              impactScore: item.impactScore == null && item.impact_score == null ? null : Number(item.impactScore ?? item.impact_score),
               automatedPercent: pct('automated'),
               aiMix: {
                 automated: pct('automated'),
