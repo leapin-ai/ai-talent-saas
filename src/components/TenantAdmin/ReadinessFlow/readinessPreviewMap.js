@@ -250,6 +250,7 @@ const resolveAiExposure = (...candidates) => {
   return null;
 };
 
+/** forecast task.value / task.investment 是 0–100，原样用作坐标，不压成 1–5 */
 const clampTaskAxis = value => {
   if (value == null || value === '') {
     return null;
@@ -258,7 +259,7 @@ const clampTaskAxis = value => {
   if (!Number.isFinite(num)) {
     return null;
   }
-  return Math.min(5, Math.max(1, Math.round(num)));
+  return Math.min(100, Math.max(0, num));
 };
 
 const normalizeImpactScore = value => {

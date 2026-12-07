@@ -191,3 +191,25 @@ test('buildPositionTasks 须把 forecast.ai_exposure 写入 aiExposure 与 detai
   assert.equal(tasks[1].aiExposure, 'low');
   assert.equal(tasks[1].detail.aiExposure, 'low');
 });
+
+test('buildPositionTasks 保留 forecast 的 0–100 value / investment，不压成 1–5', () => {
+  const tasks = buildPositionTasks({
+    result: {
+      tasks: [
+        {
+          task_id: 't1',
+          task: 'Maintain key client relationships',
+          value: 70,
+          investment: 53,
+          prediction_confidence: 0.9,
+          change: 'Stable',
+          ai_exposure: 'high',
+          evidence: []
+        }
+      ]
+    }
+  });
+  assert.equal(tasks[0].detail.value, 70);
+  assert.equal(tasks[0].detail.investment, 53);
+  assert.equal(tasks[0].confidence, 'high');
+});
