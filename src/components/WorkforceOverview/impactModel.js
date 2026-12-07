@@ -17,20 +17,20 @@ export const magnitudeScore = level => {
   return 0;
 };
 
-/** 优先用 role_report.impact_score（列表 impactScore）；无则回落合成分，兼容旧数据 */
+/**
+ * 首页 Impact 只认岗位已写回的 impactScore（role_report.impact_score → outlook.impactScore → list）。
+ * 未写回则返回 null，禁止再用 changeMagnitude/释放比例等合成分冒充。
+ */
 export const computeImpactScore = role => {
-  const fromReport = role?.impactScore ?? role?.impact_score;
-  if (fromReport != null && fromReport !== '') {
-    const num = Number(fromReport);
-    if (Number.isFinite(num)) {
-      return Math.round(Math.min(100, Math.max(0, num)) * 10) / 10;
-    }
+  const fromPosition = role?.impactScore ?? role?.impact_score;
+  if (fromPosition == null || fromPosition === '') {
+    return null;
   }
-  const mag = magnitudeScore(role.changeMagnitude);
-  const capacity = Number(role.capacityRelease) || 0;
-  const automated = Number(role.automatedPercent) || 0;
-  const raw = 0.5 * mag + 0.3 * capacity + 0.2 * automated;
-  return Math.round(Math.min(100, Math.max(0, raw)) * 10) / 10;
+  const num = Number(fromPosition);
+  if (!Number.isFinite(num)) {
+    return null;
+  }
+  return Math.round(Math.min(100, Math.max(0, num)) * 10) / 10;
 };
 
 const yDomainMax = headcounts => {
@@ -102,8 +102,13 @@ const applyPlotJitter = (points, yMax) => {
 };
 
 export const buildImpactPoints = roles => {
-  // 仅展示已发布且评估已完成的岗位
-  const published = (roles || []).filter(role => role.status === 'published' && role.assessmentStatus === 'completed');
+  // 已发布、评估完成，且岗位上已写回 impactScore
+  const published = (roles || []).filter(role => {
+    if (role.status !== 'published' || role.assessmentStatus !== 'completed') {
+      return false;
+    }
+    return computeImpactScore(role) != null;
+  });
   const headcounts = published.map(role => Number(role.employeeCount) || 0);
   const yMax = yDomainMax(headcounts.length ? headcounts : [0]);
   const minHc = headcounts.length ? Math.min(...headcounts) : 0;
