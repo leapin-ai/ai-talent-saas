@@ -809,6 +809,35 @@ const RoleApplyResult = ({ output, input, tr }) => {
 
   const impact = useMemo(() => buildApplyImpact({ formatMessage, position, talentMetrics: output?.talentMetrics }), [formatMessage, position, output?.talentMetrics]);
 
+  // 与 AnalyzeTalent 同源：优先 talentMetrics.roleManager；写回参数 / options.managerName 兜底
+  const roleManager = useMemo(() => {
+    const metrics = output?.talentMetrics;
+    if (metrics && Object.prototype.hasOwnProperty.call(metrics, 'roleManager')) {
+      return metrics.roleManager || null;
+    }
+    if (output?.roleManager && typeof output.roleManager === 'object') {
+      return output.roleManager;
+    }
+    const fromParams = params.manager;
+    if (fromParams?.name) {
+      return {
+        name: String(fromParams.name).trim(),
+        status: fromParams.status || 'pending',
+        employeeId: fromParams.employeeId != null ? String(fromParams.employeeId) : null
+      };
+    }
+    const options = position?.options && typeof position.options === 'object' ? position.options : {};
+    const name = String(options.managerName || options.manager || '').trim();
+    if (!name) {
+      return null;
+    }
+    return {
+      name,
+      status: 'pending',
+      employeeId: options.managerEmployeeId != null ? String(options.managerEmployeeId) : null
+    };
+  }, [output?.talentMetrics, output?.roleManager, params.manager, position?.options]);
+
   return (
     <Tabs
       activeKey={tab}
@@ -822,7 +851,15 @@ const RoleApplyResult = ({ output, input, tr }) => {
         {
           key: 'analyze',
           label: formatMessage({ id: 'position.tabAnalyzeTalent' }),
-          children: <RoleApplyTalent positionId={positionId} personAnalyses={personAnalyses} emptyDescription={tr('noPerson')} backLabel={tr('backToTalentList')} />
+          children: (
+            <RoleApplyTalent
+              positionId={positionId}
+              personAnalyses={personAnalyses}
+              roleManager={roleManager}
+              emptyDescription={tr('noPerson')}
+              backLabel={tr('backToTalentList')}
+            />
+          )
         },
         {
           key: 'role',
