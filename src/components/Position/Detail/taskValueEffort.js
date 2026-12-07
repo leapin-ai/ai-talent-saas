@@ -1,43 +1,48 @@
+import { roundMixPercent } from '../aiMixFormat';
+
 const clampLevel = n => {
   const raw = Number(n);
   if (!Number.isFinite(raw)) {
-    return 1;
+    return null;
   }
   return Math.min(5, Math.max(1, Math.round(raw)));
 };
 
 const confidenceOpacity = confidence => {
   if (confidence === 'low') {
-    return 0.55;
+    return 0.45;
   }
   if (confidence === 'medium') {
-    return 0.75;
+    return 0.72;
   }
   return 1;
 };
 
 /**
- * Effort proxy until richer task_skills fields land:
- * each level of importance shift costs 2; enhance / emerging / must_build add 1.
+ * 任务价值与投入：优先 forecast 的 value / investment；
+ * 旧数据缺字段时回落到 importanceYear + 变化幅度近似。
  */
 const effortFromShift = (now, future, change) => {
   const shift = Math.abs(future - now);
   const buildCost = change === 'enhanced' || change === 'must_build' || change === 'ai_emerging' || change === 'new' ? 1 : 0;
-  return clampLevel(1 + shift * 2 + buildCost);
+  return Math.min(5, Math.max(1, Math.round(1 + shift * 2 + buildCost)));
 };
 
 export const projectTaskValueEffort = skill => {
-  const now = clampLevel(skill.importanceNow);
-  const hasFuture = skill.importanceYear != null && Number.isFinite(Number(skill.importanceYear));
-  const value = hasFuture ? clampLevel(skill.importanceYear) : now;
   const change = skill.change || 'stable';
-  const confidence = skill.confidence || 'high';
+  const confidence = skill.confidence || 'medium';
+  const fromForecastValue = clampLevel(skill.value);
+  const fromForecastInvestment = clampLevel(skill.investment);
+  const now = clampLevel(skill.importanceNow);
+  const year = clampLevel(skill.importanceYear);
+  const value = fromForecastValue ?? year ?? now ?? 1;
+  const effort = fromForecastInvestment ?? effortFromShift(now ?? value, value, change);
   return {
     id: String(skill.id),
     title: skill.name || '',
     activity: skill.activityTitle || skill.activityGroup || '',
     value,
-    effort: effortFromShift(skill.importanceNow == null ? value : now, value, change),
+    effort,
     change,
     confidence,
     opacity: confidenceOpacity(confidence)
@@ -64,7 +69,7 @@ export const buildRoleAiMix = skills => {
     }
   });
   const total = counts.automated + counts.augmented + counts.humanLed;
-  const percent = key => (total ? Math.round((counts[key] / total) * 1000) / 10 : 0);
+  const percent = key => (total ? roundMixPercent((counts[key] / total) * 100) : 0);
   return {
     total,
     counts,
