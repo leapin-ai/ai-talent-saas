@@ -182,18 +182,26 @@ export const WorkforceAiMixTopStrip = createWithRemoteLoader({
 const WorkforceAiMix = createWithRemoteLoader({
   modules: ['components-core:Global@usePreset', 'components-core:Common@SuperSelectTreeField']
 })(
-  withLocale(({ remoteModules, apis, baseUrl = '', showTopStrip = false }) => {
+  withLocale(({ remoteModules, apis, baseUrl = '', showTopStrip = false, sharedData = null }) => {
     const [usePreset, SuperSelectTreeField] = remoteModules;
     const { ajax } = usePreset();
     const { formatMessage } = useIntl();
     const navigate = useNavigate();
     const [orgValue, setOrgValue] = useState([]);
-    const [data, setData] = useState(null);
+    const [data, setData] = useState(sharedData);
     const [loading, setLoading] = useState(false);
     const orgIds = useMemo(() => orgValue.map(item => item.id), [orgValue]);
+    const orgIdsKey = orgIds.join(',');
+    const useShared = !orgIdsKey && sharedData != null;
     const positionDetailPath = id => `${String(baseUrl).replace(/\/$/, '')}/strategy/position/${id}`;
 
     useEffect(() => {
+      // 总览页已拉过同参结果时复用，避免再打一遍 workforce-ai-mix
+      if (useShared) {
+        setData(sharedData);
+        setLoading(false);
+        return;
+      }
       if (!apis?.workforceAiMix) {
         return;
       }
@@ -202,7 +210,7 @@ const WorkforceAiMix = createWithRemoteLoader({
       ajax(
         Object.assign({}, apis.workforceAiMix, {
           params: {
-            tenantOrgIds: orgIds.join(','),
+            tenantOrgIds: orgIdsKey,
             status: DEFAULT_STATUS.join(',')
           }
         })
@@ -221,7 +229,7 @@ const WorkforceAiMix = createWithRemoteLoader({
       return () => {
         cancelled = true;
       };
-    }, [ajax, apis?.workforceAiMix, orgIds]);
+    }, [ajax, apis?.workforceAiMix, orgIdsKey, sharedData, useShared]);
 
     // 按岗位列表只展示已评估；未评估仍计入整体 mix.unassessed，不出现在右侧行
     const roles = useMemo(() => (data?.roles || []).filter(item => item.total > 0 && sumAssessed(item) > 0).sort((a, b) => (b.aiEfficiencyGain || 0) - (a.aiEfficiencyGain || 0) || b.total - a.total), [data]);
