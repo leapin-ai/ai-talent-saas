@@ -3,6 +3,7 @@ const omit = require('lodash/omit');
 const { repairDevelopmentPlanItems } = require('../utils/llm-runner');
 const { resolveEmployeeTargetTasks, alignSkillsToTargetTasks } = require('../utils/employee-tasks');
 const { normalizeKeySkillGaps } = require('../utils/key-skill-gaps');
+const { deriveAiMixPercents } = require('../utils/role-ai-mix');
 
 module.exports = fp(async (fastify, options) => {
   const { models, services } = fastify[options.name];
@@ -858,35 +859,8 @@ module.exports = fp(async (fastify, options) => {
     return 'low';
   };
 
-  /** 列表用 AI 构成：skill.aiExposure → automated / augmented / humanLed 占比 */
-  const deriveAiMix = skill => {
-    const list = normalizePositionSkills(skill);
-    if (!list.length) {
-      return null;
-    }
-    const counts = { automated: 0, augmented: 0, humanLed: 0 };
-    list.forEach(item => {
-      const level = item.aiExposure || 'medium';
-      if (level === 'high') {
-        counts.automated += 1;
-      } else if (level === 'low') {
-        counts.humanLed += 1;
-      } else {
-        counts.augmented += 1;
-      }
-    });
-    const total = counts.automated + counts.augmented + counts.humanLed;
-    if (!total) {
-      return null;
-    }
-    const percent = count => Math.round((count / total) * 1000) / 10;
-    return {
-      automated: percent(counts.automated),
-      augmented: percent(counts.augmented),
-      humanLed: percent(counts.humanLed),
-      total
-    };
-  };
+  /** 列表 AI 构成：与详情 buildRoleAiMix / 总览 workforceAiMix 共用 role-ai-mix（缺省不回落 medium） */
+  const deriveAiMix = skill => deriveAiMixPercents(normalizePositionSkills(skill));
 
   const normalizeAiEfficiencyGain = value => {
     if (value == null || value === '') {

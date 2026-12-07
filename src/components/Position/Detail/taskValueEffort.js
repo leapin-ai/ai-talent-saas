@@ -46,7 +46,11 @@ export const projectTaskValueEffort = skill => {
 
 export const pointsFromSkills = skills => (Array.isArray(skills) ? skills : []).map(projectTaskValueEffort);
 
-/** Map skill.aiExposure → automated / augmented / humanLed counts and percents. Missing exposure is skipped (not treated as medium). */
+/**
+ * Map skill.aiExposure → automated / augmented / humanLed.
+ * Missing exposure is skipped (not treated as medium).
+ * 须与 server/libs/utils/role-ai-mix.js（列表 deriveAiMix / 总览 workforceAiMix）保持同一规则。
+ */
 export const buildRoleAiMix = skills => {
   const counts = { automated: 0, augmented: 0, humanLed: 0 };
   (skills || []).forEach(skill => {

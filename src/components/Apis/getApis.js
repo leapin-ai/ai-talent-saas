@@ -183,6 +183,10 @@ const getApis = options => {
             url: `${prefix}/tenant/position/workforce-ai-mix`,
             method: 'GET'
           },
+          priorityActions: {
+            url: `${prefix}/tenant/position/priority-actions`,
+            method: 'GET'
+          },
           tasks: {
             url: `${prefix}/tenant/position/tasks`,
             method: 'GET'

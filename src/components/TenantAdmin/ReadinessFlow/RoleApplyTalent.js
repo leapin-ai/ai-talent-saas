@@ -46,13 +46,15 @@ const CompletionRing = ({ value }) => {
   );
 };
 
+const isManagerParticipated = status => status === 'done' || status === 'ended';
+
 /**
- * 写回阶段「人才就绪」：指标卡 + columns 对齐岗位详情 AnalyzeTalent，
+ * 写回阶段「人才就绪」：指标卡 + 经理条 + columns 对齐岗位详情 AnalyzeTalent，
  * 点人名再展开单人 ProfileReadiness。
  */
 const RoleApplyTalent = createWithRemoteLoader({
   modules: ['components-core:TablePage@Table']
-})(({ remoteModules, positionId, personAnalyses, emptyDescription, backLabel }) => {
+})(({ remoteModules, positionId, personAnalyses, roleManager = null, emptyDescription, backLabel }) => {
   const [Table] = remoteModules;
   const { formatMessage } = useIntl();
   const [selectedKey, setSelectedKey] = useState(null);
@@ -116,6 +118,22 @@ const RoleApplyTalent = createWithRemoteLoader({
             <div className={talentStyle['metric-label']}>{formatMessage({ id: card.label })}</div>
           </div>
         ))}
+      </div>
+
+      <div className={talentStyle['manager-strip']} aria-label={formatMessage({ id: 'position.talentLineManager' })}>
+        <span className={talentStyle['manager-label']}>{formatMessage({ id: 'position.talentLineManager' })}</span>
+        {roleManager ? (
+          <>
+            <span className={talentStyle['manager-name']}>{roleManager.name}</span>
+            <span className={`${talentStyle.assessment} ${isManagerParticipated(roleManager.status) ? talentStyle['assessment-assessed'] : talentStyle['assessment-never']}`}>
+              {formatMessage({
+                id: isManagerParticipated(roleManager.status) ? 'position.talentManagerDone' : 'position.talentManagerPending'
+              })}
+            </span>
+          </>
+        ) : (
+          <span className={talentStyle['manager-empty']}>{formatMessage({ id: 'position.talentManagerEmpty' })}</span>
+        )}
       </div>
 
       <Table
