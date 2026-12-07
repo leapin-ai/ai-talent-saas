@@ -191,6 +191,32 @@ test('role_report 之后进入 role_apply，写回参数含岗位与个人报告
   assert.ok(params.role_report);
 });
 
+test('role_report 须带 people_actions（来自个人报告 key_skill_gaps）', () => {
+  const gaps = [
+    {
+      rank: 1,
+      score: 1.2,
+      category: 'skill',
+      skill_future: '复核AI预筛',
+      recommended_actions: [{ type: 'upskill', title: '学预筛', summary: '…', cta: '…' }]
+    }
+  ];
+  const get = makeGet({
+    'forecast|': { result: { tasks: [{ task_id: 't1', task: '写代码' }] } },
+    [`person_reports|${person.id}`]: { result: { readiness_score: 40, key_skill_gaps: gaps } },
+    [`assess|${person.id}`]: { result: { tasks: [{ task_id: 't1', ai_level: 'A2' }] } }
+  });
+  const params = getDef('role', 'role_report').buildParams({
+    run,
+    persons: [person],
+    get
+  });
+  assert.equal(params.people_actions.length, 1);
+  assert.equal(params.people_actions[0].person_id, String(person.id));
+  assert.deepEqual(params.people_actions[0].key_skill_gaps, gaps);
+  assert.equal(params.assess.length, 1);
+});
+
 test('person_reports 的 skills 取技能演进的 task_skills', () => {
   const taskSkills = [{ task_id: 't1', levels: { A1: [{ name: 'x' }] } }];
   const get = makeGet({

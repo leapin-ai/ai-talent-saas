@@ -12,7 +12,8 @@ import SkillPreview from './SkillPreview';
 import { CHANGE_META, CHANGE_VALUES, countByChange, LEVEL_META, formatActivityGroup, normalizeSkills } from './skillModel';
 import style from './style.module.scss';
 
-const BOARD_COLUMN_KEYS = CHANGE_VALUES.filter(key => key !== 'new');
+// 筛选条 / 看板列单独排除；CHANGE_VALUES 保留供表单与 ChangeTag
+const BOARD_COLUMN_KEYS = CHANGE_VALUES.filter(key => key !== 'new' && key !== 'must_build');
 
 const sortByImportanceShift = (a, b) => {
   const da = Math.abs((Number(a.importanceYear) || 0) - (Number(a.importanceNow) || 0));
@@ -38,6 +39,12 @@ const SkillList = withLocale(({ skill, filter: controlledFilter, onFilterChange,
   const skills = useMemo(() => normalizeSkills(skill), [skill]);
   const counts = useMemo(() => countByChange(skills), [skills]);
   const isBoard = taskView === 'board';
+
+  useEffect(() => {
+    if (filter !== 'all' && !BOARD_COLUMN_KEYS.includes(filter)) {
+      setFilter('all');
+    }
+  }, [filter, setFilter]);
 
   const displaySkills = useMemo(() => {
     if (isBoard || filter === 'all') {

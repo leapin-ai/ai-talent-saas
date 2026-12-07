@@ -358,20 +358,22 @@ const CapabilityStatusCard = withLocale(({ name, readiness, summary, metrics, th
   return (
     <Card className={style['halo-card']} theme="halo" color={cardColor} hover={false}>
       <div className={style['halo-body']}>
-        <ReadinessRing value={readiness} name={displayName} formatMessage={formatMessage} />
-        <div className={style['halo-copy']}>
-          <div className={style['halo-title-row']}>
-            <div className={style['halo-title']}>
-              <span className={style['halo-title-icon']}>
-                <img src={iconSpark} alt="" />
-              </span>
-              {formatMessage({ id: 'position.talentSkillWhereStands' }, { name: firstName })}
+        <div className={style['halo-main']}>
+          <ReadinessRing value={readiness} name={displayName} formatMessage={formatMessage} />
+          <div className={style['halo-copy']}>
+            <div className={style['halo-title-row']}>
+              <div className={style['halo-title']}>
+                <span className={style['halo-title-icon']}>
+                  <img src={iconSpark} alt="" />
+                </span>
+                {formatMessage({ id: 'position.talentSkillWhereStands' }, { name: firstName })}
+              </div>
+              {extra}
             </div>
-            {extra}
+            <div className={style['halo-summary']}>{summary || formatMessage({ id: 'position.talentSkillNoSummary' })}</div>
           </div>
-          <div className={style['halo-summary']}>{summary || formatMessage({ id: 'position.talentSkillNoSummary' })}</div>
-          <HaloMetrics metrics={metrics} formatMessage={formatMessage} activeMetric={activeMetric} onMetricClick={onMetricClick} />
         </div>
+        <HaloMetrics metrics={metrics} formatMessage={formatMessage} activeMetric={activeMetric} onMetricClick={onMetricClick} />
       </div>
     </Card>
   );
