@@ -6,15 +6,25 @@ export const MODULE_KEYS = [MODULE_STRATEGY, MODULE_MANAGEMENT, MODULE_DEVELOPME
 
 export const MODULE_STORAGE_KEY = 'tenant-admin-menu-module';
 
-/** 应用中心左菜单子应用：培训 / 入职类，归入「人才发展」 */
+/** 应用中心左菜单子应用：培训 / 入职类，归入「人才发展 · AI入职」 */
 const TRAINING_APP_RE = /培训|入职|training|onboard|onboarding/i;
+/** 应用中心左菜单子应用：教练类，归入「人才发展 · AI教练」 */
+const COACH_APP_RE = /talent-coach|coach|教练|ai\s*coach|ai教练/i;
 
-export const isTrainingApp = (app, locale) => {
+const appLabels = (app, locale) => [app?.name, app?.label, locale ? app?.labelI18n?.[locale] : null, ...Object.values(app?.labelI18n || {})].filter(Boolean);
+
+export const isCoachApp = (app, locale) => {
   if (!app) {
     return false;
   }
-  const labels = [app.name, app.label, locale ? app.labelI18n?.[locale] : null, ...Object.values(app.labelI18n || {})].filter(Boolean);
-  return labels.some(text => TRAINING_APP_RE.test(String(text)));
+  return appLabels(app, locale).some(text => COACH_APP_RE.test(String(text)));
+};
+
+export const isTrainingApp = (app, locale) => {
+  if (!app || isCoachApp(app, locale)) {
+    return false;
+  }
+  return appLabels(app, locale).some(text => TRAINING_APP_RE.test(String(text)));
 };
 
 /**

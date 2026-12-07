@@ -14,7 +14,7 @@ import { useFetch } from '@kne/react-fetch';
 import { SubAppMenusProvider, flattenMenus } from './SubAppMenus';
 import ModuleSwitcher from './ModuleSwitcher';
 import moduleSwitcherStyle from './moduleSwitcher.module.scss';
-import { MODULE_DEVELOPMENT, MODULE_KEYS, MODULE_MANAGEMENT, MODULE_STRATEGY, firstNavigablePath, isTrainingApp, readStoredModule, resolveLandingTarget, resolveModuleFromPath, writeStoredModule } from './menuModules';
+import { MODULE_DEVELOPMENT, MODULE_KEYS, MODULE_MANAGEMENT, MODULE_STRATEGY, firstNavigablePath, isCoachApp, isTrainingApp, readStoredModule, resolveLandingTarget, resolveModuleFromPath, writeStoredModule } from './menuModules';
 import { TENANT_ROUTE } from './tenantRoutes';
 import {
   WorkforceMenuIcon,
@@ -120,6 +120,7 @@ const TenantAdminMenu = ({ baseUrl, appManagerEnabled, subApps, locale, talentRe
   const allowEmployeeProfile = usePermissionsPass({ request: TENANT_ADMIN_PERMISSIONS.employeeProfile });
   const allowAppCenter = usePermissionsPass({ request: TENANT_ADMIN_PERMISSIONS.appCenter });
   const allowAiOnboarding = usePermissionsPass({ request: TENANT_ADMIN_PERMISSIONS.aiOnboarding });
+  const allowTalentCoach = usePermissionsPass({ request: TENANT_ADMIN_PERMISSIONS.talentCoach });
   const allowTalentReview = usePermissionsPass({ request: TENANT_ADMIN_PERMISSIONS.talentReview });
   const showTalentReview = talentReviewEnabled && allowTalentReview;
   const allowCompanySetting = usePermissionsPass({ request: TENANT_ADMIN_PERMISSIONS.companySetting });
@@ -220,49 +221,80 @@ const TenantAdminMenu = ({ baseUrl, appManagerEnabled, subApps, locale, talentRe
   );
 
   const developmentItems = useMemo(() => {
-    if (!(allowAiOnboarding && appManagerEnabled)) {
+    if (!appManagerEnabled) {
       return [];
     }
-    const trainingApps = (subApps || []).filter(app => isTrainingApp(app, locale));
-    const leaves = trainingApps.flatMap(app =>
-      flattenMenus(app.menus, locale).map(({ menu, parent, label }) => ({
-        app,
-        menu,
-        parent,
-        label,
-        path: TENANT_ROUTE.development.ext(app.name, menu.fullKey),
-        // 关联应用用 baseUrl（前端站）；勿优先 remote.url。/app 网关对 linked 走 apiBaseUrl，静态图标会 404
-        icon: resolveSubAppMenuIcon(menu.icon || parent?.icon, app.baseUrl || app.remote?.url)
-      }))
-    );
-    if (!leaves.length) {
-      return [
-        {
-          key: 'ai-onboarding-empty',
-          label: t('aiOnboardingEmpty'),
-          onClick: () => {}
-        }
-      ];
-    }
-    if (leaves.length === 1) {
-      const only = leaves[0];
-      return [
-        {
-          path: only.path,
-          label: t('aiOnboarding'),
-          icon: only.icon
-        }
-      ];
-    }
-    return leaves.map(item => ({
-      group: 'aiOnboarding',
-      groupLabel: t('aiOnboarding'),
-      label: item.label,
-      path: item.path,
-      icon: item.icon
-    }));
+
+    const toLeaves = apps =>
+      (apps || []).flatMap(app =>
+        flattenMenus(app.menus, locale).map(({ menu, parent, label }) => ({
+          app,
+          menu,
+          parent,
+          label,
+          path: TENANT_ROUTE.development.ext(app.name, menu.fullKey),
+          // 关联应用用 baseUrl（前端站）；勿优先 remote.url。/app 网关对 linked 走 apiBaseUrl，静态图标会 404
+          icon: resolveSubAppMenuIcon(menu.icon || parent?.icon, app.baseUrl || app.remote?.url)
+        }))
+      );
+
+    const sectionItems = ({ allow, apps, groupKey, groupLabel, emptyKey, emptyLabel }) => {
+      if (!allow) {
+        return [];
+      }
+      const leaves = toLeaves(apps);
+      if (!leaves.length) {
+        return [
+          {
+            key: emptyKey,
+            group: groupKey,
+            groupLabel,
+            label: emptyLabel,
+            onClick: () => {}
+          }
+        ];
+      }
+      if (leaves.length === 1) {
+        const only = leaves[0];
+        return [
+          {
+            group: groupKey,
+            groupLabel,
+            path: only.path,
+            label: groupLabel,
+            icon: only.icon
+          }
+        ];
+      }
+      return leaves.map(item => ({
+        group: groupKey,
+        groupLabel,
+        label: item.label,
+        path: item.path,
+        icon: item.icon
+      }));
+    };
+
+    return [
+      ...sectionItems({
+        allow: allowAiOnboarding,
+        apps: (subApps || []).filter(app => isTrainingApp(app, locale)),
+        groupKey: 'aiOnboarding',
+        groupLabel: t('aiOnboarding'),
+        emptyKey: 'ai-onboarding-empty',
+        emptyLabel: t('aiOnboardingEmpty')
+      }),
+      ...sectionItems({
+        allow: allowTalentCoach,
+        apps: (subApps || []).filter(app => isCoachApp(app, locale)),
+        groupKey: 'talentCoach',
+        groupLabel: t('talentCoach'),
+        emptyKey: 'talent-coach-empty',
+        emptyLabel: t('talentCoachEmpty')
+      })
+    ];
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [allowAiOnboarding, appManagerEnabled, subApps, locale]);
+  }, [allowAiOnboarding, allowTalentCoach, appManagerEnabled, subApps, locale]);
 
   const globalMenus = useMemo(
     () =>
@@ -369,13 +401,13 @@ const TenantAdminMenu = ({ baseUrl, appManagerEnabled, subApps, locale, talentRe
         icon: <DevelopmentModuleIcon />,
         tone: 'amber',
         items: developmentItems,
-        // 有 AI入职 权限即可出现在模块切换（无培训应用时仍展示空态项）
-        always: allowAiOnboarding && appManagerEnabled
+        // 有 AI入职 / AI教练 权限即可出现在模块切换（无对应应用时仍展示空态项）
+        always: (allowAiOnboarding || allowTalentCoach) && appManagerEnabled
       }
     ];
     return defs.filter(item => item.always || (item.items && item.items.some(row => row.path))).map(({ always, items, ...rest }) => rest);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [strategyItems, managementItems, developmentItems, allowAiOnboarding, appManagerEnabled, locale]);
+  }, [strategyItems, managementItems, developmentItems, allowAiOnboarding, allowTalentCoach, appManagerEnabled, locale]);
 
   const relativePath = stripBasePath(location.pathname, baseUrl);
   const pathModule = useMemo(() => {

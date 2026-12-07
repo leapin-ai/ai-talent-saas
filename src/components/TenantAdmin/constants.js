@@ -43,6 +43,8 @@ export const TENANT_ADMIN_PERMISSIONS = {
   appCenter: ['tenant-admin:general:app-center', 'tenant-admin:general:app-center:view'],
   /** 人才发展 · AI入职（侧栏模块与培训类应用菜单） */
   aiOnboarding: ['tenant-admin:development:ai-onboarding', 'tenant-admin:development:ai-onboarding:view'],
+  /** 人才发展 · AI教练 / AI Coach（侧栏模块与教练类应用菜单） */
+  talentCoach: ['tenant-admin:development:talent-coach', 'tenant-admin:development:talent-coach:view'],
   talentReview: ['tenant-admin:management:talent-review', 'tenant-admin:management:talent-review:view'],
   talentReviewCreate: ['tenant-admin:management:talent-review:create'],
   talentReviewInvite: ['tenant-admin:management:talent-review:invite'],
