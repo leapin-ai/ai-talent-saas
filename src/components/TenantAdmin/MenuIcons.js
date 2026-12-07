@@ -253,13 +253,16 @@ const resolveStrokeIconByKey = icon => {
   return Icon ? <Icon /> : null;
 };
 
+const isSvgIconSrc = src => /\.svg(?:$|[?#])/i.test(String(src || ''));
+
 /**
  * 子应用菜单图标（清单 menus[].icon）：
  * - 已知 key / 文件名优先映射到宿主描边图标（与侧栏其它项同色同尺寸）
  * - 图片地址（含 / 或 .）：相对地址按 base 解析
  * - 关联应用：centerMenus 常把相对图标改成 /app/{name}/...，但网关 upstream 是 apiBaseUrl，静态 svg 在前端站点会 404；
  *   若 base 是绝对前端地址，剥掉 /app/{name}/ 改回前端取图（与直连 localhost:3041 一致）
- * - 跨域绝对地址用 img（不依赖 CORS）；同源用 mask 跟随菜单激活色
+ * - 凡 .svg（含跨域绝对地址）一律 CSS mask + currentColor，与 AI入职等同色同粗细；新应用只需提供描边 SVG，不必再改宿主映射
+ * - 非 SVG 的跨域位图仍用 img（不依赖 CORS）
  * - 其他字符串：iconfont type，交给 SystemLayout 渲染
  * - 未声明：应用中心图标
  */
@@ -291,17 +294,18 @@ export const resolveSubAppMenuIcon = (icon, base) => {
     src = `${baseStr}/${icon}`;
   }
 
-  if (/^(https?:)?\/\//i.test(src)) {
+  // SVG 一律 mask：跨域 img 无法吃到侧栏 currentColor，会显得发黑/带底；mask 与宿主描边一致
+  if (isSvgIconSrc(src) || !/^(https?:)?\/\//i.test(src)) {
     return (
       <span className="anticon" style={iconStyle}>
-        <img src={src} alt="" width={20} height={20} draggable={false} style={{ display: 'block', objectFit: 'contain' }} />
+        <span style={maskIconStyle(src)} />
       </span>
     );
   }
 
   return (
     <span className="anticon" style={iconStyle}>
-      <span style={maskIconStyle(src)} />
+      <img src={src} alt="" width={20} height={20} draggable={false} style={{ display: 'block', objectFit: 'contain' }} />
     </span>
   );
 };
