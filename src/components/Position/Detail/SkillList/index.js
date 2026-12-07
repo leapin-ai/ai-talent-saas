@@ -14,6 +14,68 @@ import style from './style.module.scss';
 
 // 筛选条 / 看板列单独排除；CHANGE_VALUES 保留供表单与 ChangeTag
 const BOARD_COLUMN_KEYS = CHANGE_VALUES.filter(key => key !== 'new' && key !== 'must_build');
+const BOARD_COL_GAP = 12;
+const BOARD_COL_MIN = 220;
+const BOARD_COL_MAX = 300;
+
+/**
+ * 一屏能完整放下几列：列宽均分容器（夹在 min/max），点数=页数。
+ * 可用宽度预留 1px，避免末列右边框贴齐 overflow 被裁掉。
+ */
+const fitBoardPages = (width, total) => {
+  const count = Math.max(1, total);
+  if (!Number.isFinite(width) || width <= 0) {
+    return { colsPerView: 1, colWidth: BOARD_COL_MIN, pageCount: count, pageStride: BOARD_COL_MIN + BOARD_COL_GAP };
+  }
+  const usable = Math.max(BOARD_COL_MIN, Math.floor(width) - 1);
+  let colsPerView = 1;
+  for (let n = 1; n <= count; n += 1) {
+    if ((usable - (n - 1) * BOARD_COL_GAP) / n >= BOARD_COL_MIN) {
+      colsPerView = n;
+    } else {
+      break;
+    }
+  }
+  let colWidth = Math.floor((usable - (colsPerView - 1) * BOARD_COL_GAP) / colsPerView);
+  if (colWidth > BOARD_COL_MAX) {
+    colsPerView = Math.max(1, Math.min(count, Math.floor((usable + BOARD_COL_GAP) / (BOARD_COL_MAX + BOARD_COL_GAP))));
+    colWidth = Math.floor((usable - (colsPerView - 1) * BOARD_COL_GAP) / colsPerView);
+    colWidth = Math.min(BOARD_COL_MAX, Math.max(BOARD_COL_MIN, colWidth));
+  }
+  const pageStride = colsPerView * (colWidth + BOARD_COL_GAP);
+  return {
+    colsPerView,
+    colWidth,
+    pageCount: Math.ceil(count / colsPerView),
+    pageStride
+  };
+};
+
+const boardPageOffset = (page, layout, maxLeft) => {
+  const { pageCount, pageStride } = layout;
+  if (pageCount <= 1 || pageStride <= 0) {
+    return 0;
+  }
+  const cappedMax = Math.max(0, maxLeft);
+  return Math.min(page * pageStride, cappedMax);
+};
+
+const nearestBoardPage = (scrollLeft, layout, maxLeft) => {
+  const { pageCount } = layout;
+  if (pageCount <= 1) {
+    return 0;
+  }
+  let best = 0;
+  let bestDist = Infinity;
+  for (let page = 0; page < pageCount; page += 1) {
+    const dist = Math.abs(scrollLeft - boardPageOffset(page, layout, maxLeft));
+    if (dist < bestDist) {
+      bestDist = dist;
+      best = page;
+    }
+  }
+  return best;
+};
 
 const sortByImportanceShift = (a, b) => {
   const da = Math.abs((Number(a.importanceYear) || 0) - (Number(a.importanceNow) || 0));
@@ -32,13 +94,21 @@ const SkillList = withLocale(({ skill, filter: controlledFilter, onFilterChange,
   const [selectedId, setSelectedId] = useState(null);
   const [expanded, setExpanded] = useState({});
   const [boardPage, setBoardPage] = useState(0);
+  const [boardFocusKey, setBoardFocusKey] = useState(BOARD_COLUMN_KEYS[0]);
+  const [boardLayout, setBoardLayout] = useState(() => fitBoardPages(0, BOARD_COLUMN_KEYS.length));
   const boardStripRef = useRef(null);
   const boardPageRef = useRef(0);
-  const boardWheelLockRef = useRef(false);
+  const boardLayoutRef = useRef(boardLayout);
+  const boardScrollLockRef = useRef(false);
+  const boardSnapTimerRef = useRef(null);
 
   const skills = useMemo(() => normalizeSkills(skill), [skill]);
   const counts = useMemo(() => countByChange(skills), [skills]);
   const isBoard = taskView === 'board';
+
+  useEffect(() => {
+    boardLayoutRef.current = boardLayout;
+  }, [boardLayout]);
 
   useEffect(() => {
     if (filter !== 'all' && !BOARD_COLUMN_KEYS.includes(filter)) {
@@ -95,39 +165,133 @@ const SkillList = withLocale(({ skill, filter: controlledFilter, onFilterChange,
     return groups.flatMap(group => group.children);
   }, [isBoard, boardColumns, groups]);
 
-  const scrollBoardTo = useCallback((index, behavior = 'smooth') => {
+  const applyBoardLayout = useCallback(next => {
+    boardLayoutRef.current = next;
+    const strip = boardStripRef.current;
+    if (strip) {
+      strip.style.setProperty('--board-col-width', `${next.colWidth}px`);
+    }
+    setBoardLayout(prev => {
+      if (
+        prev.colsPerView === next.colsPerView &&
+        prev.pageCount === next.pageCount &&
+        Math.abs(prev.colWidth - next.colWidth) < 0.5 &&
+        Math.abs(prev.pageStride - next.pageStride) < 0.5
+      ) {
+        return prev;
+      }
+      return next;
+    });
+    return next;
+  }, []);
+
+  const measureBoardLayout = useCallback(() => {
+    const strip = boardStripRef.current;
+    if (!strip) {
+      return boardLayoutRef.current;
+    }
+    return applyBoardLayout(fitBoardPages(strip.clientWidth, BOARD_COLUMN_KEYS.length));
+  }, [applyBoardLayout]);
+
+  const scrollBoardToPage = useCallback(
+    (page, behavior = 'auto', focusColumnIndex) => {
+      const strip = boardStripRef.current;
+      if (!strip) {
+        return;
+      }
+      const layout = measureBoardLayout();
+      void strip.offsetWidth;
+      const nextPage = Math.min(Math.max(0, page), Math.max(0, layout.pageCount - 1));
+      const maxLeft = Math.max(0, strip.scrollWidth - strip.clientWidth);
+      const left = boardPageOffset(nextPage, layout, maxLeft);
+      boardScrollLockRef.current = true;
+      if (typeof strip.scrollTo === 'function') {
+        strip.scrollTo({ left, behavior });
+      } else {
+        strip.scrollLeft = left;
+      }
+      boardPageRef.current = nextPage;
+      setBoardPage(nextPage);
+      // 仅显式传入列下标时更新筛选高亮；resize/snap 不得把焦点打回第 1 列
+      if (Number.isFinite(focusColumnIndex)) {
+        const focusKey = BOARD_COLUMN_KEYS[Math.min(Math.max(0, focusColumnIndex), BOARD_COLUMN_KEYS.length - 1)];
+        if (focusKey) {
+          setBoardFocusKey(focusKey);
+        }
+      }
+      window.setTimeout(() => {
+        boardScrollLockRef.current = false;
+      }, behavior === 'smooth' ? 420 : 50);
+    },
+    [measureBoardLayout]
+  );
+
+  const scrollBoardToColumn = useCallback(
+    (columnIndex, behavior = 'auto') => {
+      const layout = measureBoardLayout();
+      const page = Math.floor(Math.max(0, columnIndex) / Math.max(1, layout.colsPerView));
+      scrollBoardToPage(page, behavior, columnIndex);
+    },
+    [measureBoardLayout, scrollBoardToPage]
+  );
+
+  const syncBoardPage = useCallback(() => {
+    if (boardScrollLockRef.current) {
+      return;
+    }
     const strip = boardStripRef.current;
     if (!strip) {
       return;
     }
-    const column = strip.children[index];
-    if (column && typeof column.scrollIntoView === 'function') {
-      column.scrollIntoView({ behavior, inline: 'start', block: 'nearest' });
-    }
-    boardPageRef.current = index;
-    setBoardPage(index);
-  }, []);
-
-  const syncBoardPage = useCallback(() => {
-    const strip = boardStripRef.current;
-    if (!strip || !strip.children.length) {
+    const layout = boardLayoutRef.current;
+    if (layout.pageStride <= 0 || layout.pageCount <= 1) {
+      boardPageRef.current = 0;
+      setBoardPage(0);
       return;
     }
-    const scrollLeft = strip.scrollLeft;
-    let nearest = 0;
-    let nearestDist = Number.POSITIVE_INFINITY;
-    Array.from(strip.children).forEach((child, index) => {
-      const dist = Math.abs(child.offsetLeft - scrollLeft);
-      if (dist < nearestDist) {
-        nearestDist = dist;
-        nearest = index;
-      }
-    });
-    boardPageRef.current = nearest;
-    setBoardPage(nearest);
+    const maxLeft = Math.max(0, strip.scrollWidth - strip.clientWidth);
+    const page = nearestBoardPage(strip.scrollLeft, layout, maxLeft);
+    boardPageRef.current = page;
+    setBoardPage(page);
   }, []);
 
-  // 竖向滚轮：列内列表优先；到顶/底后再按列平滑切换（需非 passive）
+  const snapBoardToPage = useCallback(() => {
+    if (boardScrollLockRef.current) {
+      return;
+    }
+    const strip = boardStripRef.current;
+    if (!strip) {
+      return;
+    }
+    const layout = boardLayoutRef.current;
+    if (layout.pageStride <= 0 || layout.pageCount <= 1) {
+      return;
+    }
+    const maxLeft = Math.max(0, strip.scrollWidth - strip.clientWidth);
+    const page = nearestBoardPage(strip.scrollLeft, layout, maxLeft);
+    scrollBoardToPage(page, 'smooth');
+  }, [scrollBoardToPage]);
+
+  useEffect(() => {
+    if (!isBoard) {
+      return;
+    }
+    const strip = boardStripRef.current;
+    if (!strip || typeof ResizeObserver === 'undefined') {
+      return;
+    }
+    const onResize = () => {
+      const prevPage = boardPageRef.current;
+      measureBoardLayout();
+      scrollBoardToPage(prevPage, 'auto');
+    };
+    measureBoardLayout();
+    const ro = new ResizeObserver(onResize);
+    ro.observe(strip);
+    return () => ro.disconnect();
+  }, [isBoard, boardColumns.length, measureBoardLayout, scrollBoardToPage]);
+
+  // 竖向滚轮：列内列表优先；到顶/底后再按整页切换
   useEffect(() => {
     if (!isBoard) {
       return;
@@ -137,7 +301,7 @@ const SkillList = withLocale(({ skill, filter: controlledFilter, onFilterChange,
       return;
     }
     const onWheel = event => {
-      const pageCount = strip.children.length;
+      const { pageCount } = boardLayoutRef.current;
       if (pageCount <= 1) {
         return;
       }
@@ -162,18 +326,33 @@ const SkillList = withLocale(({ skill, filter: controlledFilter, onFilterChange,
         return;
       }
       event.preventDefault();
-      if (boardWheelLockRef.current) {
+      if (boardScrollLockRef.current) {
         return;
       }
-      boardWheelLockRef.current = true;
-      scrollBoardTo(next, 'smooth');
-      window.setTimeout(() => {
-        boardWheelLockRef.current = false;
-      }, 480);
+      const { colsPerView } = boardLayoutRef.current;
+      scrollBoardToPage(next, 'smooth', next * Math.max(1, colsPerView));
     };
+
+    const onScroll = () => {
+      syncBoardPage();
+      if (boardSnapTimerRef.current) {
+        window.clearTimeout(boardSnapTimerRef.current);
+      }
+      boardSnapTimerRef.current = window.setTimeout(() => {
+        snapBoardToPage();
+      }, 80);
+    };
+
     strip.addEventListener('wheel', onWheel, { passive: false });
-    return () => strip.removeEventListener('wheel', onWheel);
-  }, [isBoard, boardColumns.length, scrollBoardTo]);
+    strip.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      strip.removeEventListener('wheel', onWheel);
+      strip.removeEventListener('scroll', onScroll);
+      if (boardSnapTimerRef.current) {
+        window.clearTimeout(boardSnapTimerRef.current);
+      }
+    };
+  }, [isBoard, boardColumns.length, scrollBoardToPage, syncBoardPage, snapBoardToPage]);
 
   useEffect(() => {
     if (selectableSkills.length === 0) {
@@ -199,7 +378,7 @@ const SkillList = withLocale(({ skill, filter: controlledFilter, onFilterChange,
     } else {
       const columnIndex = boardColumns.findIndex(column => column.tasks.some(item => String(item.id) === String(focusSkillId)));
       if (columnIndex >= 0) {
-        scrollBoardTo(columnIndex);
+        scrollBoardToColumn(columnIndex, 'auto');
       }
     }
     setSelectedId(String(focusSkillId));
@@ -210,7 +389,7 @@ const SkillList = withLocale(({ skill, filter: controlledFilter, onFilterChange,
       }
     }, 50);
     return () => window.clearTimeout(timer);
-  }, [focusSkillId, selectableSkills, isBoard, groups, boardColumns, scrollBoardTo]);
+  }, [focusSkillId, selectableSkills, isBoard, groups, boardColumns, scrollBoardToColumn]);
 
   const selectedSkill = useMemo(() => {
     if (!selectedId) {
@@ -247,7 +426,7 @@ const SkillList = withLocale(({ skill, filter: controlledFilter, onFilterChange,
     if (isBoard) {
       const index = BOARD_COLUMN_KEYS.indexOf(key);
       if (index >= 0) {
-        scrollBoardTo(index);
+        scrollBoardToColumn(index, 'smooth');
       }
       return;
     }
@@ -261,7 +440,7 @@ const SkillList = withLocale(({ skill, filter: controlledFilter, onFilterChange,
           {title ? <div className={style['toolbar-title']}>{title}</div> : null}
           <div className={style.filters}>
             {filterItems.map(item => {
-              const selected = isBoard ? boardPage === BOARD_COLUMN_KEYS.indexOf(item.key) : filter === item.key;
+              const selected = isBoard ? boardFocusKey === item.key : filter === item.key;
               return (
                 <button
                   key={item.key}
@@ -300,7 +479,11 @@ const SkillList = withLocale(({ skill, filter: controlledFilter, onFilterChange,
         <div className={style['body-main']}>
           {isBoard ? (
             <div className={style['change-board']}>
-              <div ref={boardStripRef} className={style['change-board-grid']} onScroll={syncBoardPage}>
+              <div
+                ref={boardStripRef}
+                className={style['change-board-grid']}
+                style={{ '--board-col-width': `${boardLayout.colWidth}px` }}
+              >
                 {boardColumns.map(column => (
                   <article key={column.key} className={style['change-col']}>
                     <header className={style['change-col-head']}>
@@ -388,10 +571,17 @@ const SkillList = withLocale(({ skill, filter: controlledFilter, onFilterChange,
           )}
           {selectedSkill ? <SkillPreview skill={selectedSkill} /> : null}
         </div>
-        {isBoard ? (
+        {isBoard && boardLayout.pageCount > 1 ? (
           <div className={style['board-dots']} role="tablist" aria-label={formatMessage({ id: 'position.skillListTitle' })}>
-            {boardColumns.map((column, index) => (
-              <button key={column.key} type="button" role="tab" aria-selected={boardPage === index} className={classnames(style['board-dot'], boardPage === index && style['board-dot-active'])} onClick={() => scrollBoardTo(index)} />
+            {Array.from({ length: boardLayout.pageCount }, (_, index) => (
+              <button
+                key={`board-page-${index}`}
+                type="button"
+                role="tab"
+                aria-selected={boardPage === index}
+                className={classnames(style['board-dot'], boardPage === index && style['board-dot-active'])}
+                onClick={() => scrollBoardToPage(index, 'smooth', index * Math.max(1, boardLayout.colsPerView))}
+              />
             ))}
           </div>
         ) : null}

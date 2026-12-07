@@ -238,28 +238,26 @@
   overflow-x: auto;
   overflow-y: hidden;
   overscroll-behavior-x: contain;
-  scroll-snap-type: x mandatory;
-  scroll-behavior: smooth;
+  /* 分页由 JS 按 pageStride 对齐，不用列级 snap，避免半列停靠 */
+  scroll-snap-type: none;
+  scroll-behavior: auto;
   scrollbar-width: none;
   -ms-overflow-style: none;
+  /* 右侧留 1px，末列 border 不被裁切 */
+  padding-right: 1px;
+  box-sizing: border-box;
 
   &::-webkit-scrollbar {
     display: none;
   }
-
-  @media (prefers-reduced-motion: reduce) {
-    scroll-behavior: auto;
-  }
 }
 
 .change-col {
-  flex: 0 0 calc((100% - 12px) / 2);
-  width: calc((100% - 12px) / 2);
-  min-width: calc((100% - 12px) / 2);
-  max-width: none;
+  flex: 0 0 var(--board-col-width, 260px);
+  width: var(--board-col-width, 260px);
+  min-width: var(--board-col-width, 260px);
+  max-width: var(--board-col-width, 260px);
   height: 100%;
-  scroll-snap-align: start;
-  scroll-snap-stop: always;
   display: flex;
   flex-direction: column;
   background: #fff;
@@ -605,11 +603,12 @@
 .preview-body {
   flex: 1 1 0;
   min-height: 0;
+}
 
-  :global(.simplebar-content) {
-    padding: 0 16px 16px;
-    box-sizing: border-box;
-  }
+/* SimpleBar 会给 .simplebar-content 写 inline padding:0，左右留白放到内层 */
+.preview-content {
+  padding: 0 16px 16px;
+  box-sizing: border-box;
 }
 
 .preview-name {
@@ -755,8 +754,9 @@
   }
 
   .change-col {
-    flex: 0 0 85%;
-    width: 85%;
-    min-width: 85%;
+    flex: 0 0 var(--board-col-width, 85%);
+    width: var(--board-col-width, 85%);
+    min-width: var(--board-col-width, 85%);
+    max-width: var(--board-col-width, 85%);
   }
 }

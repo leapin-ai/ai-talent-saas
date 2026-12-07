@@ -159,9 +159,9 @@ const TaskValueEffortChart = ({ points, focusedId = null, onPointClick }) => {
     <div className={style.chart}>
       <div className={style.body}>
         <div className={style.yaxis} aria-hidden="true">
-          <span>100</span>
+          <span>{formatMessage({ id: 'position.taskValueEffortHigh' })}</span>
           <span className={style['axis-title']}>{formatMessage({ id: 'position.taskValueEffortAxisEffort' })}</span>
-          <span>0</span>
+          <span>{formatMessage({ id: 'position.taskValueEffortLow' })}</span>
         </div>
         <div className={style['plot-wrap']}>
           <div className={style.plot} role="group" aria-label={`${formatMessage({ id: 'position.taskValueEffortAxisValue' })} / ${formatMessage({ id: 'position.taskValueEffortAxisEffort' })}`} onMouseLeave={() => setHover(null)}>
@@ -214,9 +214,9 @@ const TaskValueEffortChart = ({ points, focusedId = null, onPointClick }) => {
             ) : null}
           </div>
           <div className={style.xaxis} aria-hidden="true">
-            <span>0</span>
+            <span>{formatMessage({ id: 'position.taskValueEffortLow' })}</span>
             <span className={style['axis-title']}>{formatMessage({ id: 'position.taskValueEffortAxisValue' })}</span>
-            <span>100</span>
+            <span>{formatMessage({ id: 'position.taskValueEffortHigh' })}</span>
           </div>
         </div>
       </div>
