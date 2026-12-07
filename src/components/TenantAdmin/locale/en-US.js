@@ -164,6 +164,8 @@ const enUS = {
   'tenantAdmin.moduleSwitchCaption': 'Switch product',
   'tenantAdmin.aiOnboarding': 'AI Onboarding',
   'tenantAdmin.aiOnboardingEmpty': 'No onboarding/training app available',
+  'tenantAdmin.talentCoach': 'AI Coach',
+  'tenantAdmin.talentCoachEmpty': 'No coaching app available',
   'tenantAdmin.talentIntelligence': 'Talent Review',
   'tenantAdmin.talentReviewProjects': 'Projects',
   'tenantAdmin.talentReviewParticipants': 'Participants',
