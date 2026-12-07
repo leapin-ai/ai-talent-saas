@@ -180,7 +180,11 @@ test('role_report 之后进入 role_apply，写回参数含岗位与个人报告
     [`assess|${person.id}`]: { result: { tasks: [] } }
   });
   const params = getDef('role', 'role_apply').buildParams({
-    run: { ...run, positionId: '88' },
+    run: {
+      ...run,
+      positionId: '88',
+      managerRecipients: [{ name: '张经理', email: 'mgr@example.com', employeeId: 'm1' }]
+    },
     persons: [{ ...person, employeeId: 'e1' }],
     get
   });
@@ -189,6 +193,7 @@ test('role_report 之后进入 role_apply，写回参数含岗位与个人报告
   assert.equal(params.persons[0].employeeId, 'e1');
   assert.ok(params.forecast);
   assert.ok(params.role_report);
+  assert.deepEqual(params.manager, { name: '张经理', email: 'mgr@example.com', employeeId: 'm1' });
 });
 
 test('role_report 须带 people_actions（来自个人报告 key_skill_gaps）', () => {

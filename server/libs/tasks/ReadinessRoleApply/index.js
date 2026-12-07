@@ -1,13 +1,13 @@
 /**
- * Readiness 写回岗位：把 forecast / role_report 落到 position（任务、outlook、策略），
+ * Readiness 写回岗位：把 forecast / role_report 落到 position（任务、outlook、策略、经理），
  * 并把各参与人的 person_reports + assess 写成 skillAnalysis。
- * input.params = { positionId, forecast, role_report, persons[] }
+ * input.params = { positionId, forecast, role_report, manager, persons[] }
  */
 const { buildPersonAnalysis, buildPositionOutlook, buildPositionTasks, buildRolePreview, buildRoleSkills, buildRoleStrategies } = require('../../utils/readiness-report-map');
 
 const runner = async (fastify, options, { task, log }) => {
   const { params = {}, tenantId } = task.input || {};
-  const { positionId, forecast, role_report: roleReport, persons = [] } = params;
+  const { positionId, forecast, role_report: roleReport, manager = null, persons = [] } = params;
   const { services } = fastify.project;
 
   const step = async (message, data) => log({ message, data });
@@ -45,6 +45,33 @@ const runner = async (fastify, options, { task, log }) => {
     workforceStrategy,
     skill: roleSkills
   });
+
+  // AnalyzeTalent 经理条读 position.options.managerName（组织树无 leader 时回退）
+  const managerName = String(manager?.name || '').trim();
+  if (managerName) {
+    try {
+      const pos = await services.position.detail(auth, { id: String(positionId) });
+      const prev = pos.options && typeof pos.options === 'object' ? pos.options : {};
+      const nextOptions = Object.assign({}, prev, { managerName });
+      const managerEmail = String(manager?.email || '').trim();
+      if (managerEmail) {
+        nextOptions.managerEmail = managerEmail;
+      }
+      if (manager?.employeeId != null && manager.employeeId !== '') {
+        nextOptions.managerEmployeeId = String(manager.employeeId);
+      }
+      pos.set('options', nextOptions);
+      pos.changed('options', true);
+      await pos.save();
+      await step('写回岗位经理', {
+        managerName,
+        managerEmail: managerEmail || null,
+        managerEmployeeId: nextOptions.managerEmployeeId || null
+      });
+    } catch (e) {
+      await step('写回岗位经理失败', { error: e.message || String(e) });
+    }
+  }
 
   const personResults = [];
   const personAnalyses = [];
