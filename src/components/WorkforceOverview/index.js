@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Button, Flex, Spin } from 'antd';
+import { Flex, Spin } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
 import { Page } from '@kne/system-layout';
 import { createWithRemoteLoader } from '@kne/remote-loader';
@@ -23,13 +23,14 @@ const resolveDepartment = (item, orgEnums) => {
 };
 
 const WorkforceOverview = createWithRemoteLoader({
-  modules: ['components-core:Global@usePreset', 'components-core:Permissions']
+  modules: ['components-core:Global@usePreset', 'components-core:Permissions', 'components-core:Permissions@usePermissionsPass']
 })(
   withLocale(({ remoteModules, baseUrl = '', apis }) => {
     const { formatMessage } = useIntl();
     const navigate = useNavigate();
-    const [usePreset, Permissions] = remoteModules;
+    const [usePreset, Permissions, usePermissionsPass] = remoteModules;
     const { ajax } = usePreset();
+    const canCreate = usePermissionsPass({ request: TENANT_ADMIN_PERMISSIONS.positionCreate });
     const [roles, setRoles] = useState([]);
     const [loading, setLoading] = useState(true);
 
@@ -101,34 +102,42 @@ const WorkforceOverview = createWithRemoteLoader({
       loadRoles();
     }, [loadRoles]);
 
-    const cta = useMemo(
-      () => (
-        <div className={style['cta-row']}>
-          <Permissions request={TENANT_ADMIN_PERMISSIONS.positionCreate}>
-            <Button type="primary" icon={<PlusOutlined />} onClick={() => navigate(`${baseUrl}/strategy/position/create`)}>
-              {formatMessage({ id: 'workforceOverview.cta.create' })}
-            </Button>
-          </Permissions>
-          <Button icon={<WorkforceMenuIcon />} onClick={() => navigate(`${baseUrl}/strategy/position`)}>
-            {formatMessage({ id: 'workforceOverview.cta.roles' })}
-          </Button>
-          <Button icon={<TalentsMenuIcon />} onClick={() => navigate(`${baseUrl}/strategy/employee`)}>
-            {formatMessage({ id: 'workforceOverview.cta.talents' })}
-          </Button>
-        </div>
-      ),
-      [Permissions, baseUrl, formatMessage, navigate]
+    // 多操作必须走 buttonProps：移动端 Page 会 showLength=0 收进「更多」圆钮。
+    // 勿用 extra 塞换行按钮组——nav-capsule 固定 40px + overflow:hidden，会上下裁切。
+    const buttonProps = useMemo(
+      () => ({
+        list: [
+          {
+            type: 'primary',
+            icon: <PlusOutlined />,
+            children: formatMessage({ id: 'workforceOverview.cta.create' }),
+            onClick: () => navigate(`${baseUrl}/strategy/position/create`),
+            hidden: !canCreate
+          },
+          {
+            icon: <WorkforceMenuIcon />,
+            children: formatMessage({ id: 'workforceOverview.cta.roles' }),
+            onClick: () => navigate(`${baseUrl}/strategy/position`)
+          },
+          {
+            icon: <TalentsMenuIcon />,
+            children: formatMessage({ id: 'workforceOverview.cta.talents' }),
+            onClick: () => navigate(`${baseUrl}/strategy/employee`)
+          }
+        ]
+      }),
+      [baseUrl, canCreate, formatMessage, navigate]
     );
 
     return (
       <Permissions request={TENANT_ADMIN_PERMISSIONS.positionManagement} type="error">
-        <Page title={formatMessage({ id: 'workforceOverview.title' })} extra={cta}>
+        <Page title={formatMessage({ id: 'workforceOverview.title' })} buttonProps={buttonProps}>
           <Spin spinning={loading}>
             <Flex vertical gap={16} className={style.stack}>
               <OpportunityMetrics apis={apis} />
               <RoleImpactOverview roles={roles} baseUrl={baseUrl} />
               <WorkforceAiMix apis={apis} baseUrl={baseUrl} showTopStrip={false} />
-              <PriorityActions roles={roles} baseUrl={baseUrl} />
+              <PriorityActions apis={apis} baseUrl={baseUrl} />
             </Flex>
           </Spin>
         </Page>

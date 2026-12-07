@@ -1,5 +1,6 @@
 const fp = require('fastify-plugin');
 const { normalizeProfileCompletionPercent } = require('../utils/profile-completion');
+const { countRoleAiMix } = require('../utils/role-ai-mix');
 
 const CHANGE_TAGS = ['critical_to_build', 'ai_emerging', 'new', 'increasing', 'stable', 'decreasing'];
 const ACTIONS = ['BUILD', 'MOVE', 'BUY', 'AUGMENT'];
@@ -392,9 +393,7 @@ module.exports = fp(async (fastify, options) => {
     return map;
   };
 
-  // 任务 = 岗位 skill[]；AI 等级取员工报告 skills 中同名任务的岗位要求等级（required，A1-A5）求平均后归类：
-  // A1=人主导，A2-A3=AI 增强，A4-A5=可自动化；无报告或等级 0（无法判定）计为未评估
-  const aiMixKeyByLevel = level => (level >= 4 ? 'automated' : level >= 2 ? 'augmented' : 'humanLed');
+  // 任务 AI 构成与详情/列表共用：position.skill.aiExposure → high/medium/low（缺省计 unassessed）
   const POSITION_STATUS = ['draft', 'published', 'closed'];
 
   const workforceAiMix = async (authenticatePayload, { tenantOrgIds, status } = {}) => {
@@ -412,42 +411,18 @@ module.exports = fp(async (fastify, options) => {
     });
     const positionIds = positions.map(item => String(item.id));
     const employeeCountMap = await countEmployeesByPosition(tenantId, positionIds);
-    const analyses = positionIds.length
-      ? await models.positionEmployeeSkillAnalysis.findAll({
-          where: { tenantId, positionId: { [Op.in]: positionIds } },
-          attributes: ['positionId', 'skills'],
-          raw: true
-        })
-      : [];
-    const requiredByPosition = new Map();
-    analyses.forEach(analysis => {
-      const positionKey = String(analysis.positionId);
-      const levelMap = requiredByPosition.get(positionKey) || new Map();
-      (Array.isArray(analysis.skills) ? analysis.skills : []).forEach(skill => {
-        const name = String(skill?.name || '').trim();
-        const required = Number(skill?.required);
-        if (!name || !(required >= 1 && required <= 5)) {
-          return;
-        }
-        levelMap.set(name, (levelMap.get(name) || []).concat(required));
-      });
-      requiredByPosition.set(positionKey, levelMap);
-    });
 
     const emptyMix = () => ({ automated: 0, augmented: 0, humanLed: 0, unassessed: 0 });
     const mix = emptyMix();
     let weightedGain = 0;
     let gainWeight = 0;
     const roles = positions.map(position => {
-      const roleMix = emptyMix();
       const skills = Array.isArray(position.skill) ? position.skill : [];
-      const levelMap = requiredByPosition.get(String(position.id)) || new Map();
-      skills.forEach(skill => {
-        const levels = levelMap.get(String(skill?.name || '').trim());
-        const key = levels ? aiMixKeyByLevel(Math.round(levels.reduce((sum, level) => sum + level, 0) / levels.length)) : 'unassessed';
-        roleMix[key] += 1;
-        mix[key] += 1;
-      });
+      const counted = countRoleAiMix(skills);
+      mix.automated += counted.automated;
+      mix.augmented += counted.augmented;
+      mix.humanLed += counted.humanLed;
+      mix.unassessed += counted.unassessed;
       const aiEfficiencyGain = normalizeAiEfficiencyGain(position.outlook?.aiEfficiencyGain ?? position.verdict?.aiEfficiencyGain);
       const employeeCount = employeeCountMap.get(String(position.id)) || 0;
       if (aiEfficiencyGain != null) {
@@ -456,7 +431,17 @@ module.exports = fp(async (fastify, options) => {
         weightedGain += aiEfficiencyGain * weight;
         gainWeight += weight;
       }
-      return Object.assign({ id: position.id, name: position.name, total: skills.length, employeeCount, aiEfficiencyGain }, roleMix);
+      return {
+        id: position.id,
+        name: position.name,
+        total: counted.total,
+        employeeCount,
+        aiEfficiencyGain,
+        automated: counted.automated,
+        augmented: counted.augmented,
+        humanLed: counted.humanLed,
+        unassessed: counted.unassessed
+      };
     });
 
     return {
@@ -592,6 +577,7 @@ module.exports = fp(async (fastify, options) => {
         if (!ACTIONS.includes(card.action)) {
           continue;
         }
+        const scoreNum = card.score == null || card.score === '' ? NaN : Number(card.score);
         await models.positionWorkforceStrategy.create({
           tenantId,
           positionId,
@@ -599,6 +585,7 @@ module.exports = fp(async (fastify, options) => {
           title: card.title || card.action,
           detail: card.detail || '',
           peopleCount: card.peopleCount == null ? null : Number(card.peopleCount),
+          score: Number.isFinite(scoreNum) ? scoreNum : null,
           sortOrder: index
         });
       }
@@ -706,6 +693,70 @@ module.exports = fp(async (fastify, options) => {
       order: [['sortOrder', 'ASC']]
     });
     return rows.map(row => (row.toJSON ? row.toJSON() : row));
+  };
+
+  const ACTION_REASON = { BUILD: 'build', MOVE: 'move', BUY: 'hire', AUGMENT: 'tech' };
+
+  /** 总览「优先行动」：按 workforce_strategy.score 降序取最高 N 条 */
+  const priorityActions = async (authenticatePayload, { limit = 6, status = 'published' } = {}) => {
+    const { tenantId } = authenticatePayload;
+    const take = Math.min(Math.max(Number(limit) || 6, 1), 50);
+    const statuses = String(status || 'published')
+      .split(',')
+      .map(item => item.trim())
+      .filter(Boolean);
+    const positionWhere = { tenantId };
+    if (statuses.length) {
+      positionWhere.status = { [Op.in]: statuses };
+    }
+    const rows = await models.positionWorkforceStrategy.findAll({
+      where: {
+        tenantId,
+        score: { [Op.ne]: null }
+      },
+      include: [
+        {
+          model: models.position,
+          required: true,
+          where: positionWhere,
+          attributes: ['id', 'name', 'tenantOrgId', 'status']
+        }
+      ],
+      order: [
+        ['score', 'DESC'],
+        ['sortOrder', 'ASC'],
+        ['id', 'ASC']
+      ],
+      limit: take
+    });
+
+    const orgIds = [...new Set(rows.map(row => row.position?.tenantOrgId).filter(id => id != null && id !== '').map(String))];
+    const orgNameById = new Map();
+    if (orgIds.length && typeof fastify.tenant?.services?.org?.enums === 'function') {
+      const orgEnums = await fastify.tenant.services.org.enums(authenticatePayload, { ids: orgIds });
+      (orgEnums || []).forEach(org => {
+        orgNameById.set(String(org.value), org.description || '');
+      });
+    }
+
+    return {
+      pageData: rows.map(row => {
+        const plain = row.toJSON ? row.toJSON() : row;
+        const position = plain.position || {};
+        const orgId = position.tenantOrgId != null && position.tenantOrgId !== '' ? String(position.tenantOrgId) : null;
+        return {
+          id: String(plain.id),
+          roleId: position.id != null ? String(position.id) : null,
+          roleTitle: position.name || '-',
+          department: (orgId && orgNameById.get(orgId)) || '-',
+          action: plain.action,
+          reason: ACTION_REASON[plain.action] || 'build',
+          title: plain.title || plain.action,
+          detail: plain.detail || '',
+          score: plain.score == null ? null : Number(plain.score)
+        };
+      })
+    };
   };
 
   const deriveReadinessStatus = (current, required) => {
@@ -1526,6 +1577,7 @@ module.exports = fp(async (fastify, options) => {
       tasksFromSkills,
       outlookFromVerdict,
       listStrategies,
+      priorityActions,
       getTaskReadiness,
       replaceTaskReadiness,
       importSkillReadiness,

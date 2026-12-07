@@ -96,7 +96,7 @@ test('buildRolePreview 把 forecast 与 role_report 转成 RoleInsights 结构',
         headline: 'h',
         what_drives_success_now: 'now',
         how_the_role_is_changing: 'change',
-        workforce_strategy: [{ action: 'BUILD', title: 'Hire', detail: 'd' }]
+        workforce_strategy: [{ action: 'BUILD', title: 'Hire', detail: 'd', score: 9.5 }]
       }
     },
     forecast: {
@@ -110,6 +110,7 @@ test('buildRolePreview 把 forecast 与 role_report 转成 RoleInsights 结构',
   assert.equal(role.skills[0].change, 'enhanced');
   assert.equal(role.skills[0].importanceNow, 4);
   assert.equal(role.strategies[0].action, 'BUILD');
+  assert.equal(role.strategies[0].score, 9.5);
   assert.deepEqual(buildPositionOutlook({ result: { headline: 'h', what_drives_success_now: 'now', how_the_role_is_changing: 'f' } }).drivesSuccessNow, ['now']);
 });
 

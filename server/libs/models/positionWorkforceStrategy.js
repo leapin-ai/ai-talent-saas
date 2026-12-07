@@ -19,6 +19,11 @@ module.exports = ({ DataTypes, options }) => {
         type: DataTypes.INTEGER,
         allowNull: true
       },
+      score: {
+        type: DataTypes.DOUBLE,
+        allowNull: true,
+        comment: 'role_report.workforce_strategy 优先级分，越高越优先'
+      },
       sortOrder: {
         type: DataTypes.INTEGER,
         allowNull: false,
@@ -35,6 +40,11 @@ module.exports = ({ DataTypes, options }) => {
         {
           name: 't_position_workforce_strategy_pos',
           fields: ['tenant_id', 'position_id', 'sort_order'],
+          where: { deleted_at: null }
+        },
+        {
+          name: 't_position_workforce_strategy_score',
+          fields: ['tenant_id', 'score'],
           where: { deleted_at: null }
         }
       ]
