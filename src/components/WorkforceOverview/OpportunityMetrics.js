@@ -14,35 +14,28 @@ const MetricLabel = ({ label, tip }) => (
 const OpportunityMetrics = createWithRemoteLoader({
   modules: ['components-core:Global@usePreset']
 })(
-  withLocale(({ remoteModules, apis }) => {
+  withLocale(({ remoteModules, apis, aiMixData = null }) => {
     const [usePreset] = remoteModules;
     const { ajax } = usePreset();
     const { formatMessage } = useIntl();
     const [metrics, setMetrics] = useState(null);
 
     useEffect(() => {
-      if (!apis?.workforceSummary && !apis?.workforcePeopleSummary && !apis?.workforceAiMix) {
+      if (!apis?.workforceSummary && !apis?.workforcePeopleSummary && aiMixData == null && !apis?.workforceAiMix) {
         return;
       }
       let cancelled = false;
       Promise.all([
         apis?.workforceSummary ? ajax(Object.assign({}, apis.workforceSummary)) : Promise.resolve(null),
-        apis?.workforcePeopleSummary ? ajax(Object.assign({}, apis.workforcePeopleSummary)) : Promise.resolve(null),
-        apis?.workforceAiMix
-          ? ajax(
-              Object.assign({}, apis.workforceAiMix, {
-                params: { tenantOrgIds: '', status: 'published' }
-              })
-            )
-          : Promise.resolve(null)
+        apis?.workforcePeopleSummary ? ajax(Object.assign({}, apis.workforcePeopleSummary)) : Promise.resolve(null)
       ])
-        .then(([summaryRes, peopleRes, mixRes]) => {
+        .then(([summaryRes, peopleRes]) => {
           if (cancelled) {
             return;
           }
           const summary = summaryRes?.data?.code === 0 ? summaryRes.data.data || {} : {};
           const people = peopleRes?.data?.code === 0 ? peopleRes.data.data || {} : {};
-          const mix = mixRes?.data?.code === 0 ? mixRes.data.data || {} : {};
+          const mix = aiMixData && typeof aiMixData === 'object' ? aiMixData : {};
           const peopleAssessed = people.peopleAssessed || {};
           const progressAssessed = Array.isArray(people.progress) ? people.progress.find(row => row.key === 'assessed') : null;
           const assessed =
@@ -65,7 +58,7 @@ const OpportunityMetrics = createWithRemoteLoader({
       return () => {
         cancelled = true;
       };
-    }, [ajax, apis?.workforceSummary, apis?.workforcePeopleSummary, apis?.workforceAiMix]);
+    }, [ajax, apis?.workforceSummary, apis?.workforcePeopleSummary, aiMixData]);
 
     if (!metrics) {
       return null;

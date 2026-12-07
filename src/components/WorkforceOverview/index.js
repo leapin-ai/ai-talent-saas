@@ -33,16 +33,19 @@ const WorkforceOverview = createWithRemoteLoader({
     const { ajax } = usePreset();
     const canCreate = usePermissionsPass({ request: TENANT_ADMIN_PERMISSIONS.positionCreate });
     const [roles, setRoles] = useState([]);
+    const [aiMixData, setAiMixData] = useState(null);
     const [loading, setLoading] = useState(true);
 
     const loadRoles = useCallback(async () => {
       if (!apis?.list || !apis?.workforceAiMix) {
         setRoles([]);
+        setAiMixData(null);
         setLoading(false);
         return;
       }
       setLoading(true);
       try {
+        // 全页只打一次 workforce-ai-mix（同参），KPI / 影响气泡 / AI 构成共用
         const [listRes, mixRes] = await Promise.all([
           ajax(
             Object.assign({}, apis.list, {
@@ -65,8 +68,10 @@ const WorkforceOverview = createWithRemoteLoader({
         const pageData = listRes?.data?.code === 0 ? listRes.data.data : null;
         const pageList = Array.isArray(pageData?.pageData) ? pageData.pageData : Array.isArray(pageData?.list) ? pageData.list : Array.isArray(pageData) ? pageData : [];
         const orgEnums = pageData?.orgEnums || [];
-        const mixRoles = mixRes?.data?.code === 0 ? mixRes.data.data?.roles || [] : [];
+        const mixPayload = mixRes?.data?.code === 0 ? mixRes.data.data || null : null;
+        const mixRoles = mixPayload?.roles || [];
         const mixById = new Map(mixRoles.map(item => [String(item.id), item]));
+        setAiMixData(mixPayload);
 
         setRoles(
           pageList.map(item => {
@@ -95,6 +100,7 @@ const WorkforceOverview = createWithRemoteLoader({
         );
       } catch (e) {
         setRoles([]);
+        setAiMixData(null);
       } finally {
         setLoading(false);
       }
@@ -136,9 +142,9 @@ const WorkforceOverview = createWithRemoteLoader({
         <Page title={formatMessage({ id: 'workforceOverview.title' })} buttonProps={buttonProps}>
           <Spin spinning={loading}>
             <Flex vertical gap={16} className={style.stack}>
-              <OpportunityMetrics apis={apis} />
+              <OpportunityMetrics apis={apis} aiMixData={aiMixData} />
               <RoleImpactOverview roles={roles} baseUrl={baseUrl} />
-              <WorkforceAiMix apis={apis} baseUrl={baseUrl} showTopStrip={false} />
+              <WorkforceAiMix apis={apis} baseUrl={baseUrl} showTopStrip={false} sharedData={aiMixData} />
               <PriorityActions apis={apis} baseUrl={baseUrl} />
             </Flex>
           </Spin>
