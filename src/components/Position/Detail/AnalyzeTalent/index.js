@@ -8,7 +8,7 @@ import AssessmentTag from './AssessmentTag';
 import ReadinessBar from './ReadinessBar';
 import style from './style.module.scss';
 
-const isManagerParticipated = status => status === 'done';
+const isManagerParticipated = status => status === 'done' || status === 'ended';
 
 const EMPTY_METRICS = { total: 0, assessed: 0, outdated: 0, never: 0, inProgress: 0 };
 
@@ -67,55 +67,23 @@ const AnalyzeTalent = createWithRemoteLoader({
     // 此处远程模块已加载完成，覆盖才不会被 table-page 自带语言包盖掉
     registerTablePageMessages();
     const { formatMessage } = useIntl();
-    const { ajax, apis } = usePreset();
+    usePreset();
     const navigate = useNavigate();
     const tableRef = useRef(null);
     const [pageList, setPageList] = useState([]);
     const [metrics, setMetrics] = useState(EMPTY_METRICS);
     const [talentStatus, setTalentStatus] = useState(null);
+    // undefined=列表未回；null=无组织经理；object=组织树 leader
     const [roleManager, setRoleManager] = useState(undefined);
     // mapFilterValue 在搜索时读取，需拿到最新值
     const talentStatusRef = useRef(null);
     const { selectedRows, getRowSelection } = Table.useSelectedRow({ rowKey: 'id' });
 
     useEffect(() => {
-      const listApi = apis?.talentSaas?.tenant?.talentCollectInvite?.list;
-      if (!listApi || !positionId) {
-        setRoleManager(null);
-        return;
-      }
-      let cancelled = false;
-      ajax(
-        Object.assign({}, listApi, {
-          params: {
-            positionId: String(positionId),
-            currentPage: 1,
-            perPage: 20,
-            filter: { inviteType: 'manager' }
-          }
-        })
-      )
-        .then(({ data: resData }) => {
-          if (cancelled) {
-            return;
-          }
-          if (resData?.code !== 0) {
-            setRoleManager(null);
-            return;
-          }
-          const rows = (resData.data?.pageData || []).filter(item => item?.status !== 'canceled');
-          const latest = rows[0];
-          setRoleManager(latest ? { name: latest.name || latest.email || '—', status: latest.status } : null);
-        })
-        .catch(() => {
-          if (!cancelled) {
-            setRoleManager(null);
-          }
-        });
-      return () => {
-        cancelled = true;
-      };
-    }, [ajax, apis?.talentSaas?.tenant?.talentCollectInvite?.list, positionId]);
+      setRoleManager(undefined);
+      setMetrics(EMPTY_METRICS);
+      setPageList([]);
+    }, [positionId]);
 
     const withTalentFilter = filterValue => {
       const next = Object.assign({}, filterValue, { withTalentAnalysis: true });
@@ -274,6 +242,8 @@ const AnalyzeTalent = createWithRemoteLoader({
             queueMicrotask(() => {
               setPageList(list);
               setMetrics(nextMetrics);
+              // 与列表 managerName 同源：服务端按组织树 leader 解析
+              setRoleManager(Object.prototype.hasOwnProperty.call(nextMetrics, 'roleManager') ? nextMetrics.roleManager || null : null);
             });
             return {
               list,
