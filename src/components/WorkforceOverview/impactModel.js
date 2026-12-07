@@ -1,7 +1,6 @@
 const GOLDEN_CUT = (Math.sqrt(5) - 1) / 2;
 const SCORE_X_MAX = 100;
 const RADIUS_MIN = 8;
-const RADIUS_MID = 15;
 const RADIUS_MAX = 22;
 
 export const magnitudeScore = level => {
@@ -33,29 +32,11 @@ export const computeImpactScore = role => {
   return Math.round(Math.min(100, Math.max(0, num)) * 10) / 10;
 };
 
-const yDomainMax = headcounts => {
-  const max = Math.max(0, ...headcounts);
-  if (max <= 0) {
-    return 1;
-  }
-  const padded = max * 1.1;
-  if (padded <= 5) {
-    return Math.ceil(padded);
-  }
-  if (padded <= 20) {
-    return Math.ceil(padded / 2) * 2;
-  }
-  if (padded <= 50) {
-    return Math.ceil(padded / 5) * 5;
-  }
-  return Math.ceil(padded / 10) * 10;
-};
+const clamp01 = value => Math.min(1, Math.max(0, value));
 
-const quadrantFor = (score, headcount, yMax) => {
-  const xCut = SCORE_X_MAX * GOLDEN_CUT;
-  const yCut = yMax * GOLDEN_CUT;
-  const isRight = score >= xCut;
-  const isTop = headcount >= yCut;
+const quadrantFor = (score, populationRatio) => {
+  const isRight = score >= SCORE_X_MAX * GOLDEN_CUT;
+  const isTop = populationRatio >= GOLDEN_CUT;
   if (isRight && isTop) {
     return 'critical';
   }
@@ -68,19 +49,19 @@ const quadrantFor = (score, headcount, yMax) => {
   return 'monitor';
 };
 
-const bubbleRadius = (headcount, minHc, maxHc) => {
-  if (maxHc <= minHc) {
-    return RADIUS_MID;
+/** 人数越多越大；最大人数对应最大半径 */
+const bubbleRadius = (headcount, maxHc) => {
+  if (maxHc <= 0) {
+    return RADIUS_MIN;
   }
-  const t = (headcount - minHc) / (maxHc - minHc);
-  return RADIUS_MIN + t * (RADIUS_MAX - RADIUS_MIN);
+  return RADIUS_MIN + (headcount / maxHc) * (RADIUS_MAX - RADIUS_MIN);
 };
 
-/** 重合点轻微打散，避免气泡与标签叠成一团；保留真实 score/headcount 供详情 */
-const applyPlotJitter = (points, yMax) => {
+/** 完全重合时只在 0–100 / 0–1 内微移，不改单点的真实坐标 */
+const applyPlotJitter = points => {
   const groups = new Map();
   points.forEach((point, index) => {
-    const key = `${Math.round(point.score)}_${point.headcount}`;
+    const key = `${Math.round(point.score)}_${Math.round(point.populationRatio * 1000)}`;
     const list = groups.get(key) || [];
     list.push(index);
     groups.set(key, list);
@@ -90,12 +71,11 @@ const applyPlotJitter = (points, yMax) => {
       return;
     }
     const radiusScore = Math.min(6, 2.2 + indices.length * 0.6);
-    const radiusHc = Math.max(0.4, yMax * 0.025);
     indices.forEach((index, n) => {
       const angle = (2 * Math.PI * n) / indices.length - Math.PI / 2;
       const point = points[index];
       point.plotScore = Math.min(SCORE_X_MAX, Math.max(0, point.score + Math.cos(angle) * radiusScore));
-      point.plotHeadcount = Math.max(0, point.headcount + Math.sin(angle) * radiusHc);
+      point.plotRatio = clamp01(point.populationRatio + Math.sin(angle) * 0.04);
     });
   });
   return points;
@@ -110,13 +90,12 @@ export const buildImpactPoints = roles => {
     return computeImpactScore(role) != null;
   });
   const headcounts = published.map(role => Number(role.employeeCount) || 0);
-  const yMax = yDomainMax(headcounts.length ? headcounts : [0]);
-  const minHc = headcounts.length ? Math.min(...headcounts) : 0;
   const maxHc = headcounts.length ? Math.max(...headcounts) : 0;
 
   const points = published.map(role => {
     const headcount = Number(role.employeeCount) || 0;
     const score = computeImpactScore(role);
+    const populationRatio = maxHc > 0 ? headcount / maxHc : 0;
     const changeMagnitude = ['low', 'medium', 'high'].includes(role.changeMagnitude) ? role.changeMagnitude : 'low';
     return {
       roleId: role.id,
@@ -132,18 +111,19 @@ export const buildImpactPoints = roles => {
       },
       score,
       headcount,
+      populationRatio,
       plotScore: score,
-      plotHeadcount: headcount,
-      radius: bubbleRadius(headcount, minHc, maxHc),
-      quadrant: quadrantFor(score, headcount, yMax)
+      plotRatio: populationRatio,
+      radius: bubbleRadius(headcount, maxHc),
+      quadrant: quadrantFor(score, populationRatio)
     };
   });
 
   return {
-    yMax,
+    yMax: 1,
     xCut: SCORE_X_MAX * GOLDEN_CUT,
-    yCut: yMax * GOLDEN_CUT,
-    points: applyPlotJitter(points, yMax)
+    yCut: GOLDEN_CUT,
+    points: applyPlotJitter(points)
   };
 };
 

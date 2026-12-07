@@ -1,11 +1,12 @@
 import { roundMixPercent } from '../aiMixFormat';
 
-const clampLevel = n => {
+/** forecast 的 value / investment 为 0–100，缺值不画点，不压成 1–5 */
+const clampScore = n => {
   const raw = Number(n);
   if (!Number.isFinite(raw)) {
     return null;
   }
-  return Math.min(5, Math.max(1, Math.round(raw)));
+  return Math.min(100, Math.max(0, raw));
 };
 
 const confidenceOpacity = confidence => {
@@ -19,12 +20,12 @@ const confidenceOpacity = confidence => {
 };
 
 /**
- * 任务价值与投入：只认 forecast 写回的 value / investment / confidence。
- * 缺字段不绘图，禁止再用 importance 近似（否则会整片堆在「重点投入」）。
+ * 任务价值与投入：只认 forecast 的 value / investment（0–100）和 prediction_confidence。
+ * 缺 value 或 investment 不绘图，不把分数压成 1–5，也不用 importance 近似。
  */
 export const projectTaskValueEffort = skill => {
-  const value = clampLevel(skill.value);
-  const effort = clampLevel(skill.investment);
+  const value = clampScore(skill.value);
+  const effort = clampScore(skill.investment);
   if (value == null || effort == null) {
     return null;
   }
