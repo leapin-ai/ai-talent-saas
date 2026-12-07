@@ -232,6 +232,26 @@ module.exports = fp(async (fastify, options) => {
   );
 
   fastify.get(
+    `${options.prefix}/tenant/position/priority-actions`,
+    {
+      onRequest: [authenticate.user, tenantAuthenticate.tenantUser],
+      schema: {
+        summary: '总览优先行动：按 workforce_strategy.score 降序取最高 N 条',
+        query: {
+          type: 'object',
+          properties: {
+            limit: { type: 'integer', description: '条数，默认 6' },
+            status: { type: 'string', description: '职位状态，逗号分隔，默认 published' }
+          }
+        }
+      }
+    },
+    async request => {
+      return services.workforce.priorityActions(request.tenantUserInfo, request.query);
+    }
+  );
+
+  fastify.get(
     `${options.prefix}/tenant/position/tasks`,
     {
       onRequest: [authenticate.user, tenantAuthenticate.tenantUser],

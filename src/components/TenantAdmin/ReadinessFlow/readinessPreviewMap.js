@@ -280,6 +280,14 @@ const buildRoleVerdict = report => {
   };
 };
 
+const normalizeStrategyScore = value => {
+  if (value == null || value === '') {
+    return null;
+  }
+  const num = Number(value);
+  return Number.isFinite(num) ? num : null;
+};
+
 const buildRoleStrategies = report =>
   asArray(unwrap(report).workforce_strategy || unwrap(report).workforceStrategy)
     .map((item, index) => {
@@ -291,7 +299,8 @@ const buildRoleStrategies = report =>
         id: item.id || `strategy-${index}`,
         action,
         title: item.title || item.name || action,
-        detail: item.detail || item.description || item.summary || ''
+        detail: item.detail || item.description || item.summary || '',
+        score: normalizeStrategyScore(item.score ?? item.priority ?? item.weight)
       };
     })
     .filter(Boolean);

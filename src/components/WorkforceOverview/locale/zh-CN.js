@@ -36,6 +36,7 @@ const zhCN = {
   'workforceOverview.impact.detail.open': '岗位洞察',
   'workforceOverview.actions.title': '优先行动',
   'workforceOverview.actions.empty': '暂无优先行动',
+  'workforceOverview.actions.loading': '加载中…',
   'workforceOverview.actions.subtitle': '下一步优先投入：Build / Move / Buy / Augment，按 AI 影响排序',
   'workforceOverview.actions.build': 'Build',
   'workforceOverview.actions.move': 'Move',
