@@ -54,7 +54,6 @@ const SkillOverview = ({ skill, verdict, activeFilter, onSelect, hideTitle = fal
           <div className={style['overview-divider']} aria-hidden />
           <div className={style.metrics}>
             <MetricCard value={metrics.inScope} label={formatMessage({ id: 'position.skillMetricInScope' })} onClick={select('all')} />
-            <MetricCard value={metrics.mustBuild} label={formatMessage({ id: 'position.skillMetricMustBuild' })} valueClassName={style['metric-value-must']} active={activeFilter === 'must_build'} onClick={select('must_build')} />
             <MetricCard value={metrics.aiEmerging} label={formatMessage({ id: 'position.skillMetricAiEmerging' })} valueClassName={style['metric-value-emerging']} active={activeFilter === 'ai_emerging'} onClick={select('ai_emerging')} />
             <MetricCard value={metrics.fading} label={formatMessage({ id: 'position.skillMetricFading' })} valueClassName={style['metric-value-fading']} active={activeFilter === 'declining'} onClick={select('declining')} />
           </div>

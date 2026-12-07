@@ -546,6 +546,148 @@ module.exports = fp(async (fastify, options) => {
     return metrics;
   };
 
+  /** 岗位人才分析经理条：组织树 leader → 员工档案；参与态看该人经理邀请/就绪度答卷 */
+  const resolvePositionRoleManager = async (authenticatePayload, positionId) => {
+    const { tenantId } = authenticatePayload;
+    const pid = positionId != null && positionId !== '' ? String(positionId) : null;
+    if (!tenantId || !pid || !models.position) {
+      return null;
+    }
+    const position = await models.position.findOne({
+      where: { tenantId, id: pid },
+      attributes: ['id', 'tenantOrgId', 'options']
+    });
+    if (!position) {
+      return null;
+    }
+
+    const orgById = new Map();
+    if (tenantModels?.org) {
+      const orgs = await tenantModels.org.findAll({
+        where: { tenantId },
+        attributes: ['id', 'parentId', 'leaderUserId']
+      });
+      orgs.forEach(org => {
+        orgById.set(String(org.id), {
+          id: String(org.id),
+          parentId: org.parentId != null && org.parentId !== '' ? String(org.parentId) : null,
+          leaderUserId: org.leaderUserId != null && org.leaderUserId !== '' ? String(org.leaderUserId) : null
+        });
+      });
+    }
+
+    let leaderUserId = null;
+    if (position.tenantOrgId != null && position.tenantOrgId !== '') {
+      let current = orgById.get(String(position.tenantOrgId));
+      const seen = new Set();
+      while (current && !seen.has(current.id)) {
+        seen.add(current.id);
+        if (current.leaderUserId) {
+          leaderUserId = current.leaderUserId;
+          break;
+        }
+        if (!current.parentId) {
+          break;
+        }
+        current = orgById.get(current.parentId);
+      }
+    }
+
+    let name = '';
+    let employeeId = null;
+    let email = null;
+    if (leaderUserId) {
+      const leaderEmployee = await models.employee.findOne({
+        where: { tenantId, tenantUserId: String(leaderUserId) },
+        attributes: ['id', 'name', 'nameEn', 'email']
+      });
+      if (leaderEmployee) {
+        name = leaderEmployee.name || leaderEmployee.nameEn || '';
+        employeeId = leaderEmployee.id != null ? String(leaderEmployee.id) : null;
+        email = leaderEmployee.email || null;
+      }
+    }
+    if (!name) {
+      const options = position.options && typeof position.options === 'object' ? position.options : {};
+      name = options.managerName || options.manager || '';
+    }
+    if (!name) {
+      return null;
+    }
+
+    let participated = false;
+    const identityOr = [];
+    if (employeeId) {
+      identityOr.push({ employeeId });
+    }
+    if (email) {
+      identityOr.push({ email });
+    }
+
+    if (models.talentCollectInvite && identityOr.length) {
+      const invite = await models.talentCollectInvite.findOne({
+        where: {
+          tenantId,
+          positionId: pid,
+          inviteType: 'manager',
+          status: { [Op.in]: ['done', 'ended'] },
+          [Op.or]: identityOr
+        },
+        attributes: ['id']
+      });
+      participated = !!invite;
+    }
+
+    if (!participated && models.readinessRun && models.readinessInvite) {
+      const run = await models.readinessRun.findOne({
+        where: { tenantId, positionId: pid },
+        order: [
+          ['createdAt', 'DESC'],
+          ['id', 'DESC']
+        ],
+        attributes: ['id']
+      });
+      if (run) {
+        const inviteWhere = {
+          runId: String(run.id),
+          kind: 'manager',
+          isCurrent: true,
+          status: 'answered'
+        };
+        if (email || name) {
+          const readinessOr = [];
+          if (email) {
+            readinessOr.push({ email });
+          }
+          if (name) {
+            readinessOr.push({ name });
+          }
+          inviteWhere[Op.or] = readinessOr;
+        }
+        const readinessInvite = await models.readinessInvite.findOne({
+          where: inviteWhere,
+          attributes: ['id']
+        });
+        participated = !!readinessInvite;
+      }
+    }
+
+    return {
+      name,
+      employeeId,
+      status: participated ? 'done' : 'pending'
+    };
+  };
+
+  const buildTalentMetrics = async (authenticatePayload, list, positionId) => {
+    const metrics = summarizeTalentMetrics(list);
+    if (!positionId) {
+      return metrics;
+    }
+    metrics.roleManager = await resolvePositionRoleManager(authenticatePayload, positionId);
+    return metrics;
+  };
+
   // 与 summarizeTalentMetrics 口径一致：非 assessed/outdated 都计入 never（含 inProgress）
   const TALENT_STATUS_FILTER = {
     assessed: status => status === 'assessed',
@@ -776,7 +918,7 @@ module.exports = fp(async (fastify, options) => {
       const allRows = await models.employee.findAll({ where: whereQuery, order });
       const enrichedAll = await enrichTalentRows(authenticatePayload, allRows, { positionId });
       if (positionId) {
-        talentMetrics = summarizeTalentMetrics(enrichedAll);
+        talentMetrics = await buildTalentMetrics(authenticatePayload, enrichedAll, positionId);
       }
       let matched = enrichedAll;
       if (matchTalentStatus && positionId) {
@@ -832,7 +974,7 @@ module.exports = fp(async (fastify, options) => {
         attributes: ['id', 'tenantUserId', 'hireDate', 'city', 'options', 'name', 'nameEn', 'avatar']
       });
       const enrichedAll = await enrichTalentRows(authenticatePayload, allRows, { positionId });
-      result.talentMetrics = summarizeTalentMetrics(enrichedAll);
+      result.talentMetrics = await buildTalentMetrics(authenticatePayload, enrichedAll, positionId);
     }
 
     return result;
