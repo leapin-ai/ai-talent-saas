@@ -164,6 +164,8 @@ const zhCN = {
   'tenantAdmin.moduleSwitchCaption': '切换模块',
   'tenantAdmin.aiOnboarding': 'AI入职',
   'tenantAdmin.aiOnboardingEmpty': '暂无可用的入职/培训应用',
+  'tenantAdmin.talentCoach': 'AI教练',
+  'tenantAdmin.talentCoachEmpty': '暂无可用的教练应用',
   'tenantAdmin.talentIntelligence': '人才盘点',
   'tenantAdmin.talentReviewProjects': '盘点项目',
   'tenantAdmin.talentReviewParticipants': '参与人',

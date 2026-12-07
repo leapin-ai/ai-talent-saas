@@ -7,8 +7,8 @@ import { CHANGE_META, LEVEL_META } from './SkillList/skillModel';
 import style from './TaskValueEffortChart.module.scss';
 
 const DOMAIN_MIN = 0;
-const DOMAIN_MAX = 6;
-const SPLIT = 3;
+const DOMAIN_MAX = 100;
+const SPLIT = 50;
 const SPREAD_PX = 9;
 const TIP_GAP = 10;
 const VIEWPORT_MARGIN = 8;
@@ -159,9 +159,9 @@ const TaskValueEffortChart = ({ points, focusedId = null, onPointClick }) => {
     <div className={style.chart}>
       <div className={style.body}>
         <div className={style.yaxis} aria-hidden="true">
-          <span>{formatMessage({ id: 'position.taskValueEffortHigh' })}</span>
+          <span>100</span>
           <span className={style['axis-title']}>{formatMessage({ id: 'position.taskValueEffortAxisEffort' })}</span>
-          <span>{formatMessage({ id: 'position.taskValueEffortLow' })}</span>
+          <span>0</span>
         </div>
         <div className={style['plot-wrap']}>
           <div className={style.plot} role="group" aria-label={`${formatMessage({ id: 'position.taskValueEffortAxisValue' })} / ${formatMessage({ id: 'position.taskValueEffortAxisEffort' })}`} onMouseLeave={() => setHover(null)}>
@@ -214,9 +214,9 @@ const TaskValueEffortChart = ({ points, focusedId = null, onPointClick }) => {
             ) : null}
           </div>
           <div className={style.xaxis} aria-hidden="true">
-            <span>{formatMessage({ id: 'position.taskValueEffortLow' })}</span>
+            <span>0</span>
             <span className={style['axis-title']}>{formatMessage({ id: 'position.taskValueEffortAxisValue' })}</span>
-            <span>{formatMessage({ id: 'position.taskValueEffortHigh' })}</span>
+            <span>100</span>
           </div>
         </div>
       </div>

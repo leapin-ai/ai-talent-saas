@@ -11,24 +11,26 @@ const LABEL_GAP = 4;
 const LABEL_MAX_W = 160;
 const LABEL_LINE_H = 16;
 const plotScoreOf = point => (point.plotScore == null ? point.score : point.plotScore);
-const plotHeadcountOf = point => (point.plotHeadcount == null ? point.headcount : point.plotHeadcount);
+const plotRatioOf = point => {
+  if (point.plotRatio != null) {
+    return point.plotRatio;
+  }
+  if (point.populationRatio != null) {
+    return point.populationRatio;
+  }
+  return 0;
+};
 
-const yDomainMax = headcounts => {
-  const max = Math.max(0, ...headcounts);
-  if (max <= 0) {
-    return 1;
-  }
-  const padded = max * 1.1;
-  if (padded <= 5) {
-    return Math.ceil(padded);
-  }
-  if (padded <= 20) {
-    return Math.ceil(padded / 2) * 2;
-  }
-  if (padded <= 50) {
-    return Math.ceil(padded / 5) * 5;
-  }
-  return Math.ceil(padded / 10) * 10;
+/** 圆心按分数/人数占比落点后，再把整圈（含选中环）收进坐标矩形 */
+const clampCenter = (cx, cy, radius, plot) => {
+  const minX = plot.left + radius;
+  const maxX = Math.max(minX, plot.right - radius);
+  const minY = plot.top + radius;
+  const maxY = Math.max(minY, plot.bottom - radius);
+  return {
+    cx: Math.min(maxX, Math.max(minX, cx)),
+    cy: Math.min(maxY, Math.max(minY, cy))
+  };
 };
 
 const estimateTextWidth = title => {
@@ -63,13 +65,14 @@ const estimateBox = (title, cx, cy, radius, align, placement, dy = 0) => {
   return { x, y: y + dy, w, h };
 };
 
-const placeLabels = (points, xScale, yScale, size) => {
+const placeLabels = (points, centerOf, size) => {
   const placed = [];
   const occupied = points.map(point => {
     const r = point.radius + 1;
+    const { cx, cy } = centerOf(point);
     return {
-      x: xScale(plotScoreOf(point)) - r,
-      y: yScale(plotHeadcountOf(point)) - r,
+      x: cx - r,
+      y: cy - r,
       w: r * 2,
       h: r * 2
     };
@@ -77,7 +80,7 @@ const placeLabels = (points, xScale, yScale, size) => {
 
   const overlaps = a => occupied.some(b => a.x < b.x + b.w + 2 && a.x + a.w + 2 > b.x && a.y < b.y + b.h + 2 && a.y + a.h + 2 > b.y);
 
-  const sorted = [...points].sort((a, b) => yScale(plotHeadcountOf(a)) - yScale(plotHeadcountOf(b)) || plotScoreOf(a) - plotScoreOf(b));
+  const sorted = [...points].sort((a, b) => centerOf(a).cy - centerOf(b).cy || plotScoreOf(a) - plotScoreOf(b));
   const attempts = [
     { align: 'center', placement: 'below' },
     { align: 'center', placement: 'above' },
@@ -91,8 +94,7 @@ const placeLabels = (points, xScale, yScale, size) => {
   const dyOffsets = [0, 14, -14, 28, -28, 42, -42];
 
   sorted.forEach(point => {
-    const cx = xScale(plotScoreOf(point));
-    const cy = yScale(plotHeadcountOf(point));
+    const { cx, cy } = centerOf(point);
     let chosen = null;
     let align = 'center';
 
@@ -158,25 +160,29 @@ const ImpactQuadrantChart = ({ points, focusedRoleId, onPointClick, onBackground
 
   const innerW = Math.max(0, size.w - PAD.l - PAD.r);
   const innerH = Math.max(0, size.h - PAD.t - PAD.b);
-  const yMax = useMemo(() => yDomainMax(points.map(point => plotHeadcountOf(point))), [points]);
+  const plotRight = PAD.l + innerW;
+  const plotBottom = PAD.t + innerH;
 
   const scales = useMemo(() => {
     const xScale = score => PAD.l + (score / SCORE_X_MAX) * innerW;
-    const yScale = hc => PAD.t + innerH - (hc / yMax) * innerH;
-    return { xScale, yScale };
-  }, [yMax, innerW, innerH]);
+    const yScale = ratio => PAD.t + innerH - ratio * innerH;
+    const plot = { left: PAD.l, right: plotRight, top: PAD.t, bottom: plotBottom };
+    const centerOf = point => {
+      const inset = point.radius + 4;
+      return clampCenter(xScale(plotScoreOf(point)), yScale(plotRatioOf(point)), inset, plot);
+    };
+    return { xScale, yScale, centerOf };
+  }, [innerW, innerH, plotRight, plotBottom]);
 
-  const labels = useMemo(() => placeLabels(points, scales.xScale, scales.yScale, size), [points, scales, size]);
+  const labels = useMemo(() => placeLabels(points, scales.centerOf, size), [points, scales, size]);
 
   if (!points.length) {
     return <div ref={containerRef} className={style['impact-chart']} />;
   }
 
-  const { xScale, yScale } = scales;
+  const { xScale, yScale, centerOf } = scales;
   const xCut = xScale(SCORE_X_MAX * GOLDEN_CUT);
-  const yCut = yScale(yMax * GOLDEN_CUT);
-  const plotRight = PAD.l + innerW;
-  const plotBottom = PAD.t + innerH;
+  const yCut = yScale(GOLDEN_CUT);
   const fillInset = 1;
 
   const quadrantRects = [
@@ -246,8 +252,7 @@ const ImpactQuadrantChart = ({ points, focusedRoleId, onPointClick, onBackground
           {formatMessage({ id: 'workforceOverview.impact.axisY' })}
         </text>
         {points.map(point => {
-          const cx = xScale(plotScoreOf(point));
-          const cy = yScale(plotHeadcountOf(point));
+          const { cx, cy } = centerOf(point);
           const isActive = focusedRoleId === point.roleId;
           return (
             <g key={point.roleId} className={classnames(style.point, isActive ? style['point-active'] : hasFocus ? style['point-dimmed'] : null)}>
