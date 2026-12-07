@@ -631,6 +631,8 @@ module.exports = fp(async (fastify, options) => {
           confidence: skill.confidence,
           detail: {
             aiExposure: ['high', 'medium', 'low'].includes(skill.aiExposure) ? skill.aiExposure : 'medium',
+            value: skill.value ?? null,
+            investment: skill.investment ?? null,
             contentItems: items
               .map(item => ({
                 title: typeof item?.title === 'string' ? item.title.trim() : '',
@@ -660,12 +662,15 @@ module.exports = fp(async (fastify, options) => {
 
   const outlookFromVerdict = verdict => {
     const data = verdict && typeof verdict === 'object' ? verdict : {};
+    const impactRaw = data.impactScore ?? data.impact_score;
+    const impactNum = impactRaw == null || impactRaw === '' ? NaN : Number(impactRaw);
     return {
       summary: data.summary || '',
       drivesSuccessNow: data.today ? [data.today] : [],
       howRoleChanging: data.future ? [data.future] : [],
       aiImpact: data.futureLabel || '',
-      aiEfficiencyGain: normalizeAiEfficiencyGain(data.aiEfficiencyGain)
+      aiEfficiencyGain: normalizeAiEfficiencyGain(data.aiEfficiencyGain),
+      impactScore: Number.isFinite(impactNum) ? Math.min(100, Math.max(0, Math.round(impactNum * 10) / 10)) : null
     };
   };
 

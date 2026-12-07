@@ -250,6 +250,28 @@ const resolveAiExposure = (...candidates) => {
   return null;
 };
 
+const clampTaskAxis = value => {
+  if (value == null || value === '') {
+    return null;
+  }
+  const num = Number(value);
+  if (!Number.isFinite(num)) {
+    return null;
+  }
+  return Math.min(5, Math.max(1, Math.round(num)));
+};
+
+const normalizeImpactScore = value => {
+  if (value == null || value === '') {
+    return null;
+  }
+  const num = Number(value);
+  if (!Number.isFinite(num)) {
+    return null;
+  }
+  return Math.min(100, Math.max(0, Math.round(num * 10) / 10));
+};
+
 const buildRoleSkills = forecast =>
   asArray(unwrap(forecast).tasks).map(task => ({
     id: String(task.task_id || task.task),
@@ -259,8 +281,10 @@ const buildRoleSkills = forecast =>
     origin: /new|add|appear/i.test(String(task.change || '')) ? 'new' : 'existing',
     importanceNow: task.importance_now,
     importanceYear: task.importance_year,
+    value: clampTaskAxis(task.value),
+    investment: clampTaskAxis(task.investment),
     change: forecastChange(task.change),
-    confidence: task.prediction_confidence || 'medium',
+    confidence: mapLevelConfidence(task.prediction_confidence) || 'medium',
     aiExposure: resolveAiExposure(task.ai_exposure, task.aiExposure),
     contentItems: normalizeEvidence(task.evidence).map(item => ({
       title: item.title,
@@ -276,7 +300,8 @@ const buildRoleVerdict = report => {
     today: data.what_drives_success_now || data.today || '',
     future: data.how_the_role_is_changing || data.future || '',
     futureLabel: '',
-    aiEfficiencyGain: data.ai_efficiency_gain ?? data.aiEfficiencyGain ?? null
+    aiEfficiencyGain: data.ai_efficiency_gain ?? data.aiEfficiencyGain ?? null,
+    impactScore: normalizeImpactScore(data.impact_score ?? data.impactScore)
   };
 };
 
