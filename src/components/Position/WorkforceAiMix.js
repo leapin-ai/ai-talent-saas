@@ -5,6 +5,7 @@ import { createWithRemoteLoader } from '@kne/remote-loader';
 import { useIntl } from '@kne/react-intl';
 import { useNavigate } from 'react-router-dom';
 import withLocale from './withLocale';
+import { formatMixPercent, roundMixPercent } from './aiMixFormat';
 import style from './workforceAiMix.module.scss';
 
 // 未评估只计数，不参与占比
@@ -19,7 +20,7 @@ const MIX_COLORS = {
 };
 const DEFAULT_STATUS = ['published'];
 
-const toPercent = (count, total) => (total ? Math.round((count / total) * 1000) / 10 : 0);
+const toPercent = (count, total) => (total ? roundMixPercent((count / total) * 100) : 0);
 
 const MixLegend = ({ formatMessage }) => (
   <Flex wrap gap={12} className={style.legend}>
@@ -62,7 +63,7 @@ const Donut = ({ mix, total, formatMessage }) => {
                 top: `calc(50% - ${Math.cos(angle) * DONUT_LABEL_RADIUS}px)`
               }}
             >
-              {toPercent(mix[key], assessed)}%
+              {formatMixPercent(toPercent(mix[key], assessed))}%
             </span>
           );
         })}
@@ -82,9 +83,9 @@ const StackedBar = ({ role, formatMessage }) => (
         return null;
       }
       return (
-        <Tooltip key={key} title={`${formatMessage({ id: `position.aiMix.${key}` })} ${role[key]}（${percent}%）`}>
+        <Tooltip key={key} title={`${formatMessage({ id: `position.aiMix.${key}` })} ${role[key]}（${formatMixPercent(percent)}%）`}>
           <span className={style['stack-seg']} style={{ width: `${percent}%`, background: MIX_COLORS[key] }}>
-            {percent >= 12 ? `${percent}%` : ''}
+            {percent >= 12 ? `${formatMixPercent(percent)}%` : ''}
           </span>
         </Tooltip>
       );
@@ -105,7 +106,7 @@ const TopStrip = ({ mix, taskCount, capacityPercent, roleCount, formatMessage })
         </div>
         {['automated', 'augmented', 'humanLed'].map(key => (
           <div className={style.stat} key={key}>
-            <div className={style['stat-value']}>{toPercent(mix[key], sumAssessed(mix))}%</div>
+            <div className={style['stat-value']}>{formatMixPercent(toPercent(mix[key], sumAssessed(mix)))}%</div>
             <div className={style['stat-label']}>
               <i className={style['stat-dot']} style={{ background: MIX_COLORS[key] }} />
               {formatMessage({ id: `position.aiMix.${key}` })}

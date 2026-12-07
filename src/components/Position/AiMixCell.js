@@ -1,6 +1,7 @@
 import React from 'react';
 import classnames from 'classnames';
 import { useIntl } from '@kne/react-intl';
+import { formatMixPercent, roundMixPercent } from './aiMixFormat';
 import style from './aiMixCell.module.scss';
 
 const SEGMENTS = [
@@ -15,13 +16,13 @@ const AiMixCell = ({ value, className, stretch }) => {
     return <span className={style.empty}>—</span>;
   }
 
-  const title = SEGMENTS.map(item => `${formatMessage({ id: `position.aiMix.${item.key}` })} ${value[item.key]}%`).join(' / ');
+  const title = SEGMENTS.map(item => `${formatMessage({ id: `position.aiMix.${item.key}` })} ${formatMixPercent(value[item.key])}%`).join(' / ');
 
   const node = (
     <div className={classnames(style.root, stretch && style.stretch, className)} title={title}>
       <span className={style.bar}>
         {SEGMENTS.map(item => {
-          const percent = value[item.key] || 0;
+          const percent = roundMixPercent(value[item.key]);
           if (!percent) {
             return null;
           }
@@ -31,7 +32,7 @@ const AiMixCell = ({ value, className, stretch }) => {
       <span className={style.nums} aria-hidden="true">
         {SEGMENTS.map(item => (
           <span key={item.key} style={{ color: item.color }}>
-            {Math.round(value[item.key] || 0)}%
+            {formatMixPercent(value[item.key])}%
           </span>
         ))}
       </span>

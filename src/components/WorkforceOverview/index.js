@@ -6,6 +6,7 @@ import { createWithRemoteLoader } from '@kne/remote-loader';
 import { useIntl } from '@kne/react-intl';
 import { useNavigate } from 'react-router-dom';
 import WorkforceAiMix from '@components/Position/WorkforceAiMix';
+import { roundMixPercent } from '@components/Position/aiMixFormat';
 import { TENANT_ADMIN_PERMISSIONS } from '@components/TenantAdmin/constants';
 import { WorkforceMenuIcon, TalentsMenuIcon } from '@components/TenantAdmin/MenuIcons';
 import withLocale from './withLocale';
@@ -71,7 +72,7 @@ const WorkforceOverview = createWithRemoteLoader({
           pageList.map(item => {
             const mix = mixById.get(String(item.id)) || {};
             const assessed = (mix.automated || 0) + (mix.augmented || 0) + (mix.humanLed || 0);
-            const pct = key => (assessed ? Math.round(((mix[key] || 0) / assessed) * 1000) / 10 : 0);
+            const pct = key => (assessed ? roundMixPercent(((mix[key] || 0) / assessed) * 100) : 0);
             return {
               id: item.id,
               name: item.name,
