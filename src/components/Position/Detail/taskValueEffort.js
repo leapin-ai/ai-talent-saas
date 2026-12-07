@@ -19,37 +19,29 @@ const confidenceOpacity = confidence => {
 };
 
 /**
- * 任务价值与投入：优先 forecast 的 value / investment；
- * 旧数据缺字段时回落到 importanceYear + 变化幅度近似。
+ * 任务价值与投入：只认 forecast 写回的 value / investment / confidence。
+ * 缺字段不绘图，禁止再用 importance 近似（否则会整片堆在「重点投入」）。
  */
-const effortFromShift = (now, future, change) => {
-  const shift = Math.abs(future - now);
-  const buildCost = change === 'enhanced' || change === 'must_build' || change === 'ai_emerging' || change === 'new' ? 1 : 0;
-  return Math.min(5, Math.max(1, Math.round(1 + shift * 2 + buildCost)));
-};
-
 export const projectTaskValueEffort = skill => {
-  const change = skill.change || 'stable';
+  const value = clampLevel(skill.value);
+  const effort = clampLevel(skill.investment);
+  if (value == null || effort == null) {
+    return null;
+  }
   const confidence = skill.confidence || 'medium';
-  const fromForecastValue = clampLevel(skill.value);
-  const fromForecastInvestment = clampLevel(skill.investment);
-  const now = clampLevel(skill.importanceNow);
-  const year = clampLevel(skill.importanceYear);
-  const value = fromForecastValue ?? year ?? now ?? 1;
-  const effort = fromForecastInvestment ?? effortFromShift(now ?? value, value, change);
   return {
     id: String(skill.id),
     title: skill.name || '',
     activity: skill.activityTitle || skill.activityGroup || '',
     value,
     effort,
-    change,
+    change: skill.change || 'stable',
     confidence,
     opacity: confidenceOpacity(confidence)
   };
 };
 
-export const pointsFromSkills = skills => (Array.isArray(skills) ? skills : []).map(projectTaskValueEffort);
+export const pointsFromSkills = skills => (Array.isArray(skills) ? skills : []).map(projectTaskValueEffort).filter(Boolean);
 
 /**
  * Map skill.aiExposure → automated / augmented / humanLed.
