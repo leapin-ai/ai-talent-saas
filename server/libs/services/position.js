@@ -818,7 +818,7 @@ module.exports = fp(async (fastify, options) => {
       if (!Number.isFinite(num)) {
         return null;
       }
-      return Math.min(5, Math.max(1, Math.round(num)));
+      return Math.min(100, Math.max(0, num));
     };
     return {
       id: typeof raw.id === 'string' && raw.id ? raw.id : `skill-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
