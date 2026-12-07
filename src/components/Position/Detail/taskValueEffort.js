@@ -1,3 +1,5 @@
+import { roundMixPercent } from '../aiMixFormat';
+
 const clampLevel = n => {
   const raw = Number(n);
   if (!Number.isFinite(raw)) {
@@ -64,7 +66,7 @@ export const buildRoleAiMix = skills => {
     }
   });
   const total = counts.automated + counts.augmented + counts.humanLed;
-  const percent = key => (total ? Math.round((counts[key] / total) * 1000) / 10 : 0);
+  const percent = key => (total ? roundMixPercent((counts[key] / total) * 100) : 0);
   return {
     total,
     counts,

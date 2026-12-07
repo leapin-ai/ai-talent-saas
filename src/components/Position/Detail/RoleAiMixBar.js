@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { useIntl } from '@kne/react-intl';
 import withLocale from '../withLocale';
+import { formatMixPercent, roundMixPercent } from '../aiMixFormat';
 import { buildRoleAiMix } from './taskValueEffort';
 import style from './RoleAiMixBar.module.scss';
 
@@ -15,7 +16,14 @@ const RoleAiMixBar = ({ skills }) => {
   const mix = useMemo(() => buildRoleAiMix(skills), [skills]);
 
   return (
-    <div className={style.root} title={mix.total ? `A${mix.percent.automated}% / G${mix.percent.augmented}% / H${mix.percent.humanLed}%` : undefined}>
+    <div
+      className={style.root}
+      title={
+        mix.total
+          ? `A${formatMixPercent(mix.percent.automated)}% / G${formatMixPercent(mix.percent.augmented)}% / H${formatMixPercent(mix.percent.humanLed)}%`
+          : undefined
+      }
+    >
       <div className={style.head}>
         <span className={style.label}>{formatMessage({ id: 'position.roleAiMixTitle' })}</span>
         {mix.total ? (
@@ -32,13 +40,13 @@ const RoleAiMixBar = ({ skills }) => {
       {mix.total ? (
         <div className={style.bar} aria-hidden="true">
           {SEGMENTS.map(item => {
-            const pct = mix.percent[item.key];
+            const pct = roundMixPercent(mix.percent[item.key]);
             if (!pct) {
               return null;
             }
             return (
               <span key={item.key} className={`${style.seg} ${item.className}`} style={{ width: `${pct}%` }}>
-                {pct >= 8 ? `${pct}%` : ''}
+                {pct >= 8 ? `${formatMixPercent(pct)}%` : ''}
               </span>
             );
           })}

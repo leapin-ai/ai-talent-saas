@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useIntl } from '@kne/react-intl';
 import classnames from 'classnames';
+import { formatMixPercent, roundMixPercent } from '@components/Position/aiMixFormat';
 import withLocale from './withLocale';
 import { buildImpactPoints } from './impactModel';
 import ImpactQuadrantChart from './ImpactQuadrantChart';
@@ -100,10 +101,10 @@ const RoleImpactOverview = ({ roles, baseUrl = '' }) => {
                             <i className={classnames(style['mix-dot'], style[`mix-dot-${seg.key}`])} />
                             {formatMessage({ id: `workforceOverview.impact.detail.${seg.key}` })}
                           </span>
-                          <strong>{Math.round(seg.value)}%</strong>
+                          <strong>{formatMixPercent(seg.value)}%</strong>
                         </div>
                         <span className={style['detail-mix-track']}>
-                          <span className={classnames(style['detail-mix-fill'], style[`mix-fill-${seg.key}`])} style={{ width: `${seg.value}%` }} />
+                          <span className={classnames(style['detail-mix-fill'], style[`mix-fill-${seg.key}`])} style={{ width: `${roundMixPercent(seg.value)}%` }} />
                         </span>
                       </div>
                     ))}
