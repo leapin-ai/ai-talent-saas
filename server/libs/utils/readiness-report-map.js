@@ -215,7 +215,29 @@ const resolveAiExposure = (...candidates) => {
   return null;
 };
 
-/** forecast 任务 → RoleInsights SkillList 行 */
+const clampTaskAxis = value => {
+  if (value == null || value === '') {
+    return null;
+  }
+  const num = Number(value);
+  if (!Number.isFinite(num)) {
+    return null;
+  }
+  return Math.min(5, Math.max(1, Math.round(num)));
+};
+
+const normalizeImpactScore = value => {
+  if (value == null || value === '') {
+    return null;
+  }
+  const num = Number(value);
+  if (!Number.isFinite(num)) {
+    return null;
+  }
+  return Math.min(100, Math.max(0, Math.round(num * 10) / 10));
+};
+
+/** forecast 任务 → RoleInsights SkillList 行（价值/投入/置信度取自 forecast） */
 const buildRoleSkills = forecast =>
   asArray(unwrap(forecast).tasks).map(task => ({
     id: String(task.task_id || task.task),
@@ -225,8 +247,10 @@ const buildRoleSkills = forecast =>
     origin: /new|add|appear/i.test(String(task.change || '')) ? 'new' : 'existing',
     importanceNow: task.importance_now,
     importanceYear: task.importance_year,
+    value: clampTaskAxis(task.value),
+    investment: clampTaskAxis(task.investment),
     change: forecastChange(task.change),
-    confidence: task.prediction_confidence || 'medium',
+    confidence: mapLevelConfidence(task.prediction_confidence) || 'medium',
     aiExposure: resolveAiExposure(task.ai_exposure, task.aiExposure),
     contentItems: normalizeEvidence(task.evidence).map(item => ({
       title: item.title,
@@ -243,7 +267,8 @@ const buildRoleVerdict = report => {
     today: data.what_drives_success_now || data.today || '',
     future: data.how_the_role_is_changing || data.future || '',
     futureLabel: '',
-    aiEfficiencyGain: data.ai_efficiency_gain ?? data.aiEfficiencyGain ?? null
+    aiEfficiencyGain: data.ai_efficiency_gain ?? data.aiEfficiencyGain ?? null,
+    impactScore: normalizeImpactScore(data.impact_score ?? data.impactScore)
   };
 };
 
@@ -281,7 +306,7 @@ const buildRoleStrategies = report =>
     })
     .filter(Boolean);
 
-/** forecast → workforce.replaceTasks 入参（须带上 aiExposure，供 RoleAiMixBar / 列表 deriveAiMix） */
+/** forecast → workforce.replaceTasks 入参（须带上 aiExposure / value / investment） */
 const buildPositionTasks = forecast =>
   buildRoleSkills(forecast).map((skill, index) => ({
     activityGroup: skill.activityGroup || 'A01',
@@ -298,6 +323,8 @@ const buildPositionTasks = forecast =>
     aiExposure: skill.aiExposure,
     detail: {
       aiExposure: skill.aiExposure,
+      value: skill.value,
+      investment: skill.investment,
       contentItems: asArray(skill.contentItems),
       whyToday: skill.contentItems?.[0]?.description || '',
       whyFuture: skill.contentItems?.[1]?.description || ''
@@ -319,6 +346,7 @@ const buildPositionOutlook = report => {
     future: verdict.future,
     futureLabel: verdict.futureLabel,
     aiEfficiencyGain: verdict.aiEfficiencyGain,
+    impactScore: verdict.impactScore,
     drivesSuccessNow: verdict.today ? [verdict.today] : [],
     howRoleChanging: verdict.future ? [verdict.future] : []
   };
@@ -329,6 +357,8 @@ module.exports = {
   unwrap,
   aiLevelToNum,
   mapLevelConfidence,
+  normalizeImpactScore,
+  clampTaskAxis,
   buildPersonAnalysis,
   buildRolePreview,
   buildRoleSkills,
