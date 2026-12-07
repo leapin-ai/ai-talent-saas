@@ -88,6 +88,12 @@ module.exports = ({ DataTypes, definePrimaryType, options }) => {
         allowNull: false,
         defaultValue: 'pending',
         comment: '访谈分析进度 pending|interviews_in_progress|completed|error'
+      },
+      options: {
+        type: DataTypes.JSONB,
+        allowNull: false,
+        defaultValue: {},
+        comment: '扩展信息（如 managerName 等）'
       }
     },
     associate: ({ position }) => {
