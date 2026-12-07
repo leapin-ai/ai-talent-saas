@@ -35,7 +35,9 @@ const runner = async (fastify, options, { task, log }) => {
   await step('写回岗位任务与洞察', {
     positionId,
     taskCount: tasks.length,
-    strategyCount: workforceStrategy.length
+    strategyCount: workforceStrategy.length,
+    impactScore: outlook.impactScore,
+    tasksWithValueInvestment: tasks.filter(item => item?.detail?.value != null && item?.detail?.investment != null).length
   });
 
   await services.workforce.replaceTasks(auth, {
