@@ -463,17 +463,27 @@ const roleDefs = {
     },
     next: () => 'role_apply'
   },
-  // 本地写回：岗位任务 / outlook / 策略，以及参与人 skillAnalysis
+  // 本地写回：岗位任务 / outlook / 策略 / 经理，以及参与人 skillAnalysis
   role_apply: {
     mode: 'auto',
     taskType: APPLY_TASK_TYPE,
     buildParams: ctx => {
       const forecast = requireOutput(ctx.get('forecast'), '缺少岗位预测（forecast 尚未完成）');
       const roleReport = requireOutput(ctx.get('role_report'), '缺少岗位报告（role_report 尚未完成）');
+      const recipients = Array.isArray(ctx.run.managerRecipients) ? ctx.run.managerRecipients : [];
+      const recipient = recipients[0];
+      const manager = recipient
+        ? {
+            name: recipient.name || '',
+            email: recipient.email || '',
+            employeeId: recipient.employeeId != null && recipient.employeeId !== '' ? String(recipient.employeeId) : null
+          }
+        : null;
       return {
         positionId: ctx.run.positionId ? String(ctx.run.positionId) : null,
         forecast,
         role_report: roleReport,
+        manager,
         persons: ctx.persons
           .filter(person => person.employeeId)
           .map(person => ({
