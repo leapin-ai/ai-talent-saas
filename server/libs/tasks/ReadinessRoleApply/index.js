@@ -159,6 +159,17 @@ const runner = async (fastify, options, { task, log }) => {
     await step('读取人才指标失败', { error: e.message || String(e) });
   }
 
+  const roleManager =
+    talentMetrics && Object.prototype.hasOwnProperty.call(talentMetrics, 'roleManager')
+      ? talentMetrics.roleManager || null
+      : managerName
+        ? {
+            name: managerName,
+            status: 'pending',
+            employeeId: manager?.employeeId != null && manager.employeeId !== '' ? String(manager.employeeId) : null
+          }
+        : null;
+
   return {
     appliedAt: new Date().toISOString(),
     positionId: String(positionId),
@@ -172,7 +183,8 @@ const runner = async (fastify, options, { task, log }) => {
     personAnalyses,
     position,
     tasks: storedTasks,
-    talentMetrics
+    talentMetrics,
+    roleManager
   };
 };
 
