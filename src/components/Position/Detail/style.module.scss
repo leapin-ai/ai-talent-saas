@@ -55,6 +55,14 @@ $value: #334155;
   }
 }
 
+.section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 12px;
+}
+
 .section-title {
   display: flex;
   align-items: center;
@@ -64,6 +72,10 @@ $value: #334155;
   font-weight: 600;
   line-height: 22px;
   color: #0d4159;
+
+  .section-heading & {
+    margin-bottom: 0;
+  }
 
   &::after {
     content: none;

@@ -441,6 +441,14 @@ const roleDefs = {
     path: '/role/report',
     buildParams: ctx => {
       const forecast = unwrap(requireOutput(ctx.get('forecast'), '缺少岗位预测（forecast 尚未完成）'));
+      // workforce_strategy 依赖 people_actions；来自各人 /person/report 的 key_skill_gaps（含 recommended_actions）
+      const people_actions = asArray(ctx.persons).map(person => {
+        const report = unwrap(requireOutput(ctx.get('person_reports', person.id), `缺少个人报告（${person.name || person.id}）`));
+        return {
+          person_id: String(person.id),
+          key_skill_gaps: asArray(report.key_skill_gaps || report.keySkillGaps)
+        };
+      });
       return {
         language: resolveRunLanguages(ctx.run).report,
         tasks: asArray(forecast.tasks),
@@ -449,7 +457,8 @@ const roleDefs = {
         assess: ctx.persons
           .map(person => latestAssess(ctx.get, person.id))
           .filter(Boolean)
-          .map(unwrap)
+          .map(unwrap),
+        people_actions
       };
     },
     next: () => 'role_apply'

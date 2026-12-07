@@ -275,7 +275,7 @@ const zhCN = {
   'position.skillContentAdd': '添加依据',
   'position.skillContentItemTitle': '依据 {index}',
   'position.skillSaveFailed': '技能保存失败',
-  'position.skillVerdictTitle': '岗位研判',
+  'position.skillVerdictTitle': '岗位展望',
   'position.skillVerdictToday': '当前成功关键驱动',
   'position.skillVerdictFuture': '岗位如何变化',
   'position.skillVerdictFutureLabel': '{start}–{end}',

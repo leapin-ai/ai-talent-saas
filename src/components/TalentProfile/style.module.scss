@@ -962,12 +962,12 @@
 }
 
 .halo-card {
-  flex: 16 1 0;
+  flex: 1 1 0;
   min-width: 280px;
 }
 
 .gaps-card {
-  flex: 8 1 0;
+  flex: 1 1 0;
   min-width: 260px;
 
   :global([data-slot='title']) {

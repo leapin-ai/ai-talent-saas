@@ -91,13 +91,16 @@ const PositionInfoPanel = withLocale(({ data, extra = null }) => {
     .filter(Boolean);
 
   return (
-    <DetailPanel className={style['position-info']} extra={extra}>
+    <DetailPanel className={style['position-info']}>
       <div className={style.sections}>
         <section className={style.section}>
-          <h3 className={`${style['section-title']} ${style['section-title-overview']}`}>
-            <img className={style['section-icon']} src={iconRoleOverview} alt="" />
-            {formatMessage({ id: 'position.roleOverview' })}
-          </h3>
+          <div className={style['section-heading']}>
+            <h3 className={`${style['section-title']} ${style['section-title-overview']}`}>
+              <img className={style['section-icon']} src={iconRoleOverview} alt="" />
+              {formatMessage({ id: 'position.roleOverview' })}
+            </h3>
+            {extra}
+          </div>
           <MetaGrid
             items={[
               { label: formatMessage({ id: 'position.name' }), value: text(data?.name) },
