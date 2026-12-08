@@ -233,7 +233,7 @@ const TenantAdminMenu = ({ baseUrl, appManagerEnabled, subApps, locale, talentRe
           parent,
           label,
           path: TENANT_ROUTE.development.ext(app.name, menu.fullKey),
-          // 关联应用用 baseUrl（前端站）；勿优先 remote.url。/app 网关对 linked 走 apiBaseUrl，静态图标会 404
+          // base 仅作相对图标补全；/app/{name}/... 图标由 resolveSubAppMenuIcon 保持同源 mask
           icon: resolveSubAppMenuIcon(menu.icon || parent?.icon, app.baseUrl || app.remote?.url)
         }))
       );
