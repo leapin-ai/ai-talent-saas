@@ -80,7 +80,7 @@ export const globalInit = async () => {
         //url: 'http://localhost:3016',
         //tpl: '{{url}}',
         remote: 'components-admin',
-        defaultVersion: '1.1.169'
+        defaultVersion: '1.1.171'
       },
       'components-thirdparty': {
         ...registry,
@@ -200,8 +200,13 @@ export const globalInit = async () => {
 
   const enums = Object.assign({}, await safeLoadApis('components-admin:Task@enums'), await safeLoadApis('components-admin:MessageManger@enums'), talentEnums);
 
+  // MCP 安装弹窗 buildMcpUrl 依赖绝对 api 根；同源部署时 baseApiUrl 常为空，用当前 origin 补全
+  const resolvedApiOrigin = String(baseApiUrl || (typeof window !== 'undefined' ? window.location.origin : '')).replace(/\/+$/, '');
+  const apiUrl = resolvedApiOrigin ? `${resolvedApiOrigin}/api/v1` : '/api/v1';
+
   return {
     ajax,
+    apiUrl,
     oidc: oidcClient,
     oidcMode: oidcConfig?.mode,
     capabilities,

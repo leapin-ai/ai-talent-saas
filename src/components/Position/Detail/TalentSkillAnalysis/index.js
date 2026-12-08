@@ -280,7 +280,29 @@ const SkillsTable = ({ skills, firstName, formatMessage, cardColor, isMobile }) 
                   <span className={`${style['status-pill']} ${style[statusToneClass[status] || 'status-gap']}`}>{statusLabel(status)}</span>
                 </div>
                 <div className={style['skill-evidence']}>
-                  <span>{skill.evidence || formatMessage({ id: 'position.talentSkillEmptyValue' })}</span>
+                  <span>
+                    {(() => {
+                      const evidence = skill.evidence;
+                      if (!evidence) {
+                        return formatMessage({ id: 'position.talentSkillEmptyValue' });
+                      }
+                      if (typeof evidence === 'string') {
+                        return evidence.trim() || formatMessage({ id: 'position.talentSkillEmptyValue' });
+                      }
+                      if (Array.isArray(evidence)) {
+                        const text = evidence
+                          .map(item => (typeof item === 'string' ? item : item?.summary || item?.title || ''))
+                          .map(item => String(item || '').trim())
+                          .filter(Boolean)
+                          .join('；');
+                        return text || formatMessage({ id: 'position.talentSkillEmptyValue' });
+                      }
+                      if (typeof evidence === 'object') {
+                        return evidence.summary || evidence.title || formatMessage({ id: 'position.talentSkillEmptyValue' });
+                      }
+                      return formatMessage({ id: 'position.talentSkillEmptyValue' });
+                    })()}
+                  </span>
                   <span className={`${style['evidence-dot']} ${style[statusDotClass[status] || 'dot-gap']}`} />
                 </div>
               </div>

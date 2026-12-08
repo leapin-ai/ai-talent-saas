@@ -1,7 +1,7 @@
 const GOLDEN_CUT = (Math.sqrt(5) - 1) / 2;
 const SCORE_X_MAX = 100;
-const RADIUS_MIN = 8;
-const RADIUS_MAX = 22;
+const RADIUS_MIN = 3;
+const RADIUS_MAX = 8;
 
 export const magnitudeScore = level => {
   if (level === 'high') {
