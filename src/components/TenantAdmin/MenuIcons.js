@@ -257,14 +257,13 @@ const isSvgIconSrc = src => /\.svg(?:$|[?#])/i.test(String(src || ''));
 
 /**
  * 子应用菜单图标（清单 menus[].icon）：
- * - 已知 key / 文件名优先映射到宿主描边图标（与侧栏其它项同色同尺寸）
- * - 图片地址（含 / 或 .）：相对地址按 base 解析
- * - 关联应用：centerMenus 常把相对图标改成 /app/{name}/...，但网关 upstream 是 apiBaseUrl，静态 svg 在前端站点会 404；
- *   若 base 是绝对前端地址，剥掉 /app/{name}/ 改回前端取图（与直连 localhost:3041 一致）
- * - 凡 .svg（含跨域绝对地址）一律 CSS mask + currentColor，与 AI入职等同色同粗细；新应用只需提供描边 SVG，不必再改宿主映射
- * - 非 SVG 的跨域位图仍用 img（不依赖 CORS）
- * - 其他字符串：iconfont type，交给 SystemLayout 渲染
- * - 未声明：应用中心图标
+ * - 已知 key / 文件名优先映射到宿主描边图标（与侧栏其它项同色同尺寸）——AI入职走这条
+ * - centerMenus 的 /app/{name}/... 必须保持同源：网关会回源前端静态资源；改写成绝对前端域后
+ *   CSS mask 会因跨域 CORS 空白，img 又吃不到 currentColor（AI教练曾踩坑）
+ * - 同源路径（含 /app/...）的 .svg 用 CSS mask + currentColor，新应用只需提供描边 SVG
+ * - 跨域绝对地址 .svg：mask 不可用，退回 img（可见但不同色）
+ * - 非 SVG 位图仍用 img
+ * - 其他字符串：iconfont type；未声明：应用中心图标
  */
 export const resolveSubAppMenuIcon = (icon, base) => {
   if (!icon) {
@@ -284,18 +283,20 @@ export const resolveSubAppMenuIcon = (icon, base) => {
   const baseIsAbsolute = /^(https?:)?\/\//i.test(baseStr);
   let src = icon;
 
-  if (baseIsAbsolute) {
-    if (icon.startsWith('/app/')) {
-      src = `${baseStr}/${icon.replace(/^\/app\/[^/]+\//, '')}`;
-    } else if (!/^(https?:)?\/\//i.test(icon) && !icon.startsWith('data:')) {
+  // 已是应用中心同源路径：禁止剥成绝对前端域（否则 mask 跨域失败）
+  if (icon.startsWith('/app/')) {
+    src = icon;
+  } else if (baseIsAbsolute) {
+    if (!/^(https?:)?\/\//i.test(icon) && !icon.startsWith('data:')) {
       src = icon.startsWith('/') ? `${baseStr}${icon}` : `${baseStr}/${icon}`;
     }
   } else if (!/^(https?:)?\/\//i.test(icon) && !icon.startsWith('/') && !icon.startsWith('data:')) {
     src = `${baseStr}/${icon}`;
   }
 
-  // SVG 一律 mask：跨域 img 无法吃到侧栏 currentColor，会显得发黑/带底；mask 与宿主描边一致
-  if (isSvgIconSrc(src) || !/^(https?:)?\/\//i.test(src)) {
+  const srcIsAbsolute = /^(https?:)?\/\//i.test(src);
+  // 同源 / 相对 SVG 走 mask；跨域绝对 SVG 只能 img（无 CORS 时 mask 会空白）
+  if (isSvgIconSrc(src) && !srcIsAbsolute) {
     return (
       <span className="anticon" style={iconStyle}>
         <span style={maskIconStyle(src)} />
