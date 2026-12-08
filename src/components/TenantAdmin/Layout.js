@@ -233,8 +233,8 @@ const TenantAdminMenu = ({ baseUrl, appManagerEnabled, subApps, locale, talentRe
           parent,
           label,
           path: TENANT_ROUTE.development.ext(app.name, menu.fullKey),
-          // base 仅作相对图标补全；/app/{name}/... 图标由 resolveSubAppMenuIcon 保持同源 mask
-          icon: resolveSubAppMenuIcon(menu.icon || parent?.icon, app.baseUrl || app.remote?.url)
+          // 优先 iconSvg 内联跟侧栏色；base 仅作无 iconSvg 时的相对路径补全
+          icon: resolveSubAppMenuIcon(menu.icon || parent?.icon, app.baseUrl || app.remote?.url, menu.iconSvg || parent?.iconSvg)
         }))
       );
 

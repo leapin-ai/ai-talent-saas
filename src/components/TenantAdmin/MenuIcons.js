@@ -231,7 +231,9 @@ const maskIconStyle = src => ({
   mask: `url("${src}") center / contain no-repeat`
 });
 
-/** 已知子应用菜单图 → 宿主描边图标，统一颜色 / 20×20 / 行高对齐（避免 Ant Design filled SVG 过粗过黑） */
+/**
+ * 宿主自有菜单（如 AI入职）的描边图标映射；子应用清单图标以 iconSvg 内联为主，勿为 hashed OSS 文件名扩此表。
+ */
 const SUB_APP_STROKE_ICON_BY_KEY = {
   home: HomeMenuIcon,
   home_line: HomeMenuIcon,
@@ -253,26 +255,33 @@ const resolveStrokeIconByKey = icon => {
   return Icon ? <Icon /> : null;
 };
 
-const isSvgIconSrc = src => /\.svg(?:$|[?#])/i.test(String(src || ''));
+const isSvgIconSrc = src => /\.svg(?:$|[?#])/i.test(String(src || '')) || /[?&]filename=[^&]*\.svg(?:&|$)/i.test(String(src || ''));
+
+const isInlineMenuSvg = iconSvg => typeof iconSvg === 'string' && /^\s*<svg\b/i.test(iconSvg);
 
 /**
- * 子应用菜单图标（清单 menus[].icon）：
- * - 已知 key / 文件名优先映射到宿主描边图标（与侧栏其它项同色同尺寸）——AI入职走这条
- * - centerMenus 的 /app/{name}/... 必须保持同源：网关会回源前端静态资源；改写成绝对前端域后
- *   CSS mask 会因跨域 CORS 空白，img 又吃不到 currentColor（AI教练曾踩坑）
- * - 同源路径（含 /app/...）的 .svg 用 CSS mask + currentColor，新应用只需提供描边 SVG
- * - 跨域绝对地址 .svg：mask 不可用，退回 img（可见但不同色）
- * - 非 SVG 位图仍用 img
- * - 其他字符串：iconfont type；未声明：应用中心图标
+ * 子应用菜单图标：
+ * - 优先 menus[].iconSvg（宿主 cache 规范化后的内联 SVG，fill/stroke=currentColor）跟侧栏默认色/选中主题色
+ * - 宿主自有菜单可走描边 React 图标
+ * - 其余：iconfont / 同源相对 SVG 可暂用 mask 兜底；跨域绝对 URL 与位图用 img
+ * - 未声明：应用中心图标
  */
-export const resolveSubAppMenuIcon = (icon, base) => {
-  if (!icon) {
+export const resolveSubAppMenuIcon = (icon, base, iconSvg) => {
+  if (isInlineMenuSvg(iconSvg)) {
+    return <span className="anticon" style={iconStyle} dangerouslySetInnerHTML={{ __html: iconSvg }} />;
+  }
+
+  if (!icon && !iconSvg) {
     return <AppCenterMenuIcon />;
   }
 
   const strokeIcon = resolveStrokeIconByKey(icon);
   if (strokeIcon) {
     return strokeIcon;
+  }
+
+  if (!icon) {
+    return <AppCenterMenuIcon />;
   }
 
   if (!/[/.]/.test(icon)) {
@@ -284,7 +293,7 @@ export const resolveSubAppMenuIcon = (icon, base) => {
   let src = icon;
 
   // 已是应用中心同源路径：禁止剥成绝对前端域（否则 mask 跨域失败）
-  if (icon.startsWith('/app/')) {
+  if (icon.startsWith('/app/') || icon.startsWith('/api/')) {
     src = icon;
   } else if (baseIsAbsolute) {
     if (!/^(https?:)?\/\//i.test(icon) && !icon.startsWith('data:')) {
@@ -295,11 +304,20 @@ export const resolveSubAppMenuIcon = (icon, base) => {
   }
 
   const srcIsAbsolute = /^(https?:)?\/\//i.test(src);
-  // 同源 / 相对 SVG 走 mask；跨域绝对 SVG 只能 img（无 CORS 时 mask 会空白）
-  if (isSvgIconSrc(src) && !srcIsAbsolute) {
+  const srcIsSameOriginAbsolute =
+    srcIsAbsolute && typeof window !== 'undefined' && (() => {
+      try {
+        return new URL(src, window.location.origin).origin === window.location.origin;
+      } catch (_) {
+        return false;
+      }
+    })();
+  // 旧 snapshot 无 iconSvg 时：同源 SVG 仍可用 mask 兜底
+  if (isSvgIconSrc(src) && (!srcIsAbsolute || srcIsSameOriginAbsolute)) {
+    const maskSrc = srcIsAbsolute ? src : src;
     return (
       <span className="anticon" style={iconStyle}>
-        <span style={maskIconStyle(src)} />
+        <span style={maskIconStyle(maskSrc)} />
       </span>
     );
   }
