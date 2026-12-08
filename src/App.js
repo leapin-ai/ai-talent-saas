@@ -13,7 +13,7 @@ import { Page } from '@kne/system-layout';
 import { getManualTaskAction } from '@components/DefaultManualCompleteTask';
 import withLocale from './withLocale';
 import { useIntl } from '@kne/react-intl';
-import { getOidcClient, installOidcPublicAccountHardNavigation } from './commons/oidcClient';
+import { getOidcClient } from './commons/oidcClient';
 import './index.scss';
 
 const Protected = ({ children }) => <RemoteLoader module="components-admin:Oidc@OidcAuthenticate">{children}</RemoteLoader>;
@@ -26,20 +26,10 @@ const AccountLoginRedirect = () => {
   return null;
 };
 
-/** 交互页「注册/忘记密码」改为整页跳转，避免 SPA 卸载 Interaction 后被打回登录 */
-const OidcPublicAccountNav = () => {
-  useEffect(() => {
-    installOidcPublicAccountHardNavigation();
-  }, []);
-  return null;
-};
-
 const AppContent = withLocale(({ baseUrl, appManagerEnabled, AfterUserLoginLayout, AdminLayout }) => {
   const { formatMessage } = useIntl();
   return (
-    <>
-      <OidcPublicAccountNav />
-      <AppChildrenRouter
+    <AppChildrenRouter
       errorPage
       notFoundPage
       baseUrl={baseUrl}
@@ -208,7 +198,6 @@ const AppContent = withLocale(({ baseUrl, appManagerEnabled, AfterUserLoginLayou
         }
       ]}
     />
-    </>
   );
 });
 
