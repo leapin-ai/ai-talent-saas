@@ -16,9 +16,6 @@ import { useIntl } from '@kne/react-intl';
 import { getOidcClient } from './commons/oidcClient';
 import './index.scss';
 
-/** JoinInvitation 默认套 components-core Page；在 SystemLayout 下改为只渲染内容 */
-const renderWithoutCorePage = pageProps => pageProps?.children ?? null;
-
 const Protected = ({ children }) => <RemoteLoader module="components-admin:Oidc@OidcAuthenticate">{children}</RemoteLoader>;
 
 /** 远程组件内置的退出（useLogout）会跳到 /account/login，统一转为 OIDC 退出 */
@@ -91,6 +88,7 @@ const AppContent = withLocale(({ baseUrl, appManagerEnabled, AfterUserLoginLayou
                 baseUrl={`${baseUrl}/admin`}
                 defaultTitle="AI Talent SaaS"
                 indexPath="tenant"
+                mcpServerName="ai-talent-saas"
                 navigation={{
                   list: [
                     {
@@ -168,7 +166,13 @@ const AppContent = withLocale(({ baseUrl, appManagerEnabled, AfterUserLoginLayou
                     title: 'Join Tenant',
                     element: (
                       <UserSystemLayout>
-                        <RemoteLoader module="components-admin:Tenant@JoinInvitation">{renderWithoutCorePage}</RemoteLoader>
+                        <RemoteLoader module="components-admin:Tenant@JoinInvitation" tenantPath={`${baseUrl}/tenant`} embedded>
+                          {({ children }) => (
+                            <Page title={formatMessage({ id: 'app.JoinTenant' })} toolbar={false}>
+                              {children}
+                            </Page>
+                          )}
+                        </RemoteLoader>
                       </UserSystemLayout>
                     )
                   },

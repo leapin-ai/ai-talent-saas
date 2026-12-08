@@ -1,5 +1,15 @@
 const fp = require('fastify-plugin');
 
+/** 技能/任务证据条目（洞察列表 contentItems；写入 task.detail.contentItems） */
+const positionEvidenceItemSchema = {
+  type: 'object',
+  properties: {
+    title: { type: 'string', description: '证据标题，如「业务数字化规划（当前）」' },
+    description: { type: 'string', description: '证据正文说明' },
+    source: { type: 'string', description: '来源，如岗位描述 / 任职要求 / 发展目标' }
+  }
+};
+
 const positionSkillItemSchema = {
   type: 'object',
   required: ['id', 'name', 'origin', 'importanceNow', 'importanceYear', 'change'],
@@ -9,47 +19,45 @@ const positionSkillItemSchema = {
     origin: { type: 'string', enum: ['existing', 'new'] },
     importanceNow: { type: 'number', minimum: 1, maximum: 5 },
     importanceYear: { type: 'number', minimum: 1, maximum: 5 },
+    value: {
+      type: 'number',
+      minimum: 0,
+      maximum: 100,
+      description: '任务价值（0–100），供「任务价值与投入」散点图 X 轴；缺省不画点'
+    },
+    investment: {
+      type: 'number',
+      minimum: 0,
+      maximum: 100,
+      description: '任务投入（0–100），供「任务价值与投入」散点图 Y 轴；缺省不画点'
+    },
     change: {
       type: 'string',
       enum: ['must_build', 'ai_emerging', 'new', 'enhanced', 'stable', 'declining']
     },
     aiExposure: { type: 'string', enum: ['high', 'medium', 'low'] },
     confidence: { type: 'string', enum: ['high', 'medium', 'low'] },
+    activityGroup: {
+      type: 'string',
+      description: '活动分组，推导 tasks 时写入 activityGroup，如 A01 · 战略与规划'
+    },
     jd: {
       type: 'array',
       default: [],
-      items: {
-        type: 'object',
-        properties: {
-          title: { type: 'string' },
-          description: { type: 'string' },
-          source: { type: 'string' }
-        }
-      }
+      items: positionEvidenceItemSchema,
+      description: '旧版 JD 证据（会与 contentItems 合并展示）'
     },
     shockReport: {
       type: 'array',
       default: [],
-      items: {
-        type: 'object',
-        properties: {
-          title: { type: 'string' },
-          description: { type: 'string' },
-          source: { type: 'string' }
-        }
-      }
+      items: positionEvidenceItemSchema,
+      description: '旧版冲击报告证据（会与 contentItems 合并展示）'
     },
     contentItems: {
       type: 'array',
       default: [],
-      items: {
-        type: 'object',
-        properties: {
-          title: { type: 'string' },
-          description: { type: 'string' },
-          source: { type: 'string' }
-        }
-      }
+      items: positionEvidenceItemSchema,
+      description: '技能证据列表（洞察 Task 展开区）；注入时建议至少 2 条（当前/未来）'
     }
   }
 };
@@ -86,6 +94,115 @@ const positionVerdictSchemaNoDefault = {
     future: { type: 'string' },
     futureLabel: { type: 'string' },
     aiEfficiencyGain: { type: ['number', 'string', 'null'] }
+  }
+};
+
+/** 注入 readiness：任务 detail（价值/投入散点 + 证据） */
+const positionInjectTaskDetailSchema = {
+  type: 'object',
+  additionalProperties: true,
+  properties: {
+    value: {
+      type: 'number',
+      minimum: 0,
+      maximum: 100,
+      description: '任务价值 0–100（散点图 X）；与顶层 value 二选一，detail 优先'
+    },
+    investment: {
+      type: 'number',
+      minimum: 0,
+      maximum: 100,
+      description: '任务投入 0–100（散点图 Y）；与顶层 investment 二选一，detail 优先'
+    },
+    aiExposure: { type: 'string', enum: ['high', 'medium', 'low'] },
+    contentItems: {
+      type: 'array',
+      items: positionEvidenceItemSchema,
+      description: '任务证据（洞察列表展开）；也可用顶层 contentItems'
+    },
+    whyToday: { type: 'string', description: '为何今天重要（可与 contentItems[0] 对应）' },
+    whyFuture: { type: 'string', description: '未来如何变化（可与 contentItems[1] 对应）' },
+    citations: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          label: { type: 'string' }
+        }
+      },
+      description: '引用来源标签列表'
+    }
+  }
+};
+
+/** 注入 readiness：岗位任务（与 replaceTasks 写入字段对齐） */
+const positionInjectTaskItemSchema = {
+  type: 'object',
+  required: ['title'],
+  properties: {
+    activityGroup: { type: 'string', description: '活动分组，如 A01 · 战略与规划' },
+    sortOrder: { type: 'number' },
+    title: { type: 'string' },
+    description: { type: 'string' },
+    importanceNow: { type: 'number', minimum: 1, maximum: 5 },
+    importanceFuture: { type: 'number', minimum: 1, maximum: 5 },
+    value: {
+      type: 'number',
+      minimum: 0,
+      maximum: 100,
+      description: '任务价值 0–100；会写入 detail.value（若 detail 未带）'
+    },
+    investment: {
+      type: 'number',
+      minimum: 0,
+      maximum: 100,
+      description: '任务投入 0–100；会写入 detail.investment（若 detail 未带）'
+    },
+    changeTag: {
+      type: 'string',
+      enum: ['critical_to_build', 'ai_emerging', 'new', 'increasing', 'stable', 'decreasing']
+    },
+    change: {
+      type: 'string',
+      enum: ['must_build', 'ai_emerging', 'new', 'enhanced', 'stable', 'declining'],
+      description: '技能侧 change；未传 changeTag 时可由服务端映射'
+    },
+    confidence: { type: 'string', enum: ['high', 'medium', 'low'] },
+    workforceAction: { type: 'string', enum: ['BUILD', 'MOVE', 'BUY', 'AUGMENT'] },
+    aiExposure: { type: 'string', enum: ['high', 'medium', 'low'] },
+    contentItems: {
+      type: 'array',
+      items: positionEvidenceItemSchema,
+      description: '任务证据；会合并进 detail.contentItems'
+    },
+    detail: positionInjectTaskDetailSchema
+  }
+};
+
+/** 注入 readiness：岗位展望 outlook */
+const positionInjectOutlookSchema = {
+  type: 'object',
+  properties: {
+    summary: { type: 'string' },
+    drivesSuccessNow: { type: 'array', items: { type: 'string' } },
+    howRoleChanging: { type: 'array', items: { type: 'string' } },
+    aiImpact: { type: 'string' },
+    aiEfficiencyGain: { type: ['number', 'string', 'null'] },
+    impactScore: { type: ['number', 'null'] }
+  }
+};
+
+/** 注入 readiness：人才策略卡 */
+const positionInjectStrategyItemSchema = {
+  type: 'object',
+  required: ['action'],
+  properties: {
+    action: { type: 'string', enum: ['BUILD', 'MOVE', 'BUY', 'AUGMENT'] },
+    title: { type: 'string' },
+    detail: { type: 'string' },
+    peopleCount: { type: ['number', 'null'] },
+    score: { type: ['number', 'null'] },
+    sortOrder: { type: 'number' }
   }
 };
 
@@ -270,27 +387,6 @@ module.exports = fp(async (fastify, options) => {
       }
     },
     async request => services.workforce.listTasks(request.tenantUserInfo, request.query)
-  );
-
-  fastify.post(
-    `${options.prefix}/tenant/position/tasks/replace`,
-    {
-      onRequest: [authenticate.user, tenantAuthenticate.tenantUser],
-      schema: {
-        summary: '替换岗位任务',
-        body: {
-          type: 'object',
-          properties: {
-            positionId: { type: 'string' },
-            tasks: { type: 'array' },
-            outlook: { type: 'object' },
-            workforceStrategy: { type: 'array' }
-          },
-          required: ['positionId']
-        }
-      }
-    },
-    async request => services.workforce.replaceTasks(request.tenantUserInfo, request.body)
   );
 
   fastify.get(
@@ -575,21 +671,41 @@ module.exports = fp(async (fastify, options) => {
             skills: {
               type: 'array',
               default: [],
+              description: '个人技能行；evidence 为个人证据（字符串或多条 {source,title,summary}）',
               items: {
                 type: 'object',
                 properties: {
                   id: { type: 'string' },
                   name: { type: 'string' },
-                  current: { type: 'number' },
-                  required: { type: 'number' },
-                  status: { type: 'string' },
-                  evidence: { type: 'string' }
+                  current: { type: 'number', minimum: 0, maximum: 5 },
+                  required: { type: 'number', minimum: 0, maximum: 5 },
+                  status: {
+                    type: 'string',
+                    enum: ['critical', 'gap', 'onTarget', 'above', 'unknown'],
+                    description: '缺口状态'
+                  },
+                  confidence: { type: 'string', enum: ['high', 'medium', 'low'] },
+                  evidence: {
+                    description:
+                      '个人证据。推荐 string；也支持对象数组（服务端会规范为 [{ source, title, summary }]）',
+                    type: ['string', 'array', 'object'],
+                    items: {
+                      type: 'object',
+                      properties: {
+                        source: { type: 'string' },
+                        title: { type: 'string' },
+                        summary: { type: 'string' },
+                        description: { type: 'string' }
+                      }
+                    }
+                  }
                 }
               }
             },
             priorityGaps: {
               type: 'array',
               default: [],
+              description: '优先差距列表',
               items: {
                 type: 'object',
                 properties: {
@@ -603,11 +719,27 @@ module.exports = fp(async (fastify, options) => {
             },
             keySkillGaps: {
               type: 'array',
-              items: { type: 'object' }
+              description:
+                '关键技能变化：[{ rank, category: tool|action|knowledge, name, skillNow[], skillFuture, evolution[], score, primaryTask, alsoOnTasks[] }]',
+              items: {
+                type: 'object',
+                properties: {
+                  rank: { type: 'number' },
+                  category: { type: 'string', enum: ['tool', 'action', 'knowledge'] },
+                  name: { type: 'string', description: '与 skillFuture 同义' },
+                  skillNow: { type: 'array', items: { type: 'string' }, description: '当前技能；新增技能传 []' },
+                  skillFuture: { type: 'string' },
+                  evolution: { type: 'array', items: { type: 'string' }, description: '如「A → B」或「（新增）→ B」' },
+                  score: { type: 'number', description: '优先分，越高越关键' },
+                  primaryTask: { type: 'string' },
+                  alsoOnTasks: { type: 'array', items: { type: 'string' } }
+                }
+              }
             },
             developmentPlan: {
               type: ['object', 'null'],
-              default: null
+              default: null,
+              description: '发展计划，如 { horizons: [{ label, actions: string[] }] }'
             }
           },
           required: ['positionId', 'employeeId']
@@ -616,6 +748,88 @@ module.exports = fp(async (fastify, options) => {
     },
     async request => {
       return services.position.skillAnalysisSave(request.tenantUserInfo, request.body);
+    }
+  );
+
+  fastify.post(
+    `${options.prefix}/tenant/admin/position-inject-readiness`,
+    {
+      onRequest: [authenticate.user, authenticate.admin],
+      schema: {
+        summary:
+          '平台管理-一次性注入岗位 readiness 写回数据。与 ReadinessRoleApply 同源：workforce.replaceTasks(skill/tasks/outlook/workforceStrategy) + 可选 position.skillAnalysisSave(persons) + markAnalysisCompleted。参数即写回字段，不做本地合成。',
+        body: {
+          type: 'object',
+          additionalProperties: false,
+          properties: {
+            tenantId: {
+              type: 'string',
+              description: '目标租户 ID（平台管理员必填）'
+            },
+            positionId: {
+              type: 'string',
+              description: '目标岗位 ID；写回后标记 assessmentStatus=completed'
+            },
+            skill: {
+              ...positionSkillSchemaNoDefault,
+              description: '同 replaceTasks.skill（就绪度 forecast→buildRoleSkills）'
+            },
+            tasks: {
+              type: 'array',
+              minItems: 1,
+              items: positionInjectTaskItemSchema,
+              description: '同 replaceTasks.tasks（就绪度 forecast→buildPositionTasks）；detail.value/investment 供散点图'
+            },
+            outlook: {
+              ...positionInjectOutlookSchema,
+              description: '同 replaceTasks.outlook（就绪度 role_report→buildPositionOutlook）；impactScore 供岗位影响总览'
+            },
+            workforceStrategy: {
+              type: 'array',
+              items: positionInjectStrategyItemSchema,
+              description: '同 replaceTasks.workforceStrategy（buildRoleStrategies）'
+            },
+            verdict: {
+              ...positionVerdictSchemaNoDefault,
+              description: '可选，额外写入 position.verdict（replaceTasks 不写此字段）'
+            },
+            manager: {
+              type: 'object',
+              additionalProperties: false,
+              properties: {
+                name: { type: 'string' },
+                email: { type: 'string' },
+                employeeId: { type: 'string' }
+              },
+              description: '可选，写 position.options 经理信息（与 ReadinessRoleApply 一致）'
+            },
+            persons: {
+              type: 'array',
+              description: '可选，挂岗员工个人就绪度；逐条调用 position.skillAnalysisSave（replaceReadiness=true）',
+              items: {
+                type: 'object',
+                additionalProperties: false,
+                required: ['employeeId'],
+                properties: {
+                  employeeId: { type: 'string' },
+                  readiness: { type: 'number' },
+                  summary: { type: 'string' },
+                  metrics: { type: 'object', additionalProperties: true },
+                  skills: { type: 'array', items: { type: 'object', additionalProperties: true } },
+                  priorityGaps: { type: 'array', items: { type: 'object', additionalProperties: true } },
+                  keySkillGaps: { type: 'array', items: { type: 'object', additionalProperties: true } },
+                  developmentPlan: { type: ['object', 'null'], additionalProperties: true }
+                }
+              }
+            }
+          },
+          required: ['tenantId', 'positionId', 'skill', 'tasks']
+        }
+      }
+    },
+    async request => {
+      const { tenantId, ...body } = request.body || {};
+      return services.workforce.injectReadiness({ tenantId: String(tenantId) }, body);
     }
   );
 

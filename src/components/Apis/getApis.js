@@ -42,6 +42,10 @@ const getApis = options => {
           create: {
             url: `${prefix}/tenant/admin/position-create`,
             method: 'POST'
+          },
+          injectReadiness: {
+            url: `${prefix}/tenant/admin/position-inject-readiness`,
+            method: 'POST'
           }
         },
         readinessIssue: {
@@ -190,10 +194,6 @@ const getApis = options => {
           tasks: {
             url: `${prefix}/tenant/position/tasks`,
             method: 'GET'
-          },
-          replaceTasks: {
-            url: `${prefix}/tenant/position/tasks/replace`,
-            method: 'POST'
           },
           taskReadiness: {
             url: `${prefix}/tenant/position/task-readiness`,
