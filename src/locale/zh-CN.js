@@ -8,6 +8,7 @@ const zhCN = {
   'app.OidcManagement': '认证管理',
   'app.AppManagement': '应用管理',
   'app.AppCenter': '应用中心',
+  'app.JoinTenant': '加入租户',
   'app.collectAssessment': '评估',
   'app.collectInviteInvalidTitle': '邀请链接无效',
   'app.collectInviteInvalidDesc': '链接可能已过期或不正确，请联系邀请人重新获取',

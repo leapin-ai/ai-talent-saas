@@ -10,6 +10,8 @@ const DOMAIN_MIN = 0;
 const DOMAIN_MAX = 100;
 const SPLIT = 50;
 const SPREAD_PX = 9;
+/** 与 .dot 的 width/2 + margin 对齐，散开偏移不得把点顶出绘图区 */
+const DOT_HALF_PX = 5;
 const TIP_GAP = 10;
 const VIEWPORT_MARGIN = 8;
 
@@ -69,12 +71,27 @@ const placePoints = points => {
     group.forEach((point, index) => {
       const angle = index * 2.399963;
       const radius = n === 1 ? 0 : SPREAD_PX * Math.sqrt((index + 0.5) / n) * Math.min(1.6, 0.8 + n * 0.12);
+      const leftPct = toPct(point.value);
+      const topPct = 100 - toPct(point.effort);
+      // 角点 / 边线：散开只能朝绘图区内侧，避免 calc(0% - Npx) / calc(100% + Npx) 画到轴外
+      let dx = Math.cos(angle) * radius + (point.value === SPLIT ? SPREAD_PX : 0);
+      let dy = Math.sin(angle) * radius - (point.effort === SPLIT ? SPREAD_PX : 0);
+      if (leftPct <= 0) {
+        dx = Math.max(DOT_HALF_PX, dx);
+      } else if (leftPct >= 100) {
+        dx = Math.min(-DOT_HALF_PX, dx);
+      }
+      if (topPct <= 0) {
+        dy = Math.max(DOT_HALF_PX, dy);
+      } else if (topPct >= 100) {
+        dy = Math.min(-DOT_HALF_PX, dy);
+      }
       placed.push({
         ...point,
-        leftPct: toPct(point.value),
-        topPct: 100 - toPct(point.effort),
-        dx: Math.cos(angle) * radius + (point.value === SPLIT ? SPREAD_PX : 0),
-        dy: Math.sin(angle) * radius - (point.effort === SPLIT ? SPREAD_PX : 0),
+        leftPct,
+        topPct,
+        dx,
+        dy,
         quadrant: quadrantOf(point.value, point.effort)
       });
     });

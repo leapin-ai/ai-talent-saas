@@ -2,6 +2,10 @@ import { roundMixPercent } from '../aiMixFormat';
 
 /** forecast 的 value / investment 为 0–100，缺值不画点，不压成 1–5 */
 const clampScore = n => {
+  // Number(null) === 0，不能把缺值当成原点
+  if (n == null || n === '') {
+    return null;
+  }
   const raw = Number(n);
   if (!Number.isFinite(raw)) {
     return null;
