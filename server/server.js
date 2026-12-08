@@ -279,11 +279,23 @@ const createServer = () => {
       });
 
       // 兼容 @kne/fastify-tenant 硬编码 code=INVITETENANT：映射为 INVITETENANT[locale]
-      // 仅 zh-CN 用中文，其余默认英文（与采集邀请一致）
+      // 语言优先 props.language，否则取租户 defaultLanguage；仅 zh-CN 用中文，其余默认英文
       // 2.x 发送失败不再抛错（只写失败记录），这里还原为抛错，业务侧沿用 try/catch 判断失败
       // 邀请/预览缺 themeColor 时兜底，避免 header background 为空导致主题色不显示
       const DEFAULT_MAIL_THEME_COLOR = '#4183F0';
       const ensureMailThemeProps = (props = {}) => (props.themeColor ? props : Object.assign({}, props, { themeColor: DEFAULT_MAIL_THEME_COLOR }));
+      const resolveInviteTenantLanguage = async ({ language, tenantId }) => {
+        if (language === 'zh-CN' || language === 'en-US') {
+          return language;
+        }
+        if (tenantId && fastify.tenant?.models?.tenant) {
+          const tenant = await fastify.tenant.models.tenant.findByPk(String(tenantId), { attributes: ['defaultLanguage'] });
+          if (tenant?.defaultLanguage === 'zh-CN') {
+            return 'zh-CN';
+          }
+        }
+        return 'en-US';
+      };
       fastify.register(
         require('fastify-plugin')(async fastify => {
           const originalSendMessage = fastify.message.services.sendMessage.bind(fastify.message.services);
@@ -291,7 +303,10 @@ const createServer = () => {
           fastify.message.services.sendMessage = async params => {
             let { code, options: targetOptions, props } = params;
             if (code === 'INVITETENANT') {
-              const language = params.props?.language === 'zh-CN' ? 'zh-CN' : 'en-US';
+              const language = await resolveInviteTenantLanguage({
+                language: params.props?.language,
+                tenantId: params.tenantId
+              });
               code = `INVITETENANT[${language}]`;
               targetOptions = Object.assign({}, targetOptions, {
                 title: language === 'zh-CN' ? '加入租户邀请' : 'Tenant Invitation'
