@@ -14,7 +14,7 @@ import { DimensionInfo, ObjectInfo } from '../ProjectReadonly';
 import StepObject from './StepObject';
 import StepDimension from './StepDimension';
 import StepAssessment from './StepAssessment';
-import { buildPayload, initialValue, projectToValue } from './utils';
+import { buildPayload, initialValue, projectToValue, translateMessage } from './utils';
 import style from '../style.module.scss';
 
 const ProjectCreate = createWithRemoteLoader({
@@ -36,7 +36,10 @@ const ProjectCreate = createWithRemoteLoader({
     const dimensionTypes = value.dimensions.filter(item => item.type && item.modelId).map(item => item.type);
     const isEdit = !!project;
     const dimensionEditable = !isEdit || project.sourceType === 'client';
-    const questionsApi = useMemo(() => (isEdit ? Object.assign({}, api.modelQuestions, { params: { digitalId: project.digitalId } }) : api.modelQuestions), [api.modelQuestions, isEdit, project]);
+    const questionsApi = useMemo(
+      () => Object.assign({}, api.modelQuestions, value.digitalId ? { params: { digitalId: value.digitalId } } : {}),
+      [api.modelQuestions, value.digitalId]
+    );
 
     const groupNameRestored = useRef(false);
     useEffect(() => {
@@ -51,7 +54,7 @@ const ProjectCreate = createWithRemoteLoader({
     const exit = () =>
       modal.confirm({
         title: formatMessage({ id: 'exitConfirm' }),
-        onOk: () => navigate(isEdit ? `${baseUrl}/projects/${project.id}` : `${baseUrl}/projects`)
+        onOk: () => navigate(isEdit ? `${baseUrl}/projects/${project.id}` : `${baseUrl}/projects`, { replace: true })
       });
 
     const submitInfo = info => {
@@ -61,6 +64,14 @@ const ProjectCreate = createWithRemoteLoader({
 
     const next = () => {
       if (step === 2 && dimensionEditable) {
+        if (!value.digitalId) {
+          message.error(formatMessage({ id: 'digitalRequired' }));
+          return;
+        }
+        if (!value.modelId) {
+          message.error(formatMessage({ id: 'modelRequired' }));
+          return;
+        }
         const valid = value.dimensions.filter(item => item.type && item.modelId && Object.keys(item.selected).length);
         if (!valid.length || valid.length !== value.dimensions.filter(item => item.type || item.modelId).length) {
           message.error(formatMessage({ id: 'dimensionRequired' }));
@@ -70,20 +81,45 @@ const ProjectCreate = createWithRemoteLoader({
       setStep(step + 1);
     };
 
+    const uploadPerformanceIfNeeded = async projectId => {
+      const file = value.performance?.file;
+      if (!value.performance?.enable || !file?.contentBase64 || !projectId) {
+        return true;
+      }
+      const uploaded = await run(
+        api.performanceUpload,
+        {
+          id: projectId,
+          file: { contentBase64: file.contentBase64, filename: file.filename },
+          scoreScale: String(value.performance.scoreScale || 100)
+        },
+        formatMessage({ id: 'performanceUploadSuccess' })
+      );
+      return !!uploaded;
+    };
+
     const submit = async () => {
+      const contentLocale = value.info?.language || locale;
       const payload = buildPayload(value, {
-        locale,
-        questionnaireTitle: formatMessage({ id: 'stepObjectInfo' }),
-        dimensionName: type => formatMessage({ id: type })
+        locale: contentLocale,
+        questionnaireTitle: translateMessage(contentLocale, 'stepObjectInfo'),
+        dimensionName: type => translateMessage(contentLocale, type)
       });
       if (!isEdit) {
         const result = await run(api.projectCreate, payload, formatMessage({ id: 'createSuccess' }));
-        result && navigate(`${baseUrl}/projects`);
+        if (!result) return;
+        await uploadPerformanceIfNeeded(result.id);
+        navigate(`${baseUrl}/projects`);
         return;
       }
       if (!dimensionEditable || value.questionnaireLocked) delete payload.setting.questionnaire;
+      // 合并已有 setting.options，避免只带 reviewPeriod 时冲掉其它扩展字段
+      payload.setting.options = Object.assign({}, project.setting?.options || {}, payload.setting.options || {});
       const result = await run(api.projectSave, Object.assign({ id: project.id }, payload), formatMessage({ id: 'saveSuccess' }));
-      result && navigate(`${baseUrl}/projects/${project.id}`);
+      if (!result) return;
+      await uploadPerformanceIfNeeded(project.id);
+      // replace 避免详情←编辑←详情…一页页退回
+      navigate(`${baseUrl}/projects/${project.id}`, { replace: true });
     };
 
     const readonlyTip = id => <Alert type="info" showIcon message={formatMessage({ id })} style={{ marginBottom: 16 }} />;
@@ -116,48 +152,64 @@ const ProjectCreate = createWithRemoteLoader({
       );
     };
 
-    return guard(
-      <Page title={formatMessage({ id: isEdit ? 'editProject' : 'newReviewProject' })} back>
-        <Form data={isEdit ? value.info : { language: 'zh-CN' }} onSubmit={submitInfo}>
-          <div className={style['page']}>
-            <StepBar items={steps} current={step} />
-            <div className={style['card']} style={{ padding: 0, overflow: 'hidden' }}>
-              <div style={{ padding: 24 }}>
-                <div style={{ display: step === 0 ? 'block' : 'none' }}>
-                  <InfoFields />
-                </div>
-                {step === 1 ? renderObject() : null}
-                {step === 2 ? renderDimension() : null}
-                {step === 3 ? (
-                  <StepAssessment
-                    value={value.assessment}
-                    dimensionTypes={dimensionTypes}
-                    enablePerformance={value.performance.enable}
-                    locale={locale}
-                    onChange={assessment => setValue(current => Object.assign({}, current, { assessment }))}
-                  />
-                ) : null}
-              </div>
-            </div>
-          </div>
-          <Page.Footer>
-            <Button onClick={exit}>{formatMessage({ id: 'exit' })}</Button>
-            {step > 0 ? <Button onClick={() => setStep(step - 1)}>{formatMessage({ id: 'back' })}</Button> : null}
-            {step === 0 ? (
+    const pageShell = children => (
+      <div className={style['page']}>
+        <StepBar items={steps} current={step} />
+        <div className={style['card']} style={{ padding: 0, overflow: 'hidden' }}>
+          <div style={{ padding: 24 }}>{children}</div>
+        </div>
+      </div>
+    );
+
+    // 外层只包第 0 步：后续步骤各自有 FormInfo Form，不能再套一层 <form>
+    if (step === 0) {
+      return guard(
+        <Page title={formatMessage({ id: isEdit ? 'editProject' : 'newReviewProject' })} back>
+          <Form data={Object.assign({ language: 'zh-CN' }, value.info)} onSubmit={submitInfo}>
+            {pageShell(<InfoFields />)}
+            <Page.Footer>
+              <Button onClick={exit}>{formatMessage({ id: 'exit' })}</Button>
               <SubmitButton type="primary">
                 {formatMessage({ id: 'next' })} <ArrowRightOutlined />
               </SubmitButton>
-            ) : step < steps.length - 1 ? (
-              <Button type="primary" onClick={next}>
-                {formatMessage({ id: 'next' })} <ArrowRightOutlined />
-              </Button>
-            ) : (
-              <Button type="primary" loading={submitting} onClick={submit}>
-                {formatMessage({ id: 'save' })} <ArrowRightOutlined />
-              </Button>
-            )}
-          </Page.Footer>
-        </Form>
+            </Page.Footer>
+          </Form>
+        </Page>
+      );
+    }
+
+    return guard(
+      <Page title={formatMessage({ id: isEdit ? 'editProject' : 'newReviewProject' })} back>
+        {pageShell(
+          <>
+            {step === 1 ? renderObject() : null}
+            {step === 2 ? renderDimension() : null}
+            {step === 3 ? (
+              <StepAssessment
+                value={value.assessment}
+                dimensionTypes={dimensionTypes}
+                performance={value.performance}
+                locale={locale}
+                projectId={project?.id}
+                onChange={assessment => setValue(current => Object.assign({}, current, { assessment }))}
+                onPerformanceChange={performance => setValue(current => Object.assign({}, current, { performance: Object.assign({}, current.performance || {}, performance) }))}
+              />
+            ) : null}
+          </>
+        )}
+        <Page.Footer>
+          <Button onClick={exit}>{formatMessage({ id: 'exit' })}</Button>
+          <Button onClick={() => setStep(step - 1)}>{formatMessage({ id: 'back' })}</Button>
+          {step < steps.length - 1 ? (
+            <Button type="primary" onClick={next}>
+              {formatMessage({ id: 'next' })} <ArrowRightOutlined />
+            </Button>
+          ) : (
+            <Button type="primary" loading={submitting} onClick={submit}>
+              {formatMessage({ id: 'save' })} <ArrowRightOutlined />
+            </Button>
+          )}
+        </Page.Footer>
       </Page>
     );
   })

@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { useParams } from 'react-router-dom';
-import { Alert, Empty, Flex, Spin } from 'antd';
+import { Alert, Empty, Flex } from 'antd';
 import { createWithRemoteLoader } from '@kne/remote-loader';
 import { useIntl } from '@kne/react-intl';
 import { useFetch } from '@kne/react-fetch';
@@ -8,6 +8,7 @@ import { Page } from '@kne/system-layout';
 import withLocale from './withLocale';
 import { SectionCard, StatusTag } from './common';
 import { formatDateTime } from './constants';
+import PageSpin from '../../commons/PageSpin';
 import style from './style.module.scss';
 
 const groupCodeOf = question => {
@@ -15,9 +16,11 @@ const groupCodeOf = question => {
   return typeof group === 'object' ? group?.code || group?.name : group;
 };
 
-const QuestionList = ({ api, model }) => {
+const QuestionList = ({ api, model, digitalId }) => {
   const { formatMessage } = useIntl();
-  const { data, isComplete } = useFetch(Object.assign({}, api, { params: { questionModelId: model.id, language: model.language } }));
+  const { data, isComplete } = useFetch(
+    Object.assign({}, api, { params: { questionModelId: model.id, language: model.language, digitalId } })
+  );
   const groups = useMemo(() => {
     const list = (model.groups || []).map(group => ({ code: group.code, name: group.name, questions: [] }));
     const fallback = { code: '', name: formatMessage({ id: 'ungrouped' }), questions: [] };
@@ -27,7 +30,7 @@ const QuestionList = ({ api, model }) => {
     return [...list, fallback].filter(group => group.questions.length);
   }, [data, model.groups, formatMessage]);
 
-  if (!isComplete) return <Spin style={{ display: 'block', padding: 24 }} />;
+  if (!isComplete) return <PageSpin padding={24} />;
   if (!groups.length) return <Empty description={formatMessage({ id: 'noQuestions' })} />;
   return groups.map(group => (
     <div key={group.code || 'ungrouped'} className={style['dimension-block']}>
@@ -53,7 +56,13 @@ const ModelDetail = createWithRemoteLoader({
     const { formatMessage } = useIntl();
     const { id } = useParams();
     const api = apis.talentSaas.tenant.talentReview;
-    const { data: model } = useFetch(Object.assign({}, api.modelDetail, { params: { id } }));
+    const { data: model, isComplete: modelReady } = useFetch(Object.assign({}, api.modelDetail, { params: { id } }));
+    const { data: digitalData, isComplete: digitalReady } = useFetch(api.digitalList);
+    const digitalId = useMemo(() => {
+      const rows = digitalData?.pageData || [];
+      const preferred = rows.find(item => item.isDefault) || rows[0];
+      return preferred?.id ? String(preferred.id) : undefined;
+    }, [digitalData]);
     return guard(
       <Page
         title={
@@ -68,7 +77,11 @@ const ModelDetail = createWithRemoteLoader({
         }
         back
       >
-        {model ? (
+        {!modelReady ? (
+          <PageSpin />
+        ) : !model ? (
+          <Empty />
+        ) : (
           <div className={style['page']}>
             <Alert type="info" showIcon message={formatMessage({ id: 'modelReadonlyTip' })} />
             <SectionCard title={formatMessage({ id: 'modelDescription' })}>
@@ -78,11 +91,15 @@ const ModelDetail = createWithRemoteLoader({
               </div>
             </SectionCard>
             <SectionCard title={formatMessage({ id: 'modelQuestions' })}>
-              <QuestionList api={api.modelQuestions} model={model} />
+              {!digitalReady ? (
+                <PageSpin padding={24} />
+              ) : !digitalId ? (
+                <Empty description={formatMessage({ id: 'digitalRequired' })} />
+              ) : (
+                <QuestionList key={digitalId} api={api.modelQuestions} model={model} digitalId={digitalId} />
+              )}
             </SectionCard>
           </div>
-        ) : (
-          <Spin style={{ display: 'block', padding: 80 }} />
         )}
       </Page>
     );

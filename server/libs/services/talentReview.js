@@ -2,6 +2,8 @@ const fp = require('fastify-plugin');
 const pick = require('lodash/pick');
 const { getApiBase, openApiRequest } = require('../utils/aiInterviewOpenApi');
 const { assertInviteExpiresWithinProject } = require('../utils/invite-expires');
+const { parsePerformanceExcel } = require('../utils/parse-performance-excel');
+const { buildPerformanceTemplate, buildOrgPathMap } = require('../utils/build-performance-template');
 const SCENE = 'talentReview';
 const PROJECT_FETCH_LIMIT = 200;
 // 与 OpenAPI MANUAL_ROLES 对齐：独立 hr，不把原下级改名为 HR。报告契约仍只有 superior/peer/hr 槽，本仓不编造下级槽或覆盖下级数据。
@@ -60,11 +62,12 @@ module.exports = fp(async (fastify, options) => {
     return openApiRequest(credentials, pathname, requestOptions);
   };
 
-  /** client/digital/list 的 id 是客户-数字人关联 id，真正的数字人 id 是 digitalId */
+  /** 优先取客户默认数字人；列表已按 isDefault 前置 */
   const defaultDigitalId = async tenantId => {
-    const digitals = await request(tenantId, 'client/digital/list', { query: { perPage: 1, currentPage: 1 } });
-    const row = digitals?.pageData?.[0];
-    return row?.digitalId || row?.digital?.id;
+    const digitals = await request(tenantId, 'client/digital/list', { query: { perPage: 100, currentPage: 1 } });
+    const rows = digitals?.pageData || [];
+    const preferred = rows.find(row => row.isDefault) || rows[0];
+    return preferred?.digitalId || preferred?.digital?.id;
   };
 
   const fetchDashboard = async (tenantId, query) => {
@@ -169,7 +172,7 @@ module.exports = fp(async (fastify, options) => {
   };
 
   /** 「盘点信息」与「评估设置」可改的 setting 字段；其余（对象信息、盘点维度）仅客户端创建的项目可改 */
-  const ADMIN_EDITABLE_SETTING = ['owner', 'enableManualScore', 'scoreSourceWeight', 'manualRoleWeight', 'nineSquareGrid'];
+  const ADMIN_EDITABLE_SETTING = ['owner', 'options', 'enableManualScore', 'scoreSourceWeight', 'manualRoleWeight', 'nineSquareGrid'];
 
   /** 仅草稿（closed）可编辑；admin 创建的项目只改盘点信息与评估设置，不改对象信息、维度与题目 */
   const projectSave = async ({ tenantId, data }) => {
@@ -182,7 +185,9 @@ module.exports = fp(async (fastify, options) => {
       throw new Error('仅草稿项目可以编辑');
     }
     const editable = project.sourceType === 'client';
-    const nextSetting = editable ? setting : pick(setting, ADMIN_EDITABLE_SETTING);
+    const nextSetting = editable ? Object.assign({}, setting) : pick(setting, ADMIN_EDITABLE_SETTING);
+    // options 与已有合并，避免整对象覆盖冲掉其它扩展字段
+    nextSetting.options = Object.assign({}, project.setting?.options || {}, setting.options || {});
     const body = Object.assign(pick(data, ['name', 'language', 'description', 'startTime', 'endTime']), { id, setting: nextSetting });
     if (editable && questionModelId) {
       body.questionModelId = questionModelId;
@@ -191,6 +196,8 @@ module.exports = fp(async (fastify, options) => {
     if (editable && Array.isArray(questions)) {
       await syncQuestions({ tenantId, projectId: id, questions, setting: nextSetting });
     }
+    // 与 projectCreate 一致：草稿保存完成后开启，列表才从「草稿」变为「进行中」
+    await projectStatus({ tenantId, id, status: 'open' });
     return result;
   };
 
@@ -208,27 +215,55 @@ module.exports = fp(async (fastify, options) => {
 
   const modelDetail = ({ tenantId, id }) => request(tenantId, 'client/question-model/detail', { query: { id } });
 
-  /** 选题：返回题目及其在当前数字人下的 questionDigital，提交时用 questionDigital id */
-  const modelQuestions = async ({ tenantId, questionModelId, language, digitalId: projectDigitalId }) => {
-    const digitalId = projectDigitalId || (await defaultDigitalId(tenantId));
+  /** 客户已分配数字人列表（选题前先选数字人；含 isDefault） */
+  const digitalList = async ({ tenantId }) => {
+    const result = await request(tenantId, 'client/digital/list', { query: { perPage: 100, currentPage: 1 } });
+    return {
+      pageData: (result?.pageData || [])
+        .map(row => {
+          const id = row.digitalId || row.digital?.id;
+          if (!id) {
+            return null;
+          }
+          return {
+            id: String(id),
+            name: row.digital?.name || row.name || String(id),
+            language: row.digital?.language || row.language || null,
+            cover: row.digital?.cover || row.cover || null,
+            isDefault: !!row.isDefault
+          };
+        })
+        .filter(Boolean)
+    };
+  };
+
+  /** 选题：必须先传 digitalId，只返回该数字人已转换的题目 */
+  const modelQuestions = async ({ tenantId, questionModelId, language, digitalId }) => {
+    if (!digitalId) {
+      throw Object.assign(new Error('请先选择数字人'), { statusCode: 400 });
+    }
     const result = await request(tenantId, 'client/question-model/digital-list', {
       query: {
         questionModelId,
         perPage: 200,
         currentPage: 1,
-        filter: Object.assign({ scene: SCENE }, digitalId ? { digitalId } : {}, language ? { language } : {})
+        filter: Object.assign({ scene: SCENE, digitalId: String(digitalId) }, language ? { language } : {})
       }
     });
     return {
-      digitalId,
-      pageData: (result?.pageData || []).map(item => ({
-        id: item.id,
-        title: item.title,
-        answerType: item.answerType,
-        language: item.language,
-        groups: item.groups || [],
-        questionDigitalId: item.questionDigitals?.[0]?.id || null
-      }))
+      digitalId: String(digitalId),
+      pageData: (result?.pageData || []).map(item => {
+        const digitals = item.questionDigitals || [];
+        const matched = digitals.find(d => String(d.digitalId || d.digital?.id || '') === String(digitalId));
+        return {
+          id: item.id,
+          title: item.title,
+          answerType: item.answerType,
+          language: item.language,
+          groups: item.groups || [],
+          questionDigitalId: matched?.id || digitals[0]?.id || null
+        };
+      })
     };
   };
 
@@ -370,14 +405,39 @@ module.exports = fp(async (fastify, options) => {
     return result;
   };
 
+  /** 项目已到开始时间（无 startTime 视为已开始） */
+  const hasProjectStarted = project => {
+    if (!project?.startTime) return true;
+    const start = new Date(project.startTime).getTime();
+    return !Number.isNaN(start) && Date.now() >= start;
+  };
+
   /**
-   * 发送邀请：把选中员工与评估人同步进盘点组织 → 邀请参与人 → 按需发送人工评估邀请
+   * 发送邀请：把选中员工与评估人同步进盘点组织 → 邀请参与人 → 按需发送/保存人工评估邀请
+   * - 已开始：立即 batch-invite（发通知）+ send-batch
+   * - 未开始：仍落库 batch-invite（flowup 延后到 startTime 发通知）+ save-batch；到点后由 flowup 补发评估邀请
    * evaluators: { [employeeId]: { superior, peer, hr } }，值为员工 id
    */
-  const invite = async ({ tenantId, id, employeeIds = [], evaluators = {}, expires, needNotice = true }) => {
+  const invite = async ({ tenantId, id, employeeIds = [], evaluators = {}, expires, needNotice = true, contact, contactDetails }) => {
     const project = await projectDetail({ tenantId, id });
     assertInviteExpiresWithinProject({ expires, project });
 
+    const contactName = contact == null ? undefined : String(contact).trim();
+    const contactInfo = contactDetails == null ? undefined : String(contactDetails).trim();
+    if (contactName !== undefined || contactInfo !== undefined) {
+      await request(tenantId, 'client/project/save', {
+        method: 'POST',
+        body: {
+          id,
+          setting: {
+            contact: contactName || '',
+            contactDetails: contactInfo || ''
+          }
+        }
+      });
+    }
+
+    const started = hasProjectStarted(project);
     const { participantIds, memberIdOf } = await syncOrgMembers({ tenantId, id, employeeIds, evaluators });
     const memberIds = participantIds.map(memberIdOf).filter(Boolean);
     await request(tenantId, 'project/org/batch-invite', {
@@ -385,14 +445,22 @@ module.exports = fp(async (fastify, options) => {
       body: Object.assign({ id, memberIds, needNotice }, expires ? { expires } : {})
     });
 
-    const result = { invited: memberIds.length, scoreInvited: 0, errors: [] };
+    const result = {
+      invited: memberIds.length,
+      scoreInvited: 0,
+      errors: [],
+      deferred: !started,
+      scheduledAt: !started && project.startTime ? project.startTime : null
+    };
     if (!project?.setting?.enableManualScore) {
       return result;
     }
     const preview = await request(tenantId, 'project/manual-score-invite-preview-batch', { method: 'POST', body: { memberIds } });
     const scoreItems = buildScoreItems({ participantIds, memberIdOf, evaluators, preview, result });
     if (scoreItems.length) {
-      await request(tenantId, 'project/manual-score-invite-send-batch', {
+      // 未开始只保存评价人；到点随参与人首封邀请一并补发
+      const scoreApi = started ? 'project/manual-score-invite-send-batch' : 'project/manual-score-invite-save-batch';
+      await request(tenantId, scoreApi, {
         method: 'POST',
         body: { items: scoreItems, scoredRolePolicy: 'ignore' }
       });
@@ -407,6 +475,20 @@ module.exports = fp(async (fastify, options) => {
     return request(tenantId, 'project/org/batch-invite', {
       method: 'POST',
       body: Object.assign({ id, memberIds: [memberId], needNotice: true }, expires ? { expires } : {})
+    });
+  };
+
+  /** 未开始项目可删除参与人（转 open-api org/batch-remove） */
+  const removeMember = async ({ tenantId, id, memberId }) => {
+    const project = await projectDetail({ tenantId, id });
+    const start = project?.startTime ? new Date(project.startTime).getTime() : NaN;
+    const notStarted = !Number.isNaN(start) && Date.now() < start;
+    if (!notStarted) {
+      throw Object.assign(new Error('仅未开始的项目可删除参与人'), { statusCode: 400 });
+    }
+    return request(tenantId, 'project/org/batch-remove', {
+      method: 'POST',
+      body: { id, memberIds: [String(memberId)] }
     });
   };
 
@@ -425,6 +507,100 @@ module.exports = fp(async (fastify, options) => {
     return request(tenantId, 'project/manual-score-invite-resend', { method: 'POST', body: { memberId, role } });
   };
 
+  /** saas 解析 Excel，再把 rows 交给 flowup performance-import */
+  const resolvePerformanceRows = ({ file, scoreScale }) => {
+    const contentBase64 = file?.contentBase64;
+    if (!contentBase64) {
+      throw Object.assign(new Error('请上传绩效 Excel 文件'), { statusCode: 400 });
+    }
+    try {
+      return parsePerformanceExcel(contentBase64, scoreScale);
+    } catch (e) {
+      throw Object.assign(e, { statusCode: e.statusCode || 400 });
+    }
+  };
+
+  const performanceUpload = async ({ tenantId, id, file, scoreScale }) => {
+    const parsed = resolvePerformanceRows({ file, scoreScale });
+    return request(tenantId, 'project/performance-import', {
+      method: 'POST',
+      body: { id, rows: parsed.rows, scoreScale: parsed.scoreScale }
+    });
+  };
+
+  const performanceUploadPreview = async ({ tenantId, id, file, scoreScale }) => {
+    const parsed = resolvePerformanceRows({ file, scoreScale });
+    // 创建项目尚未有 id：仅返回本地解析结果供前端预览
+    if (!id) {
+      return {
+        rows: parsed.rows,
+        scoreScale: parsed.scoreScale,
+        totalCount: parsed.rows.length
+      };
+    }
+    const preview = await request(tenantId, 'project/performance-import-preview', {
+      method: 'POST',
+      body: { id, rows: parsed.rows, scoreScale: parsed.scoreScale }
+    });
+    return Object.assign({}, preview, {
+      rows: parsed.rows,
+      scoreScale: parsed.scoreScale,
+      totalCount: preview?.totalCount ?? parsed.rows.length
+    });
+  };
+
+  /** 有 id：按盘点组织已添加成员预填行；无 id：空白可填行模版（不依赖 flowup 文件流） */
+  const exportPerformanceTemplate = async ({ tenantId, id, scoreScale, locale }) => {
+    let scale = scoreScale;
+    let lang = locale;
+    let members = [];
+    let getPath = () => '';
+
+    if (id) {
+      const [project, orgData] = await Promise.all([projectDetail({ tenantId, id }), projectOrg({ tenantId, id })]);
+      if (project?.setting?.enablePerformance === false) {
+        throw Object.assign(new Error('项目未开启绩效'), { statusCode: 400 });
+      }
+      if (scale == null || String(scale).trim() === '') {
+        scale = project?.setting?.scoreScale || '100';
+      }
+      if (!lang) {
+        lang = project?.language;
+      }
+      const pageData = orgData?.pageData || [];
+      const orgs = pageData.filter(item => item.nodeType === 'org');
+      getPath = buildOrgPathMap(orgs);
+      members = pageData
+        .filter(item => item.nodeType === 'member')
+        .map(item => ({
+          employeeNo: item.employeeNo || '',
+          name: item.name || '',
+          organizationId: item.organizationId,
+          position: item.position || '',
+          tenure: item.tenure || item.companyTenure || ''
+        }));
+    }
+
+    return buildPerformanceTemplate({ scale, locale: lang, members, getPath });
+  };
+
+  const performanceList = ({ tenantId, id }) => request(tenantId, 'project/performance-list', { query: { id } });
+
+  /** 单人修改绩效总分（转 open-api performance-save） */
+  const performanceSave = async ({ tenantId, id, memberId, totalScore, scoreScale }) => {
+    const project = await projectDetail({ tenantId, id });
+    if (project?.setting?.enablePerformance === false) {
+      throw Object.assign(new Error('项目未开启绩效'), { statusCode: 400 });
+    }
+    return request(tenantId, 'project/performance-save', {
+      method: 'POST',
+      body: Object.assign(
+        { id, memberId: String(memberId), totalScore },
+        scoreScale != null && scoreScale !== '' ? { scoreScale: String(scoreScale) } : {}
+      )
+    });
+  };
+
   Object.assign(fastify[options.name].services, {
     talentReview: {
       projectList,
@@ -437,11 +613,18 @@ module.exports = fp(async (fastify, options) => {
       modelList,
       modelDetail,
       modelQuestions,
+      digitalList,
       orgSource,
       invite,
       saveEvaluators,
+      performanceUpload,
+      performanceUploadPreview,
+      exportPerformanceTemplate,
+      performanceList,
+      performanceSave,
       resendMember,
       resendEvaluator,
+      removeMember,
       interviewReport
     }
   });

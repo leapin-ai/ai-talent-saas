@@ -149,6 +149,10 @@ const getApis = options => {
             url: `${prefix}/tenant/talent-review/project/resend-evaluator`,
             method: 'POST'
           },
+          removeMember: {
+            url: `${prefix}/tenant/talent-review/project/remove-member`,
+            method: 'POST'
+          },
           modelList: {
             url: `${prefix}/tenant/talent-review/model/list`,
             method: 'GET'
@@ -161,9 +165,33 @@ const getApis = options => {
             url: `${prefix}/tenant/talent-review/model/questions`,
             method: 'GET'
           },
+          digitalList: {
+            url: `${prefix}/tenant/talent-review/digital/list`,
+            method: 'GET'
+          },
           orgSource: {
             url: `${prefix}/tenant/talent-review/org-source`,
             method: 'GET'
+          },
+          performanceUpload: {
+            url: `${prefix}/tenant/talent-review/project/performance-upload`,
+            method: 'POST'
+          },
+          performanceUploadPreview: {
+            url: `${prefix}/tenant/talent-review/project/performance-upload-preview`,
+            method: 'POST'
+          },
+          exportPerformanceTemplate: {
+            url: `${prefix}/tenant/talent-review/project/export-performance-template`,
+            method: 'GET'
+          },
+          performanceList: {
+            url: `${prefix}/tenant/talent-review/project/performance-list`,
+            method: 'GET'
+          },
+          performanceSave: {
+            url: `${prefix}/tenant/talent-review/project/performance-save`,
+            method: 'POST'
           }
         },
         sendOrgMessage: {

@@ -100,3 +100,4 @@ export const SectionCard = ({ icon, title, extra, children, className, flat }) =
     {children}
   </div>
 );
+

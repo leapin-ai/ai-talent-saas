@@ -1314,16 +1314,19 @@ module.exports = fp(async (fastify, options) => {
     const positions = positionIds.length
       ? await models.position.findAll({
           where: { tenantId, id: { [Op.in]: positionIds } },
-          attributes: ['id', 'tenantOrgId']
+          attributes: ['id', 'name', 'tenantOrgId']
         })
       : [];
     const positionOrgMap = buildPositionOrgMap(positions);
+    const positionNameById = new Map(positions.map(item => [String(item.id), item.name || '']));
     return {
       orgs: orgList,
       employees: employees
         .filter(item => !['RESIGN', 'RETIRE'].includes(item.status))
         .map(item => {
           const plain = item.toJSON ? item.toJSON() : item;
+          const positionId = resolvePositionId(get(plain, 'options.position'));
+          const positionName = (positionId && positionNameById.get(String(positionId))) || pickPositionName(plain.options?.position);
           return {
             id: String(plain.id),
             name: plain.name,
@@ -1332,7 +1335,8 @@ module.exports = fp(async (fastify, options) => {
             tenantOrgIds: plain.tenantOrgIds,
             orgId: assignEmployeeOrgId(plain, { orgs: orgList, positionOrgMap }),
             tenantUserId: plain.tenantUserId != null && plain.tenantUserId !== '' ? String(plain.tenantUserId) : null,
-            position: pickPositionName(plain.options?.position)
+            position: positionName || '',
+            positionId: positionId || null
           };
         })
     };

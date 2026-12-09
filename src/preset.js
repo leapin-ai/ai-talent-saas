@@ -1,6 +1,6 @@
 import React from 'react';
 import { preset as fetchPreset } from '@kne/react-fetch';
-import { Empty, Spin, message } from 'antd';
+import { Empty, message } from 'antd';
 import { preset as remoteLoaderPreset, loadModule } from '@kne/remote-loader';
 import { preset as boxPreset } from '@kne/react-box';
 import createAjax from '@kne/axios-fetch';
@@ -13,6 +13,7 @@ import ensureSlash from '@kne/ensure-slash';
 import TenantUserPlugin, { personalCard, getUserListColumns, enhanceUserData, getUserListActions } from '@components/TenantUserPlugin';
 import reactBoxCardPreset from './commons/reactBoxCardThemes';
 import { normalizeOidcClientLogout, setOidcClient } from './commons/oidcClient';
+import PageSpin from './commons/PageSpin';
 import '@kne/react-box/dist/index.css';
 import './locale/registerRemoteMessages';
 
@@ -57,7 +58,7 @@ export const globalInit = async () => {
     //url: 'http://localhost:3001',
     //tpl: '{{url}}',
     remote: 'components-core',
-    defaultVersion: '0.7.12'
+    defaultVersion: '0.7.14'
   };
   remoteLoaderPreset({
     fallback: null,
@@ -143,17 +144,7 @@ export const globalInit = async () => {
 
   fetchPreset({
     ajax,
-    loading: (
-      <Spin
-        delay={500}
-        style={{
-          position: 'absolute',
-          left: '50%',
-          padding: '10px',
-          transform: 'translateX(-50%)'
-        }}
-      />
-    ),
+    loading: <PageSpin delay={500} />,
     error: null,
     empty: <Empty />,
     transformResponse: response => {

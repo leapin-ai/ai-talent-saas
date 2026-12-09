@@ -42,6 +42,7 @@ module.exports = fp(async (fastify, options) => {
             endTime: { type: 'string' },
             authentication: { type: 'string' },
             maxCount: { type: 'number' },
+            digitalId: { type: 'string', description: '数字人 id' },
             questionModelId: { type: 'string' },
             setting: { type: 'object', additionalProperties: true },
             questions: {
@@ -55,7 +56,7 @@ module.exports = fp(async (fastify, options) => {
               }
             }
           },
-          required: ['name', 'questionModelId']
+          required: ['name', 'questionModelId', 'digitalId']
         }
       }
     },
@@ -167,11 +168,11 @@ module.exports = fp(async (fastify, options) => {
     {
       onRequest,
       schema: {
-        summary: '人才盘点-模型下可选题目',
+        summary: '人才盘点-模型下可选题目（须先选数字人）',
         query: {
           type: 'object',
           properties: { questionModelId: { type: 'string' }, language: { type: 'string' }, digitalId: { type: 'string' } },
-          required: ['questionModelId']
+          required: ['questionModelId', 'digitalId']
         }
       }
     },
@@ -179,6 +180,10 @@ module.exports = fp(async (fastify, options) => {
       return services.talentReview.modelQuestions(Object.assign({ tenantId: tenantIdOf(request) }, request.query));
     }
   );
+
+  fastify.get(`${base}/digital/list`, { onRequest, schema: { summary: '人才盘点-可选数字人列表' } }, async request => {
+    return services.talentReview.digitalList({ tenantId: tenantIdOf(request) });
+  });
 
   fastify.get(`${base}/org-source`, { onRequest, schema: { summary: '人才盘点-本租户组织与员工（邀请选人）' } }, async request => {
     return services.talentReview.orgSource({ tenantId: tenantIdOf(request) });
@@ -219,7 +224,9 @@ module.exports = fp(async (fastify, options) => {
             employeeIds: { type: 'array', items: { type: 'string' } },
             evaluators: { type: 'object', additionalProperties: true },
             expires: { type: 'string' },
-            needNotice: { type: 'boolean' }
+            needNotice: { type: 'boolean' },
+            contact: { type: 'string', description: '联系人' },
+            contactDetails: { type: 'string', description: '联系方式（电话/邮箱）' }
           },
           required: ['id', 'employeeIds']
         }
@@ -263,6 +270,138 @@ module.exports = fp(async (fastify, options) => {
     },
     async request => {
       return services.talentReview.resendEvaluator(Object.assign({ tenantId: tenantIdOf(request) }, request.body));
+    }
+  );
+
+  fastify.post(
+    `${base}/project/remove-member`,
+    {
+      onRequest,
+      schema: {
+        summary: '人才盘点-删除参与人（仅未开始项目）',
+        body: {
+          type: 'object',
+          properties: { id: { type: 'string' }, memberId: { type: 'string' } },
+          required: ['id', 'memberId']
+        }
+      }
+    },
+    async request => {
+      return services.talentReview.removeMember(Object.assign({ tenantId: tenantIdOf(request) }, request.body));
+    }
+  );
+
+  const performanceFileBody = {
+    type: 'object',
+    required: ['id', 'file'],
+    properties: {
+      id: { type: 'string', description: '项目 id' },
+      file: {
+        type: 'object',
+        additionalProperties: true,
+        description: 'Excel：{ contentBase64, filename? }'
+      },
+      scoreScale: { type: 'string', description: '5 或 100' }
+    }
+  };
+
+  const performancePreviewBody = {
+    type: 'object',
+    required: ['file'],
+    properties: {
+      id: { type: 'string', description: '项目 id（可选；创建前仅本地解析预览）' },
+      file: {
+        type: 'object',
+        additionalProperties: true,
+        description: 'Excel：{ contentBase64, filename? }'
+      },
+      scoreScale: { type: 'string', description: '5 或 100' }
+    }
+  };
+
+  fastify.post(
+    `${base}/project/performance-upload-preview`,
+    {
+      onRequest,
+      schema: {
+        summary: '人才盘点-预览绩效 Excel（不落库）',
+        body: performancePreviewBody
+      }
+    },
+    async request => {
+      return services.talentReview.performanceUploadPreview(Object.assign({ tenantId: tenantIdOf(request) }, request.body));
+    }
+  );
+
+  fastify.post(
+    `${base}/project/performance-upload`,
+    {
+      onRequest,
+      schema: {
+        summary: '人才盘点-导入绩效 Excel',
+        body: performanceFileBody
+      }
+    },
+    async request => {
+      return services.talentReview.performanceUpload(Object.assign({ tenantId: tenantIdOf(request) }, request.body));
+    }
+  );
+
+  fastify.get(
+    `${base}/project/export-performance-template`,
+    {
+      onRequest,
+      schema: {
+        summary: '人才盘点-下载绩效上传模版（base64；无 id 时空白模版）',
+        query: {
+          type: 'object',
+          properties: {
+            id: { type: 'string' },
+            scoreScale: { type: 'string' },
+            locale: { type: 'string' }
+          }
+        }
+      }
+    },
+    async request => {
+      return services.talentReview.exportPerformanceTemplate(Object.assign({ tenantId: tenantIdOf(request) }, request.query));
+    }
+  );
+
+  fastify.get(
+    `${base}/project/performance-list`,
+    {
+      onRequest,
+      schema: {
+        summary: '人才盘点-项目已导入绩效列表',
+        query: idQuery
+      }
+    },
+    async request => {
+      return services.talentReview.performanceList({ tenantId: tenantIdOf(request), id: request.query.id });
+    }
+  );
+
+  fastify.post(
+    `${base}/project/performance-save`,
+    {
+      onRequest,
+      schema: {
+        summary: '人才盘点-单人修改绩效',
+        body: {
+          type: 'object',
+          required: ['id', 'memberId', 'totalScore'],
+          properties: {
+            id: { type: 'string' },
+            memberId: { type: 'string' },
+            totalScore: { anyOf: [{ type: 'number' }, { type: 'string' }] },
+            scoreScale: { type: 'string' }
+          }
+        }
+      }
+    },
+    async request => {
+      return services.talentReview.performanceSave(Object.assign({ tenantId: tenantIdOf(request) }, request.body));
     }
   );
 });
