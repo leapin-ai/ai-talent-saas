@@ -1,5 +1,5 @@
 import { useParams } from 'react-router-dom';
-import { Button, Empty, Flex, Spin, Tooltip } from 'antd';
+import { Button, Empty, Flex, Tooltip } from 'antd';
 import { createWithRemoteLoader } from '@kne/remote-loader';
 import { useIntl } from '@kne/react-intl';
 import { useFetch } from '@kne/react-fetch';
@@ -8,6 +8,7 @@ import get from 'lodash/get';
 import withLocale from './withLocale';
 import GridBoard from './GridBoard';
 import { getDimensionList, resolveCell } from './constants';
+import PageSpin from '../../commons/PageSpin';
 import style from './style.module.scss';
 
 const BAND_COLORS = { high: '#7fc97f', medium: '#4f6fd6', mid: '#4f6fd6', moderate: '#4f6fd6', low: '#e5615f' };
@@ -154,7 +155,7 @@ const Report = createWithRemoteLoader({
           </Tooltip>
         }
       >
-        {project && report ? <ReportView project={project} report={report} /> : <Spin style={{ display: 'block', padding: 80 }} />}
+        {project && report ? <ReportView project={project} report={report} /> : <PageSpin />}
       </Page>
     );
   })

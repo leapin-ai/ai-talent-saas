@@ -21,10 +21,12 @@ const InfoFields = createWithRemoteLoader({
 })(({ remoteModules, disabled }) => {
   const [FormInfo, usePreset, TenantUserSelect] = remoteModules;
   const { Input, TextArea, Select, DateRangePicker } = FormInfo.fields;
+  const { useOnChange } = FormInfo.hooks;
   const { ajax, apis } = usePreset();
   const { formatMessage } = useIntl();
   const req = rule => (disabled ? undefined : rule);
-  const rangePlaceholder = [formatMessage({ id: 'startDatePlaceholder' }), formatMessage({ id: 'endDatePlaceholder' })];
+  const projectTimePlaceholder = [formatMessage({ id: 'startDatePlaceholder' }), formatMessage({ id: 'endDatePlaceholder' })];
+  const reviewPeriodPlaceholder = [formatMessage({ id: 'reviewPeriodStartPlaceholder' }), formatMessage({ id: 'reviewPeriodEndPlaceholder' })];
 
   // 组织树人数必须与邀请同源（雇员），不能用 tenant.orgList 的租户用户 userCount
   const orgApi = useMemo(
@@ -43,14 +45,32 @@ const InfoFields = createWithRemoteLoader({
     [ajax, apis.talentSaas.tenant.talentReview.orgSource, formatMessage]
   );
 
+  // 不用 TenantUserSelect.Input（自带 object-output-value 会丢掉 name），保留 { id, name }
+  const OwnerSelect = props => {
+    const render = useOnChange(
+      Object.assign(
+        {
+          single: true,
+          isPopup: false,
+          allowClear: true,
+          orgApi,
+          userApi: apis.talentSaas.tenant.employee.selectPeople,
+          disabled,
+          placeholder: formatMessage({ id: 'select' })
+        },
+        props
+      )
+    );
+    return render(TenantUserSelect.Field);
+  };
+
   return (
     <Flex vertical gap={24} className={classnames(style['info-form'], style['info-flat'])}>
       <FormInfo
         title={<SectionTitle icon={<ProfileOutlined />}>{formatMessage({ id: 'projectBasicInfo' })}</SectionTitle>}
         column={2}
         list={[
-          <Input name="name" label={formatMessage({ id: 'reviewName' })} rule={req('REQ LEN-0-100')} placeholder={formatMessage({ id: 'projectNamePlaceholder' })} disabled={disabled} block />,
-          <DateRangePicker name="period" label={formatMessage({ id: 'reviewPeriod' })} rule={req('REQ')} placeholder={rangePlaceholder} disabled={disabled} block />,
+          <Input name="name" label={formatMessage({ id: 'reviewName' })} rule={req('REQ LEN-0-100')} placeholder={formatMessage({ id: 'projectNamePlaceholder' })} disabled={disabled} />,
           <Select
             name="language"
             label={formatMessage({ id: 'language' })}
@@ -59,17 +79,22 @@ const InfoFields = createWithRemoteLoader({
             options={LANGUAGES.map(item => ({ value: item.value, label: formatMessage({ id: item.labelId }) }))}
             disabled={disabled}
           />,
-          <TenantUserSelect.Input
-            name="owner"
-            label={formatMessage({ id: 'projectOwner' })}
-            single
-            isPopup={false}
-            allowClear
-            placeholder={formatMessage({ id: 'select' })}
-            orgApi={orgApi}
-            userApi={apis.talentSaas.tenant.employee.selectPeople}
+          <DateRangePicker
+            name="period"
+            label={formatMessage({ id: 'projectTime' })}
+            tips={formatMessage({ id: 'projectTimeTip' })}
+            rule={req('REQ')}
+            placeholder={projectTimePlaceholder}
             disabled={disabled}
-          />
+          />,
+          <DateRangePicker
+            name="reviewPeriod"
+            label={formatMessage({ id: 'reviewPeriod' })}
+            tips={formatMessage({ id: 'reviewPeriodTip' })}
+            placeholder={reviewPeriodPlaceholder}
+            disabled={disabled}
+          />,
+          <OwnerSelect name="owner" label={formatMessage({ id: 'projectOwner' })} block />
         ]}
       />
       <FormInfo

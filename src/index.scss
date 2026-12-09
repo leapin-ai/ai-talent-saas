@@ -1,3 +1,11 @@
+/*
+ * 空 Spin（无嵌套内容）默认贴左；页面级 display:block 时水平居中。
+ * 嵌套 loading（.ant-spin-nested-loading）不改，避免影响按钮/局部 Spin。
+ */
+.ant-spin.ant-spin-spinning:not(.ant-spin-nested-loading) {
+  text-align: center;
+}
+
 body {
   * {
     box-sizing: border-box;

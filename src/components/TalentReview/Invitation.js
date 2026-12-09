@@ -1,20 +1,23 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { App, Button, Flex, Modal, Spin } from 'antd';
-import { EditOutlined, UserAddOutlined } from '@ant-design/icons';
+import { App, Button, Flex } from 'antd';
+import { EditOutlined } from '@ant-design/icons';
 import { createWithRemoteLoader } from '@kne/remote-loader';
 import { useIntl } from '@kne/react-intl';
 import { useFetch } from '@kne/react-fetch';
 import { Page } from '@kne/system-layout';
 import dayjs from 'dayjs';
+import get from 'lodash/get';
 import withLocale from './withLocale';
 import { StepBar } from './common';
+import { MANUAL_ROLES, ROLE_MESSAGE_ID } from './constants';
 import { useApiAction } from './useApiAction';
 import { defaultInviteExpires, disableInviteExpiresDate, isInviteExpiresInvalid } from './inviteExpires';
 import { createEmployeeOrgApi, employeeIdFromSelectValue, selectValueFromEmployeeId } from './employeeOrgSelect';
+import PageSpin from '../../commons/PageSpin';
 import style from './style.module.scss';
 
-/** 默认上级：沿组织链找负责人（跳过本人）；默认同级：同组织第一位其他员工 */
+/** 默认上级：沿组织链找负责人（跳过本人）；默认同级：同组织随机一位其他员工；HR 默认空 */
 const defaultEvaluators = (employee, { orgMap, employees, byTenantUser }) => {
   let superior;
   let org = employee.orgId ? orgMap.get(employee.orgId) : null;
@@ -28,45 +31,9 @@ const defaultEvaluators = (employee, { orgMap, employees, byTenantUser }) => {
     }
     org = org.parentId ? orgMap.get(org.parentId) : null;
   }
-  const peer = employees.find(item => item.id !== employee.id && item.id !== superior && item.orgId && item.orgId === employee.orgId)?.id;
+  const peers = employees.filter(item => item.id !== employee.id && item.id !== superior && item.orgId && item.orgId === employee.orgId);
+  const peer = peers.length ? peers[Math.floor(Math.random() * peers.length)].id : undefined;
   return { superior, peer };
-};
-
-const EvaluatorModal = ({ value, onCancel, onOk, TenantUserSelect, orgApi, userApi, employees }) => {
-  const { formatMessage } = useIntl();
-  const [superior, setSuperior] = useState(value?.superior);
-  const [peer, setPeer] = useState(value?.peer);
-  const [hr, setHr] = useState(value?.hr);
-  const renderField = (roleValue, onChange) => (
-    <TenantUserSelect.Input.Field
-      value={selectValueFromEmployeeId(roleValue, employees)}
-      onChange={next => onChange(employeeIdFromSelectValue(next))}
-      single
-      allowClear
-      isPopup={false}
-      placeholder={formatMessage({ id: 'selectFromOrgTree' })}
-      orgApi={orgApi}
-      userApi={userApi}
-    />
-  );
-  return (
-    <Modal open title={formatMessage({ id: 'modifyEvaluator' })} okText={formatMessage({ id: 'save' })} cancelText={formatMessage({ id: 'cancel' })} onCancel={onCancel} onOk={() => onOk({ superior, peer, hr })} width={520} destroyOnHidden>
-      <Flex vertical gap={16}>
-        <div>
-          <div style={{ marginBottom: 8 }}>{formatMessage({ id: 'superior' })}</div>
-          {renderField(superior, setSuperior)}
-        </div>
-        <div>
-          <div style={{ marginBottom: 8 }}>{formatMessage({ id: 'peers' })}</div>
-          {renderField(peer, setPeer)}
-        </div>
-        <div>
-          <div style={{ marginBottom: 8 }}>{formatMessage({ id: 'hr' })}</div>
-          {renderField(hr, setHr)}
-        </div>
-      </Flex>
-    </Modal>
-  );
 };
 
 const normalizeSelectList = value => {
@@ -76,7 +43,82 @@ const normalizeSelectList = value => {
   return Array.isArray(value) ? value : [value];
 };
 
-const InvitationInner = ({ FormInfo, TenantUserSelect, project, source, baseUrl, usePreset }) => {
+const roleWeightOf = (project, role) => Number(get(project, `setting.manualRoleWeight.${role}`)) || 0;
+
+/** 项目已有参与人 → 雇员 id（与 TenantUserSelect / selectPeople 的 id 对齐） */
+const existingParticipantEmployeeIds = (pageData, employees = []) => {
+  const empById = new Map((employees || []).map(item => [String(item.id), item]));
+  const ids = new Set();
+  (pageData || [])
+    .filter(item => item.nodeType === 'member')
+    .forEach(member => {
+      const byNo = member.employeeNo != null && member.employeeNo !== '' ? String(member.employeeNo) : '';
+      if (byNo && empById.has(byNo)) {
+        ids.add(byNo);
+        return;
+      }
+      const email = member.email ? String(member.email).toLowerCase() : '';
+      if (email) {
+        const hit = (employees || []).find(item => item.email && String(item.email).toLowerCase() === email);
+        if (hit) {
+          ids.add(String(hit.id));
+          return;
+        }
+      }
+      const phone = member.phone ? String(member.phone) : '';
+      if (phone) {
+        const hit = (employees || []).find(item => item.phone && String(item.phone) === phone);
+        if (hit) ids.add(String(hit.id));
+      }
+    });
+  return [...ids];
+};
+
+/** 批量选择评估人；仅展示权重大于 0 的角色，确认时空值不覆盖 */
+const BatchEvaluatorModal = createWithRemoteLoader({
+  modules: ['components-core:Modal']
+})(({ remoteModules, roles, TenantUserSelect, orgApi, userApi, employees, onCancel, onOk }) => {
+  const [Modal] = remoteModules;
+  const { formatMessage } = useIntl();
+  const [values, setValues] = useState({});
+  const setRole = (role, next) => setValues(current => Object.assign({}, current, { [role]: next }));
+  return (
+    <Modal
+      open
+      title={formatMessage({ id: 'batchSelectEvaluators' })}
+      confirmText={formatMessage({ id: 'save' })}
+      cancelText={formatMessage({ id: 'cancel' })}
+      onClose={onCancel}
+      onConfirm={() => {
+        const patch = {};
+        roles.forEach(role => {
+          if (values[role]) patch[role] = values[role];
+        });
+        onOk(patch);
+      }}
+    >
+      <Flex vertical gap={16}>
+        {roles.map(role => (
+          <div key={role}>
+            <div style={{ marginBottom: 8 }}>{formatMessage({ id: ROLE_MESSAGE_ID[role] })}</div>
+            <TenantUserSelect.Input.Field
+              value={selectValueFromEmployeeId(values[role], employees)}
+              onChange={next => setRole(role, employeeIdFromSelectValue(next))}
+              single
+              allowClear
+              isPopup={false}
+              placeholder={formatMessage({ id: 'selectFromOrgTree' })}
+              orgApi={orgApi}
+              userApi={userApi}
+            />
+          </div>
+        ))}
+      </Flex>
+    </Modal>
+  );
+});
+
+const InvitationInner = ({ FormInfo, TenantUserSelect, Table, project, source, existingMemberPageData, baseUrl, usePreset }) => {
   const { Form, SubmitButton, fields } = FormInfo;
   const { Input, DatePicker } = fields;
   const { formatMessage } = useIntl();
@@ -87,7 +129,22 @@ const InvitationInner = ({ FormInfo, TenantUserSelect, project, source, baseUrl,
   const [step, setStep] = useState(0);
   const [selectedValue, setSelectedValue] = useState([]);
   const [overrides, setOverrides] = useState({});
-  const [editing, setEditing] = useState(null);
+  const [batchOpen, setBatchOpen] = useState(false);
+
+  const enableManual = !!project.setting?.enableManualScore;
+  const activeRoles = useMemo(() => (enableManual ? MANUAL_ROLES.filter(role => roleWeightOf(project, role) > 0) : []), [enableManual, project]);
+  const stepItems = useMemo(() => {
+    const items = [formatMessage({ id: 'selectParticipants' })];
+    if (enableManual) {
+      items.push(formatMessage({ id: 'selectEvaluators' }));
+    }
+    items.push(formatMessage({ id: 'invitationSetting' }));
+    return items;
+  }, [enableManual, formatMessage]);
+  const lastStep = stepItems.length - 1;
+  const isSelectStep = step === 0;
+  const isEvaluatorStep = enableManual && step === 1;
+  const isInviteStep = step === lastStep;
 
   const employees = useMemo(() => source.employees || [], [source.employees]);
   const context = useMemo(
@@ -109,6 +166,10 @@ const InvitationInner = ({ FormInfo, TenantUserSelect, project, source, baseUrl,
     [source.orgs, employees, formatMessage]
   );
   const employeeUserApi = apis.talentSaas.tenant.employee.selectPeople;
+  const disabledParticipantIds = useMemo(
+    () => existingParticipantEmployeeIds(existingMemberPageData, employees),
+    [existingMemberPageData, employees]
+  );
 
   const selectedIds = useMemo(
     () =>
@@ -117,35 +178,56 @@ const InvitationInner = ({ FormInfo, TenantUserSelect, project, source, baseUrl,
         .filter(id => empMap.has(id)),
     [selectedValue, empMap]
   );
+  const selectedIdsKey = selectedIds.join(',');
   const selected = selectedIds.map(id => empMap.get(id)).filter(Boolean);
-  const evaluatorsOf = emp => Object.assign({}, defaultEvaluators(emp, context), overrides[emp.id]);
 
-  const evaluatorPayload = () => selected.reduce((result, emp) => Object.assign(result, { [emp.id]: evaluatorsOf(emp) }), {});
-
-  const openModifyEvaluators = () => {
-    if (!selected.length) {
-      message.error(formatMessage({ id: 'participantsRequired' }));
-      return;
-    }
-    setEditing(selected.length === 1 ? evaluatorsOf(selected[0]) : {});
-  };
-
-  const saveEvaluators = async () => {
-    if (!selected.length) {
-      message.error(formatMessage({ id: 'participantsRequired' }));
-      return;
-    }
-    const result = await run(apis.talentSaas.tenant.talentReview.saveEvaluators, {
-      id: project.id,
-      employeeIds: selected.map(item => item.id),
-      evaluators: evaluatorPayload()
+  // 仅给新选中的人填默认评估人（平级随机一次后写入 overrides，避免重渲染抖动）
+  useEffect(() => {
+    setOverrides(current => {
+      let changed = false;
+      const next = {};
+      selectedIds.forEach(id => {
+        if (current[id]) {
+          next[id] = current[id];
+          return;
+        }
+        const emp = empMap.get(id);
+        if (!emp) return;
+        next[id] = defaultEvaluators(emp, context);
+        changed = true;
+      });
+      if (Object.keys(current).some(id => !next[id])) {
+        changed = true;
+      }
+      return changed ? next : current;
     });
-    if (!result) return;
-    message.success(formatMessage({ id: 'saveEvaluatorsSuccess' }, { saved: result.saved || 0 }));
-    if (result.errors?.length) {
-      message.warning(formatMessage({ id: 'inviteScoreErrors' }, { count: result.errors.length }));
-    }
+  }, [selectedIdsKey, empMap, context, selectedIds]);
+
+  const evaluatorsOf = emp => overrides[emp.id] || defaultEvaluators(emp, context);
+
+  const setEvaluatorRole = (employeeId, role, value) => {
+    setOverrides(current =>
+      Object.assign({}, current, {
+        [employeeId]: Object.assign({}, current[employeeId] || {}, { [role]: value })
+      })
+    );
   };
+
+  const evaluatorPayload = () =>
+    selected.reduce((result, emp) => {
+      const all = evaluatorsOf(emp);
+      const filtered = {};
+      activeRoles.forEach(role => {
+        if (all[role]) filtered[role] = all[role];
+      });
+      return Object.assign(result, { [emp.id]: filtered });
+    }, {});
+
+  const isEvaluatorsComplete = () =>
+    selected.every(emp => {
+      const values = evaluatorsOf(emp);
+      return activeRoles.every(role => !!values[role]);
+    });
 
   const submit = async values => {
     if (isInviteExpiresInvalid(values.expires, project)) {
@@ -155,24 +237,103 @@ const InvitationInner = ({ FormInfo, TenantUserSelect, project, source, baseUrl,
     const result = await run(apis.talentSaas.tenant.talentReview.projectInvite, {
       id: project.id,
       employeeIds: selected.map(item => item.id),
-      evaluators: evaluatorPayload(),
+      evaluators: enableManual ? evaluatorPayload() : {},
       expires: values.expires ? dayjs(values.expires).endOf('day').toISOString() : undefined,
       needNotice: true
     });
     if (!result) return;
-    message.success(formatMessage({ id: 'inviteSuccess' }, { invited: result.invited || 0, scoreInvited: result.scoreInvited || 0 }));
+    message.success(
+      formatMessage(
+        { id: result.deferred ? 'inviteScheduledSuccess' : 'inviteSuccess' },
+        { invited: result.invited || 0, scoreInvited: result.scoreInvited || 0 }
+      )
+    );
     if (result.errors?.length) {
       message.warning(formatMessage({ id: 'inviteScoreErrors' }, { count: result.errors.length }));
     }
     navigate(`${baseUrl}/participants?projectId=${project.id}`);
   };
 
+  const goNext = async () => {
+    if (!selected.length) {
+      message.error(formatMessage({ id: 'participantsRequired' }));
+      return;
+    }
+    if (isEvaluatorStep) {
+      if (!isEvaluatorsComplete()) {
+        message.error(formatMessage({ id: 'evaluatorsRequired' }));
+        return;
+      }
+      const result = await run(apis.talentSaas.tenant.talentReview.saveEvaluators, {
+        id: project.id,
+        employeeIds: selected.map(item => item.id),
+        evaluators: evaluatorPayload()
+      });
+      if (!result) return;
+      if (result.errors?.length) {
+        message.warning(formatMessage({ id: 'inviteScoreErrors' }, { count: result.errors.length }));
+        return;
+      }
+    }
+    setStep(current => Math.min(current + 1, lastStep));
+  };
+
+  const goBack = () => {
+    if (isSelectStep) {
+      navigate(-1);
+      return;
+    }
+    setStep(current => Math.max(current - 1, 0));
+  };
+
+  const renderRoleSelect = (employeeId, role, roleValue) => (
+    <TenantUserSelect.Input.Field
+      value={selectValueFromEmployeeId(roleValue, employees)}
+      onChange={next => setEvaluatorRole(employeeId, role, employeeIdFromSelectValue(next))}
+      single
+      allowClear
+      isPopup={false}
+      placeholder={formatMessage({ id: 'selectFromOrgTree' })}
+      orgApi={employeeOrgApi}
+      userApi={employeeUserApi}
+    />
+  );
+
+  const evaluatorColumns = [
+    {
+      name: 'name',
+      title: formatMessage({ id: 'participants' }),
+      width: 160,
+      fixed: 'left',
+      type: 'other',
+      getValueOf: item => (
+        <div>
+          <div>{item.name}</div>
+          {item.email ? (
+            <div className={style['muted']} style={{ fontSize: 12 }}>
+              {item.email}
+            </div>
+          ) : null}
+        </div>
+      )
+    },
+    ...activeRoles.map(role => ({
+      name: role,
+      title: formatMessage({ id: ROLE_MESSAGE_ID[role] }),
+      width: 220,
+      type: 'other',
+      getValueOf: item => renderRoleSelect(item.id, role, item[role])
+    }))
+  ];
+
+  const evaluatorDataSource = selected.map(emp => Object.assign({ id: emp.id, name: emp.name, email: emp.email }, evaluatorsOf(emp)));
+
   return (
     <Page
       title={
         <Flex align="baseline" gap={12}>
           {formatMessage({ id: 'sendInvitation' })}
-          {step === 1 ? (
+          {isInviteStep ? (
             <span className={style['muted']} style={{ fontWeight: 400 }}>
               {project.name}
             </span>
@@ -181,17 +342,21 @@ const InvitationInner = ({ FormInfo, TenantUserSelect, project, source, baseUrl,
       }
       back
     >
-      <Form data={{ expires: defaultInviteExpires(project.endTime) ? dayjs(defaultInviteExpires(project.endTime)) : undefined, assessmentDeadline: project.endTime ? dayjs(project.endTime) : undefined }} onSubmit={submit}>
+      <Form
+        data={{
+          reviewEndTime: project.endTime ? dayjs(project.endTime) : undefined,
+          expires: defaultInviteExpires(project.endTime) ? dayjs(defaultInviteExpires(project.endTime)) : undefined,
+          ownerName: project.setting?.owner?.name || '-'
+        }}
+        onSubmit={submit}
+      >
         <div className={style['page']}>
-          <StepBar items={[formatMessage({ id: 'selectParticipants' }), formatMessage({ id: 'invitationSetting' })]} current={step} />
-          {step === 0 ? (
+          <StepBar items={stepItems} current={step} />
+          {isSelectStep ? (
             <div className={style['invite-layout']}>
               <div className={style['org-panel']}>
                 <Flex className={style['org-panel-title']} justify="space-between" align="center" gap={12}>
                   <span>{formatMessage({ id: 'selectParticipants' })}</span>
-                  <Button type="link" size="small" icon={<EditOutlined />} disabled={!selected.length} onClick={openModifyEvaluators} style={{ padding: 0 }}>
-                    {formatMessage({ id: 'modifyEvaluator' })}
-                  </Button>
                 </Flex>
                 <TenantUserSelect.Field
                   single={false}
@@ -202,88 +367,115 @@ const InvitationInner = ({ FormInfo, TenantUserSelect, project, source, baseUrl,
                   height={480}
                   showSelectedFooter
                   allowSelectAll
+                  disabledIds={disabledParticipantIds}
+                  disabledLabel={() => formatMessage({ id: 'alreadyParticipant' })}
                   placeholder={formatMessage({ id: 'selectFromOrgTree' })}
                 />
               </div>
             </div>
-          ) : (
+          ) : null}
+          {isEvaluatorStep ? (
+            <div className={style['info-form']}>
+              <Flex className={style['section-title']} justify="space-between" align="center" gap={12} style={{ marginBottom: 12 }}>
+                <span>{formatMessage({ id: 'selectEvaluators' })}</span>
+                <Button type="link" size="small" icon={<EditOutlined />} disabled={!selected.length || !activeRoles.length} onClick={() => setBatchOpen(true)} style={{ padding: 0 }}>
+                  {formatMessage({ id: 'batchSelectEvaluators' })}
+                </Button>
+              </Flex>
+              <Table
+                name="talent-review-invite-evaluators"
+                rowKey="id"
+                controllerOpen={false}
+                dataSource={evaluatorDataSource}
+                columns={evaluatorColumns}
+                pagination={evaluatorDataSource.length > 10 ? { pageSize: 10 } : false}
+                scroll={{ x: 160 + activeRoles.length * 220 }}
+              />
+              {batchOpen ? (
+                <BatchEvaluatorModal
+                  roles={activeRoles}
+                  TenantUserSelect={TenantUserSelect}
+                  orgApi={employeeOrgApi}
+                  userApi={employeeUserApi}
+                  employees={employees}
+                  onCancel={() => setBatchOpen(false)}
+                  onOk={patch => {
+                    if (Object.keys(patch).length) {
+                      setOverrides(current =>
+                        selectedIds.reduce(
+                          (result, id) =>
+                            Object.assign(result, {
+                              [id]: Object.assign({}, current[id] || {}, patch)
+                            }),
+                          Object.assign({}, current)
+                        )
+                      );
+                    }
+                    setBatchOpen(false);
+                  }}
+                />
+              ) : null}
+            </div>
+          ) : null}
+          {isInviteStep ? (
             <div className={style['info-form']}>
               <FormInfo
                 title={formatMessage({ id: 'invitationSetting' })}
                 column={2}
                 list={[
-                  <DatePicker name="expires" label={formatMessage({ id: 'reviewDeadline' })} rule="REQ" disabledDate={date => disableInviteExpiresDate(date, project)} />,
-                  <DatePicker name="assessmentDeadline" label={formatMessage({ id: 'assessmentDeadline' })} tips={formatMessage({ id: 'notSupported' })} disabled />,
-                  <Input name="contact" label={formatMessage({ id: 'contact' })} tips={formatMessage({ id: 'notSupported' })} disabled placeholder={formatMessage({ id: 'contactName' })} />,
-                  <Input name="contactDetails" label={formatMessage({ id: 'contactDetails' })} tips={formatMessage({ id: 'notSupported' })} disabled placeholder={formatMessage({ id: 'contactPlaceholder' })} />
+                  <DatePicker name="reviewEndTime" label={formatMessage({ id: 'reviewDeadline' })} disabled />,
+                  <DatePicker name="expires" label={formatMessage({ id: 'assessmentDeadline' })} rule="REQ" disabledDate={date => disableInviteExpiresDate(date, project)} />,
+                  <Input name="ownerName" label={formatMessage({ id: 'projectOwner' })} disabled />
                 ]}
               />
             </div>
-          )}
+          ) : null}
         </div>
         <Page.Footer>
-          <Button type="text" onClick={() => (step === 0 ? navigate(-1) : setStep(0))}>
-            {formatMessage({ id: step === 0 ? 'cancel' : 'back' })}
+          <Button type="text" onClick={goBack}>
+            {formatMessage({ id: isSelectStep ? 'cancel' : 'back' })}
           </Button>
-          {step === 0 ? (
-            <>
-              <Button onClick={saveEvaluators} loading={submitting} disabled={!selected.length}>
-                {formatMessage({ id: 'saveEvaluators' })}
-              </Button>
-              <Button
-                type="primary"
-                onClick={() => {
-                  if (!selected.length) {
-                    message.error(formatMessage({ id: 'participantsRequired' }));
-                    return;
-                  }
-                  setStep(1);
-                }}
-              >
-                {formatMessage({ id: 'next' })}
-              </Button>
-            </>
+          {isSelectStep || isEvaluatorStep ? (
+            <Button type="primary" loading={isEvaluatorStep && submitting} onClick={goNext}>
+              {formatMessage({ id: 'next' })}
+            </Button>
           ) : (
             <SubmitButton type="primary" loading={submitting}>
-              {formatMessage({ id: 'invite' })} <UserAddOutlined />
+              {formatMessage({ id: 'confirm' })}
             </SubmitButton>
           )}
         </Page.Footer>
-        {editing ? (
-          <EvaluatorModal
-            value={editing}
-            employees={employees}
-            TenantUserSelect={TenantUserSelect}
-            orgApi={employeeOrgApi}
-            userApi={employeeUserApi}
-            onCancel={() => setEditing(null)}
-            onOk={values => {
-              const ids = selected.map(item => item.id);
-              const patch = ids.length === 1 ? values : Object.fromEntries(Object.entries(values).filter(([, value]) => value !== undefined));
-              setOverrides(current => ids.reduce((result, id) => Object.assign(result, { [id]: Object.assign({}, current[id], patch) }), Object.assign({}, current)));
-              setEditing(null);
-            }}
-          />
-        ) : null}
       </Form>
     </Page>
   );
 };
 
 const Invitation = createWithRemoteLoader({
-  modules: ['components-core:Global@usePreset', 'components-core:FormInfo', 'components-admin:Tenant@TenantUserSelect']
+  modules: ['components-core:Global@usePreset', 'components-core:FormInfo', 'components-admin:Tenant@TenantUserSelect', 'components-core:TablePage@Table']
 })(
   withLocale(({ remoteModules, baseUrl, guard }) => {
-    const [usePreset, FormInfo, TenantUserSelect] = remoteModules;
+    const [usePreset, FormInfo, TenantUserSelect, Table] = remoteModules;
     const { apis } = usePreset();
     const { id } = useParams();
     const api = apis.talentSaas.tenant.talentReview;
     const { data: project } = useFetch(Object.assign({}, api.projectDetail, { params: { id } }));
     const { data: source } = useFetch(api.orgSource);
-    if (!project || !source) {
-      return guard(<Spin style={{ display: 'block', padding: 80 }} />);
+    const { data: projectOrg, isComplete: orgReady } = useFetch(Object.assign({}, api.projectOrg, { params: { id } }));
+    if (!project || !source || !orgReady) {
+      return guard(<PageSpin />);
     }
-    return guard(<InvitationInner FormInfo={FormInfo} TenantUserSelect={TenantUserSelect} project={project} source={source} baseUrl={baseUrl} usePreset={usePreset} />);
+    return guard(
+      <InvitationInner
+        FormInfo={FormInfo}
+        TenantUserSelect={TenantUserSelect}
+        Table={Table}
+        project={project}
+        source={source}
+        existingMemberPageData={projectOrg?.pageData || []}
+        baseUrl={baseUrl}
+        usePreset={usePreset}
+      />
+    );
   })
 );
 

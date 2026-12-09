@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
 import classnames from 'classnames';
-import { Button, Checkbox, Collapse, Empty, Flex, Form, Radio, Select, Spin, Switch, Tabs, Tooltip, Upload } from 'antd';
-import { ClockCircleOutlined, DownloadOutlined, InboxOutlined, PlusOutlined, ApartmentOutlined, BarChartOutlined, HolderOutlined } from '@ant-design/icons';
+import { Button, Checkbox, Collapse, Empty, Flex } from 'antd';
+import { ClockCircleOutlined, PlusOutlined, ApartmentOutlined, HolderOutlined, UserOutlined } from '@ant-design/icons';
+import { createWithRemoteLoader } from '@kne/remote-loader';
 import { useIntl } from '@kne/react-intl';
 import { useFetch } from '@kne/react-fetch';
 import { DIMENSION_TYPES } from '../constants';
 import { SectionCard } from '../common';
 import { buildPreviewGroups, createDimension, questionGroup } from './utils';
+import PageSpin from '../../../commons/PageSpin';
 import style from '../style.module.scss';
 
 const ANSWER_TYPE_LABELS = { video: 'answerTypeVideo', audio: 'answerTypeAudio', single: 'questionTypeSingle', multiple: 'questionTypeMultiple' };
@@ -22,10 +24,13 @@ const buildSelectedFromQuestions = (pageData, model, ungroupedLabel) => {
   return selected;
 };
 
-const QuestionPicker = ({ api, model, language, selected, onToggle, autoSelectAll, onAutoSelectDone }) => {
+const QuestionPicker = ({ api, model, language, digitalId, selected, onToggle, autoSelectAll, onAutoSelectDone }) => {
   const { formatMessage } = useIntl();
   const ungroupedLabel = formatMessage({ id: 'ungrouped' });
-  const { data, isLoading } = useFetch(Object.assign({}, api, { params: Object.assign({}, api.params, { questionModelId: model.id, language }) }));
+  const selectedMap = selected || {};
+  const { data, isLoading } = useFetch(
+    Object.assign({}, api, { params: Object.assign({}, api.params, { questionModelId: model.id, language, digitalId }) })
+  );
   const groups = useMemo(() => {
     const map = new Map();
     (data?.pageData || []).forEach(question => {
@@ -41,7 +46,7 @@ const QuestionPicker = ({ api, model, language, selected, onToggle, autoSelectAl
     onAutoSelectDone(buildSelectedFromQuestions(data.pageData, model, ungroupedLabel));
   }, [autoSelectAll, isLoading, data, model, ungroupedLabel, onAutoSelectDone]);
 
-  if (isLoading) return <Spin style={{ display: 'block', padding: 24 }} />;
+  if (isLoading) return <PageSpin padding={24} />;
   if (!groups.length) return <Empty description={formatMessage({ id: 'noQuestions' })} />;
 
   return (
@@ -49,7 +54,7 @@ const QuestionPicker = ({ api, model, language, selected, onToggle, autoSelectAl
       bordered={false}
       style={{ background: 'transparent' }}
       items={groups.map(group => {
-        const count = group.list.filter(item => item.questionDigitalId && selected[item.questionDigitalId]).length;
+        const count = group.list.filter(item => item.questionDigitalId && selectedMap[item.questionDigitalId]).length;
         return {
           key: group.code,
           className: style['question-group'],
@@ -57,7 +62,7 @@ const QuestionPicker = ({ api, model, language, selected, onToggle, autoSelectAl
           extra: <span className={style['grid-badge']}>{formatMessage({ id: 'selectedCount' }, { count })}</span>,
           children: group.list.map(question => {
             const id = question.questionDigitalId;
-            const checked = !!(id && selected[id]);
+            const checked = !!(id && selectedMap[id]);
             return (
               <div key={question.id} className={classnames(style['question-item'], { [style['is-checked']]: checked })}>
                 <Checkbox checked={checked} disabled={!id} onChange={e => onToggle(id, e.target.checked ? { title: question.title, answerType: question.answerType, groupName: group.name } : null)}>
@@ -72,11 +77,15 @@ const QuestionPicker = ({ api, model, language, selected, onToggle, autoSelectAl
   );
 };
 
-const DimensionBlock = ({ index, value, usedTypes, models, questionsApi, onChange, onRemove }) => {
+const DimensionBlock = createWithRemoteLoader({
+  modules: ['components-core:FormInfo']
+})(({ remoteModules, index, value, usedTypes, model, questionsApi, onChange, onRemove, digitalId }) => {
+  const [FormInfo] = remoteModules;
+  const { Form, fields } = FormInfo;
+  const { Select } = fields;
   const { formatMessage } = useIntl();
-  const model = models.find(item => String(item.id) === String(value.modelId));
-  const [languageState, setLanguage] = useState({});
-  const language = languageState[value.modelId] || model?.language || 'zh-CN';
+  const questionLanguage = model?.language || 'zh-CN';
+  const canPickQuestions = !!(digitalId && value.type && model);
   return (
     <div className={style['dimension-block']}>
       <Flex justify="space-between" align="center">
@@ -87,53 +96,49 @@ const DimensionBlock = ({ index, value, usedTypes, models, questionsApi, onChang
           </Button>
         ) : null}
       </Flex>
-      <Form layout="vertical" component="div">
-        <Form.Item label={formatMessage({ id: 'reviewDimension' })} required>
-          <Select
-            placeholder={formatMessage({ id: 'select' })}
-            value={value.type}
-            onChange={type => onChange(Object.assign({}, value, { type }))}
-            options={DIMENSION_TYPES.map(type => ({ value: type, label: formatMessage({ id: type }), disabled: usedTypes.includes(type) && type !== value.type }))}
-          />
-        </Form.Item>
-        <Form.Item label={formatMessage({ id: 'modelName' })} required>
-          <Select
-            showSearch
-            optionFilterProp="label"
-            placeholder={formatMessage({ id: 'select' })}
-            value={value.modelId}
-            onChange={(modelId, option) => onChange(Object.assign({}, value, { modelId, modelName: option?.label || '', selected: {}, autoSelectAll: true }))}
-            options={models.map(item => ({ value: item.id, label: item.name }))}
-          />
-        </Form.Item>
-        <Form.Item label={formatMessage({ id: 'selectQuestions' })} style={{ marginBottom: 0 }}>
-          {value.type && model ? (
-            <>
-              <Tabs
-                size="small"
-                activeKey={language}
-                onChange={key => setLanguage(current => Object.assign({}, current, { [value.modelId]: key }))}
-                items={[
-                  { key: 'zh-CN', label: formatMessage({ id: 'chineseModel' }) },
-                  { key: 'en-US', label: formatMessage({ id: 'englishModel' }) }
-                ]}
-              />
-              <QuestionPicker
-                key={`${model.id}-${language}`}
-                api={questionsApi}
-                model={model}
-                language={language}
-                selected={value.selected}
-                autoSelectAll={!!value.autoSelectAll}
-                onAutoSelectDone={selected => onChange(Object.assign({}, value, { selected, autoSelectAll: false }))}
-                onToggle={(id, meta) => {
-                  const selected = Object.assign({}, value.selected);
-                  if (meta) selected[id] = meta;
-                  else delete selected[id];
-                  onChange(Object.assign({}, value, { selected, autoSelectAll: false }));
-                }}
-              />
-            </>
+      <Form key={`dim-type-${value.key}-${value.type || ''}`} data={{ type: value.type }}>
+        <FormInfo
+          column={1}
+          list={[
+            <Select
+              name="type"
+              label={formatMessage({ id: 'reviewDimension' })}
+              rule="REQ"
+              block
+              placeholder={!digitalId ? formatMessage({ id: 'selectDigitalFirst' }) : !model ? formatMessage({ id: 'selectModelFirst' }) : formatMessage({ id: 'select' })}
+              disabled={!digitalId || !model}
+              options={DIMENSION_TYPES.map(type => ({ value: type, label: formatMessage({ id: type }), disabled: usedTypes.includes(type) && type !== value.type }))}
+              onChange={type => {
+                if (!model?.id) {
+                  onChange(Object.assign({}, value, { type }));
+                  return;
+                }
+                onChange(Object.assign({}, value, { type, modelId: model.id, modelName: model.name || '', selected: {}, autoSelectAll: true }));
+              }}
+            />
+          ]}
+        />
+      </Form>
+      <div className={style['field']} style={{ marginBottom: 0 }}>
+        <div className={style['field-label']}>{formatMessage({ id: 'selectQuestions' })}</div>
+        <div className={style['field-control']}>
+          {canPickQuestions ? (
+            <QuestionPicker
+              key={`${digitalId}-${model.id}-${value.type}-${questionLanguage}`}
+              api={questionsApi}
+              model={model}
+              language={questionLanguage}
+              digitalId={digitalId}
+              selected={value.selected}
+              autoSelectAll={!!value.autoSelectAll}
+              onAutoSelectDone={selected => onChange(Object.assign({}, value, { selected, autoSelectAll: false }))}
+              onToggle={(id, meta) => {
+                const selected = Object.assign({}, value.selected);
+                if (meta) selected[id] = meta;
+                else delete selected[id];
+                onChange(Object.assign({}, value, { selected, autoSelectAll: false }));
+              }}
+            />
           ) : (
             <Empty
               description={
@@ -145,11 +150,11 @@ const DimensionBlock = ({ index, value, usedTypes, models, questionsApi, onChang
               }
             />
           )}
-        </Form.Item>
-      </Form>
+        </div>
+      </div>
     </div>
   );
-};
+});
 
 const Preview = ({ dimensions, groupOrder, onOrderChange }) => {
   const { formatMessage } = useIntl();
@@ -221,21 +226,204 @@ const Preview = ({ dimensions, groupOrder, onOrderChange }) => {
   );
 };
 
-const StepDimension = ({ value, models, questionsApi, onChange }) => {
+/** 模型 setting.dimensions 里的类型；没有则默认潜力 */
+const resolveModelDimensionTypes = model => {
+  const setting = model?.setting || model?.options?.setting || {};
+  const fromModel = (Array.isArray(setting.dimensions) ? setting.dimensions : [])
+    .map(item => item?.type)
+    .filter(type => DIMENSION_TYPES.includes(type));
+  const unique = [...new Set(fromModel)];
+  return unique.length ? unique : [DIMENSION_TYPES[0]];
+};
+
+/** 顶部选定模型后，同步到各维度并触发全选题目；尚无类型时按模型默认维度展开 */
+const applyModelToDimensions = (dimensions, model, { autoSelect = true } = {}) => {
+  if (!model) {
+    return dimensions.map(item => Object.assign({}, item, { modelId: undefined, modelName: '', selected: {}, autoSelectAll: false }));
+  }
+  const synced = (dimensions || []).map(item =>
+    Object.assign({}, item, {
+      modelId: String(model.id),
+      modelName: model.name || '',
+      selected: autoSelect ? {} : item.selected,
+      autoSelectAll: autoSelect && !!item.type
+    })
+  );
+  if (synced.some(item => item.type)) {
+    return synced;
+  }
+  return resolveModelDimensionTypes(model).map(type =>
+    Object.assign({}, createDimension(), {
+      type,
+      modelId: String(model.id),
+      modelName: model.name || '',
+      selected: {},
+      autoSelectAll: !!autoSelect
+    })
+  );
+};
+
+const StepDimension = createWithRemoteLoader({
+  modules: ['components-core:Global@usePreset', 'components-core:FormInfo']
+})(({ remoteModules, value, models, questionsApi, onChange }) => {
+  const [usePreset, FormInfo] = remoteModules;
+  const { Form, fields } = FormInfo;
+  const { Select } = fields;
+  const { apis } = usePreset();
   const { formatMessage } = useIntl();
-  const { dimensions, performance } = value;
+  const { dimensions, digitalId, modelId } = value;
+  const selectedModel = useMemo(() => models.find(item => String(item.id) === String(modelId)), [models, modelId]);
   const usedTypes = dimensions.map(item => item.type).filter(Boolean);
-  const setDimensions = next => onChange(Object.assign({}, value, { dimensions: next }));
-  const setPerformance = patch => onChange(Object.assign({}, value, { performance: Object.assign({}, performance, patch) }));
+  const setDimensions = next =>
+    onChange(current => Object.assign({}, current, { dimensions: typeof next === 'function' ? next(current.dimensions || []) : next }));
+  const { data: digitalData } = useFetch(apis.talentSaas.tenant.talentReview.digitalList);
+  const digitalOptions = useMemo(
+    () =>
+      (digitalData?.pageData || []).map(item => ({
+        value: item.id,
+        label: item.isDefault ? `${item.name}${formatMessage({ id: 'defaultDigitalSuffix' })}` : item.name
+      })),
+    [digitalData, formatMessage]
+  );
+  const modelOptions = useMemo(() => models.map(item => ({ value: String(item.id), label: item.name })), [models]);
+
+  // 未选手动数字人时，自动落到客户默认数字人（可改）；用函数式更新避免与模型 effect 互相覆盖
+  useEffect(() => {
+    if (digitalId || !digitalData?.pageData?.length) {
+      return;
+    }
+    const preferred = digitalData.pageData.find(item => item.isDefault) || digitalData.pageData[0];
+    if (!preferred?.id) {
+      return;
+    }
+    onChange(current => (current.digitalId ? current : Object.assign({}, current, { digitalId: preferred.id })));
+  }, [digitalData, digitalId, onChange]);
+
+  // 仅一个模型时自动选中，并按模型默认维度展开 / 触发全选题目
+  useEffect(() => {
+    if (modelId || models.length !== 1) {
+      return;
+    }
+    const only = models[0];
+    onChange(current => {
+      if (current.modelId) {
+        return current;
+      }
+      return Object.assign({}, current, {
+        modelId: String(only.id),
+        modelName: only.name || '',
+        dimensions: applyModelToDimensions(current.dimensions || [], only, { autoSelect: true })
+      });
+    });
+  }, [models, modelId, onChange]);
+
+  // 已选模型但维度类型仍空时（如 Form 回填不同步），按模型默认维度补齐
+  useEffect(() => {
+    if (!selectedModel || !modelId) {
+      return;
+    }
+    if ((dimensions || []).some(item => item.type)) {
+      return;
+    }
+    onChange(current => {
+      if ((current.dimensions || []).some(item => item.type)) {
+        return current;
+      }
+      const model = models.find(item => String(item.id) === String(current.modelId));
+      if (!model) {
+        return current;
+      }
+      return Object.assign({}, current, {
+        dimensions: applyModelToDimensions(current.dimensions || [], model, { autoSelect: true })
+      });
+    });
+  }, [selectedModel, modelId, dimensions, models, onChange]);
+
+  const onDigitalChange = nextDigitalId => {
+    onChange(current => {
+      const model = models.find(item => String(item.id) === String(current.modelId));
+      return Object.assign({}, current, {
+        digitalId: nextDigitalId || undefined,
+        dimensions: applyModelToDimensions(current.dimensions || [], model, { autoSelect: !!model })
+      });
+    });
+  };
+
+  const onModelChange = (nextModelId, option) => {
+    const model = models.find(item => String(item.id) === String(nextModelId));
+    onChange(current =>
+      Object.assign({}, current, {
+        modelId: nextModelId ? String(nextModelId) : undefined,
+        modelName: model?.name || option?.label || '',
+        dimensions: applyModelToDimensions(current.dimensions || [], model, { autoSelect: true })
+      })
+    );
+  };
 
   return (
     <Flex vertical gap={32}>
+      <SectionCard flat className={style['form-flat']} icon={<UserOutlined />} title={formatMessage({ id: 'digitalAndModel' })}>
+        <Form key={`digital-model-${digitalId || ''}-${modelId || ''}`} data={{ digitalId, modelId }}>
+          <Flex gap={16} className={style['form-flat-row']}>
+            <div className={style['form-flat-col']}>
+              <FormInfo
+                column={1}
+                list={[
+                  <Select
+                    name="digitalId"
+                    label={formatMessage({ id: 'digitalAvatar' })}
+                    rule="REQ"
+                    block
+                    showSearch
+                    optionFilterProp="label"
+                    allowClear
+                    placeholder={formatMessage({ id: 'select' })}
+                    options={digitalOptions}
+                    onChange={onDigitalChange}
+                  />
+                ]}
+              />
+            </div>
+            <div className={style['form-flat-col']}>
+              <FormInfo
+                column={1}
+                list={[
+                  <Select
+                    name="modelId"
+                    label={formatMessage({ id: 'modelName' })}
+                    rule="REQ"
+                    block
+                    showSearch
+                    optionFilterProp="label"
+                    allowClear
+                    placeholder={digitalId ? formatMessage({ id: 'select' }) : formatMessage({ id: 'selectDigitalFirst' })}
+                    disabled={!digitalId}
+                    options={modelOptions}
+                    onChange={onModelChange}
+                  />
+                ]}
+              />
+            </div>
+          </Flex>
+        </Form>
+      </SectionCard>
       <SectionCard
         flat
+        className={style['form-flat']}
         icon={<ApartmentOutlined />}
         title={formatMessage({ id: 'addReviewDimension' })}
         extra={
-          <Button size="small" icon={<PlusOutlined />} disabled={dimensions.length >= DIMENSION_TYPES.length} onClick={() => setDimensions([...dimensions, createDimension()])}>
+          <Button
+            size="small"
+            icon={<PlusOutlined />}
+            disabled={!digitalId || !modelId || dimensions.length >= DIMENSION_TYPES.length}
+            onClick={() =>
+              setDimensions(list => [
+                ...list,
+                Object.assign({}, createDimension(), selectedModel ? { modelId: String(selectedModel.id), modelName: selectedModel.name || '' } : {})
+              ])
+            }
+          >
             {formatMessage({ id: 'addDimension' })}
           </Button>
         }
@@ -248,56 +436,23 @@ const StepDimension = ({ value, models, questionsApi, onChange }) => {
                 index={index}
                 value={dim}
                 usedTypes={usedTypes}
-                models={models}
+                model={selectedModel}
                 questionsApi={questionsApi}
-                onChange={next => setDimensions(dimensions.map(item => (item.key === dim.key ? next : item)))}
-                onRemove={dimensions.length > 1 ? () => setDimensions(dimensions.filter(item => item.key !== dim.key)) : null}
+                digitalId={digitalId}
+                onChange={next => setDimensions(list => list.map(item => (item.key === dim.key ? next : item)))}
+                onRemove={dimensions.length > 1 ? () => setDimensions(list => list.filter(item => item.key !== dim.key)) : null}
               />
             ))}
           </div>
-          <Preview dimensions={dimensions} groupOrder={value.groupOrder} onOrderChange={groupOrder => onChange(Object.assign({}, value, { groupOrder }))} />
+          <Preview
+            dimensions={dimensions}
+            groupOrder={value.groupOrder}
+            onOrderChange={groupOrder => onChange(current => Object.assign({}, current, { groupOrder }))}
+          />
         </div>
-      </SectionCard>
-      <SectionCard
-        flat
-        icon={<BarChartOutlined />}
-        title={formatMessage({ id: 'performanceDimension' })}
-        extra={
-          <Flex gap={12} align="center">
-            <Tooltip title={formatMessage({ id: 'notSupported' })}>
-              <Button type="link" size="small" icon={<DownloadOutlined />} disabled>
-                {formatMessage({ id: 'downloadTemplate' })}
-              </Button>
-            </Tooltip>
-            <Switch size="small" checked={performance.enable} onChange={enable => setPerformance({ enable })} />
-          </Flex>
-        }
-      >
-        {performance.enable ? (
-          <>
-            <Form layout="vertical" component="div">
-              <Form.Item label={formatMessage({ id: 'scoringMethod' })} required>
-                <Radio.Group
-                  value={performance.scoreScale}
-                  onChange={e => setPerformance({ scoreScale: e.target.value })}
-                  options={[
-                    { value: 100, label: formatMessage({ id: 'scale100' }) },
-                    { value: 5, label: formatMessage({ id: 'scale5' }) }
-                  ]}
-                />
-              </Form.Item>
-            </Form>
-            <Upload.Dragger disabled showUploadList={false} beforeUpload={() => false}>
-              <p className="ant-upload-drag-icon">
-                <InboxOutlined />
-              </p>
-              <p className="ant-upload-hint">{formatMessage({ id: 'performanceUploadTip' })}</p>
-            </Upload.Dragger>
-          </>
-        ) : null}
       </SectionCard>
     </Flex>
   );
-};
+});
 
 export default StepDimension;

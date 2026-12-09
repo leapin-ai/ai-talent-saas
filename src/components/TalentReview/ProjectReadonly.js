@@ -15,12 +15,22 @@ export const ObjectInfo = ({ setting }) => {
 export const DimensionInfo = ({ project }) => {
   const { formatMessage } = useIntl();
   const dimensions = getDimensionList(project);
-  if (!dimensions.length) return <Empty description={formatMessage({ id: 'noDimension' })} />;
   const rows = project.projectQuestions || [];
+
+  if (!dimensions.length) {
+    return <Empty description={formatMessage({ id: 'noDimension' })} />;
+  }
+
   return (
     <Flex vertical gap={16}>
       {dimensions.map((dim, index) => {
-        const questions = rows.filter(row => (get(row, 'options.projectDimension') || []).includes(dim.type) || (dimensions.length === 1 && !get(row, 'options.projectDimension')));
+        const questions = rows
+          .filter(row => (get(row, 'options.projectDimension') || []).includes(dim.type) || (dimensions.length === 1 && !get(row, 'options.projectDimension')))
+          .map(row => ({
+            id: row.id,
+            title: get(row, 'questionDigital.question.title') || get(row, 'questionDigital.title') || ''
+          }))
+          .filter(item => String(item.title).trim());
         return (
           <div key={dim.type} className={style['dimension-block']}>
             <div className={style['dimension-block-title']}>{formatMessage({ id: 'reviewDimensionN' }, { index: index + 1 })}</div>
@@ -35,9 +45,9 @@ export const DimensionInfo = ({ project }) => {
               </div>
             </Flex>
             {questions.length ? (
-              questions.map(row => (
-                <div key={row.id} className={style['question-item']}>
-                  {get(row, 'questionDigital.question.title') || get(row, 'questionDigital.title')}
+              questions.map(item => (
+                <div key={item.id} className={style['question-item']}>
+                  {item.title}
                 </div>
               ))
             ) : (
