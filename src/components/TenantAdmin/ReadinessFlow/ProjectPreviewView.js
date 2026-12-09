@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Empty, Spin } from 'antd';
+import { Empty } from 'antd';
 import { createWithRemoteLoader } from '@kne/remote-loader';
 import { useIntl } from '@kne/react-intl';
 import withLocale from '../withLocale';
 import { applyAiInterviewRemote } from '../../../preset';
+import PageSpin from '../../../commons/PageSpin';
 import { notifyError } from './common';
 import style from './ProjectPreviewView.module.scss';
 
@@ -41,7 +42,7 @@ const ProjectPreviewView = withLocale(({ call, api, params }) => {
   const remoteApplied = useMemo(() => !!data?.remote && applyAiInterviewRemote({ cdnUrl: data.remote.url, version: data.remote.version }), [data]);
 
   if (loading) {
-    return <Spin style={{ display: 'block', padding: 80 }} />;
+    return <PageSpin />;
   }
   if (!data?.project) {
     return <Empty description={t('previewEmpty')} />;

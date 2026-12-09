@@ -1,5 +1,7 @@
 import dayjs from 'dayjs';
 import { getDefaultCellMap } from '../constants';
+import zhCN from '../locale/zh-CN';
+import enUS from '../locale/en-US';
 
 let seed = 0;
 export const uid = prefix => `${prefix}_${Date.now().toString(36)}_${(seed++).toString(36)}`;
@@ -8,8 +10,76 @@ export const createDimension = () => ({ key: uid('dim'), type: undefined, modelI
 
 export const createQuestion = () => ({ key: uid('q'), title: '', type: 'RadioGroup', required: true, options: [] });
 
+/** 对象信息默认勾选项；optionIds 在运行时按语言包解析 */
+export const DEFAULT_OBJECT_PRESETS = [
+  {
+    id: 'age',
+    titleId: 'presetAge',
+    type: 'RadioGroup',
+    optionIds: ['presetAgeOpt1', 'presetAgeOpt2', 'presetAgeOpt3', 'presetAgeOpt4', 'presetAgeOpt5', 'presetAgeOpt6', 'presetAgeOpt7']
+  },
+  {
+    id: 'education',
+    titleId: 'presetEducation',
+    type: 'RadioGroup',
+    optionIds: ['presetEducationOpt1', 'presetEducationOpt2', 'presetEducationOpt3', 'presetEducationOpt4', 'presetEducationOpt5']
+  },
+  {
+    id: 'workYears',
+    titleId: 'presetWorkYears',
+    type: 'RadioGroup',
+    optionIds: ['presetYearsOpt1', 'presetYearsOpt2', 'presetYearsOpt3', 'presetYearsOpt4', 'presetYearsOpt5']
+  },
+  {
+    id: 'tenure',
+    titleId: 'presetTenure',
+    type: 'RadioGroup',
+    optionIds: ['presetYearsOpt1', 'presetYearsOpt2', 'presetYearsOpt3', 'presetYearsOpt4', 'presetYearsOpt5']
+  },
+  { id: 'level', titleId: 'presetLevel', type: 'TextArea', optionIds: [] },
+  { id: 'salary', titleId: 'presetSalary', type: 'TextArea', optionIds: [] }
+];
+
+const messagePack = locale =>
+  String(locale || '')
+    .toLowerCase()
+    .startsWith('en')
+    ? enUS
+    : zhCN;
+
+export const translateMessage = (locale, id) => messagePack(locale)[id] || id;
+
+export const buildPresetQuestion = (preset, locale) => ({
+  key: uid('q'),
+  presetId: preset.id,
+  titleId: preset.titleId,
+  optionIds: preset.optionIds || [],
+  title: translateMessage(locale, preset.titleId),
+  type: preset.type || 'TextArea',
+  required: true,
+  options: (preset.optionIds || []).map(optionId => translateMessage(locale, optionId))
+});
+
+/** 未手工改过的预设题按当前语言刷新标题/选项 */
+export const localizeQuestions = (questions, locale) =>
+  (questions || []).map(question => {
+    const preset = DEFAULT_OBJECT_PRESETS.find(item => item.id === question.presetId);
+    if (!preset || question.optionsCustomized) {
+      return question;
+    }
+    return Object.assign({}, question, {
+      titleId: preset.titleId,
+      optionIds: preset.optionIds || [],
+      title: translateMessage(locale, preset.titleId),
+      options: (preset.optionIds || []).map(optionId => translateMessage(locale, optionId))
+    });
+  });
+
 export const initialValue = () => ({
   info: {},
+  digitalId: undefined,
+  modelId: undefined,
+  modelName: '',
   questions: [],
   dimensions: [createDimension()],
   groupOrder: [],
@@ -84,10 +154,17 @@ export const projectToValue = (project, { models = [], ungroupedLabel } = {}) =>
     info: {
       name: project.name,
       period: project.startTime && project.endTime ? [dayjs(project.startTime), dayjs(project.endTime)] : undefined,
+      reviewPeriod:
+        setting.options?.reviewPeriod?.startTime && setting.options?.reviewPeriod?.endTime
+          ? [dayjs(setting.options.reviewPeriod.startTime), dayjs(setting.options.reviewPeriod.endTime)]
+          : undefined,
       language: project.language,
       owner: setting.owner ? { id: setting.owner.id, name: setting.owner.name } : undefined,
       description: project.description
     },
+    digitalId: project.digitalId ? String(project.digitalId) : undefined,
+    modelId: dimensions[0]?.modelId,
+    modelName: dimensions[0]?.modelName || '',
     questions: questions || [],
     questionnaireLocked: questions === null,
     dimensions: dimensions.length ? dimensions : [createDimension()],
@@ -120,7 +197,17 @@ export const buildQuestionnaire = (questions, title) => {
       rule: item.required ? 'REQ' : '',
       block: true,
       hidden: false,
-      props: ['RadioGroup', 'CheckboxGroup'].includes(item.type) ? { inline: false, options: item.options.filter(Boolean).map(label => ({ label, value: label })) } : item.type === 'TextArea' ? { rows: 3 } : {}
+      props: ['RadioGroup', 'CheckboxGroup'].includes(item.type)
+        ? {
+            inline: false,
+            modern: true,
+            block: true,
+            indexType: item.type === 'CheckboxGroup' ? 'check' : 'letter',
+            options: item.options.filter(Boolean).map(label => ({ label, value: label }))
+          }
+        : item.type === 'TextArea'
+          ? { rows: 3 }
+          : {}
     }));
   if (!list.length) {
     return { enabled: false };
@@ -200,16 +287,40 @@ export const buildPayload = (value, { locale, questionnaireTitle, dimensionName 
     });
   });
   const [start, end] = (info.period || []).map(item => (item ? dayjs(item) : item));
+  const [reviewStart, reviewEnd] = (info.reviewPeriod || []).map(item => (item ? dayjs(item) : item));
+  /** TenantUserSelect.Input 默认 object-output-value 会交出纯 id；兼容对象 / 字符串 */
+  const normalizeOwner = owner => {
+    if (owner == null || owner === '') {
+      return undefined;
+    }
+    if (typeof owner === 'string' || typeof owner === 'number') {
+      return { id: String(owner) };
+    }
+    const id = owner.id ?? owner.value;
+    if (id == null || id === '') {
+      return undefined;
+    }
+    const name = owner.name || owner.label;
+    return name ? { id, name } : { id };
+  };
   return {
     name: info.name,
     language: info.language,
     description: info.description,
     startTime: start ? start.startOf('day').toISOString() : undefined,
     endTime: end ? end.endOf('day').toISOString() : undefined,
+    digitalId: value.digitalId ? String(value.digitalId) : undefined,
     questionModelId: String(usedDimensions[0]?.modelId || ''),
     questions: questionList,
     setting: {
-      owner: info.owner ? { id: info.owner.id, name: info.owner.name } : undefined,
+      owner: normalizeOwner(info.owner),
+      // 盘点扩展字段进 setting.options，避免与 AI 面试 setting 业务键混放、保存时被冲掉
+      options: {
+        reviewPeriod:
+          reviewStart && reviewEnd
+            ? { startTime: reviewStart.startOf('day').toISOString(), endTime: reviewEnd.endOf('day').toISOString() }
+            : null
+      },
       dimensions: usedDimensions.map(item => ({ type: item.type, name: dimensionName(item.type), questionModelId: item.modelId, questionModelName: item.modelName })),
       dimensionWeight: types.reduce((result, type) => Object.assign(result, { [type]: equalWeight }), {}),
       enablePerformance: performance.enable,
@@ -218,7 +329,7 @@ export const buildPayload = (value, { locale, questionnaireTitle, dimensionName 
       scoreSourceWeight: assessment.enableManualScore ? { ai: fraction(assessment.ai), manual: fraction(assessment.manual) } : { ai: 1, manual: 0 },
       manualRoleWeight: { superior: fraction(assessment.superior), peer: fraction(assessment.peer), subordinate: 0, hr: fraction(assessment.hr) },
       nineSquareGrid: buildNineSquareGrid(assessment, types, locale),
-      questionnaire: buildQuestionnaire(questions, questionnaireTitle)
+      questionnaire: buildQuestionnaire(localizeQuestions(questions, info.language || locale), questionnaireTitle || translateMessage(info.language || locale, 'stepObjectInfo'))
     }
   };
 };

@@ -266,6 +266,46 @@ $accent: var(--primary-color);
   color: $text;
 }
 
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.field-label {
+  font-size: 14px;
+  line-height: 22px;
+  color: $text;
+}
+
+.field-required {
+  margin-inline-end: 4px;
+  color: #ff4d4f;
+  font-family: SimSun, sans-serif;
+}
+
+.field-control {
+  min-width: 0;
+}
+
+.field-extra {
+  font-size: 12px;
+  line-height: 20px;
+  color: $text-secondary;
+}
+
+.performance-upload {
+  width: 100%;
+}
+
+.performance-preview {
+  margin-top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
 .muted {
   color: $text-secondary;
 }
@@ -361,6 +401,7 @@ $accent: var(--primary-color);
 
 /* ---------- 九宫格 ---------- */
 .grid-preview {
+  margin-top: 16px;
   padding: 16px;
   border: 1px solid #e4e7ec;
   border-radius: 8px;
@@ -390,6 +431,12 @@ $accent: var(--primary-color);
   margin-bottom: 12px;
   font-size: 13px;
   color: $text;
+}
+
+.grid-panel-inactive {
+  opacity: 0.42;
+  filter: grayscale(0.35);
+  pointer-events: none;
 }
 
 .grid-badge {
@@ -546,6 +593,11 @@ $accent: var(--primary-color);
   & + & {
     margin-top: 8px;
   }
+
+  // ant Collapse bordered={false} 会把最后一项 border-bottom 清掉；只有一组时就是 last，底边会消失
+  &:global(.ant-collapse-item:last-child) {
+    border-bottom: 1px solid #eaecf0 !important;
+  }
 }
 
 .question-item {
@@ -598,7 +650,7 @@ $accent: var(--primary-color);
   }
 }
 
-/* ---------- 问卷渲染（对齐 AI 面试问卷页） ---------- */
+/* ---------- 问卷渲染（SchemaRenderer 默认 InfoPage.Part 白底容器） ---------- */
 .questionnaire-page {
   display: flex;
   flex-direction: column;
@@ -607,17 +659,6 @@ $accent: var(--primary-color);
   max-width: 720px;
   margin: 0 auto;
   box-sizing: border-box;
-
-  &#{&} :global(.ant-card.part.part) {
-    border: none;
-    border-radius: 0;
-    background: none;
-    box-shadow: none;
-  }
-
-  &#{&} :global(.ant-card.part.part > .ant-card-body) {
-    padding: 0;
-  }
 }
 
 .questionnaire-hero {
@@ -654,6 +695,7 @@ $accent: var(--primary-color);
 .drag-handle {
   margin-right: 4px;
   color: #98a2b3;
+  cursor: grab;
 }
 
 .dimension-tag {
@@ -688,6 +730,32 @@ $accent: var(--primary-color);
   background: #f9fafb;
 }
 
+/* 与 form-creator SortableList 同款：占位虚线槽 + 拖拽浮层投影 */
+.sortable-ghost {
+  background: rgba(65, 131, 240, 0.06) !important;
+  outline: 1.5px dashed rgba(65, 131, 240, 0.55);
+  outline-offset: -1.5px;
+  box-shadow: none !important;
+
+  > * {
+    opacity: 0;
+  }
+}
+
+.sortable-chosen {
+  cursor: grabbing;
+}
+
+.sortable-drag {
+  opacity: 1 !important;
+  transition: none !important;
+  will-change: transform;
+  cursor: grabbing;
+  box-shadow:
+    0 12px 28px rgba(0, 0, 0, 0.16),
+    0 2px 6px rgba(0, 0, 0, 0.08) !important;
+}
+
 .question-card-head {
   display: flex;
   justify-content: space-between;
@@ -713,13 +781,14 @@ $accent: var(--primary-color);
   margin-top: auto;
 }
 
-.ai-suggest {
+.object-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
   padding: 12px 16px;
-  border: 1px solid #c7c8fb;
+  border: 1px solid #eaecf0;
   border-radius: 8px;
-  background: linear-gradient(90deg, #f3f0ff, #eef6ff);
-  font-weight: 500;
-  color: $accent;
+  background: #f9fafb;
 }
 
 /* ---------- 邀请 ---------- */
@@ -748,6 +817,83 @@ $accent: var(--primary-color);
   align-items: center;
   gap: 6px;
   max-width: 100%;
+}
+
+.person-name-trigger {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: default;
+  border-bottom: 1px dashed transparent;
+
+  &:hover {
+    color: var(--primary-color);
+    border-bottom-color: var(--primary-color);
+  }
+}
+
+.person-card {
+  width: 280px;
+  padding: 4px 0;
+}
+
+.person-card-avatar {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: #eef2ff;
+  color: #4338ca;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.person-card-name {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.person-card-sub {
+  margin-top: 2px;
+  color: #667085;
+  font-size: 12px;
+  line-height: 1.4;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.person-card-rows {
+  margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.person-card-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #475467;
+  font-size: 13px;
+  line-height: 1.4;
+
+  :global(.anticon) {
+    color: #98a2b3;
+  }
+
+  span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
 }
 
 /* ---------- 报告 ---------- */
@@ -871,5 +1017,95 @@ $accent: var(--primary-color);
 
   > :global(.ant-card-body) {
     padding: 0;
+  }
+}
+
+/* SectionCard 内嵌 FormInfo：去掉内层 Card / Row gutter，字段边框与外层左右对齐 */
+.form-flat.form-flat {
+  :global(.ant-card.part.part.part) {
+    max-width: none !important;
+    width: 100%;
+    margin: 0 !important;
+    border: none !important;
+    border-radius: 0;
+    background: none !important;
+    box-shadow: none !important;
+
+    > :global(.ant-card-head) {
+      min-height: 0;
+      padding: 0 0 12px;
+      border-bottom: none;
+    }
+
+    > :global(.ant-card-body) {
+      padding: 0 !important;
+    }
+  }
+
+  /* 对齐外层左右边，但不要加 column-gap（会与 ant-col 百分比宽度叠加倍换行） */
+  :global(.ant-row) {
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+    margin-inline: 0 !important;
+    row-gap: 16px !important;
+  }
+
+  :global(.ant-col) {
+    padding-left: 0 !important;
+    padding-right: 0 !important;
+  }
+
+  :global(.react-form__field) {
+    margin-bottom: 0;
+  }
+
+  :global(.react-form__field-label) {
+    margin-bottom: 8px;
+  }
+}
+
+.form-flat-row {
+  width: 100%;
+}
+
+.form-flat-col {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.assessment-weights {
+  width: 100%;
+}
+
+.assessment-weights-divider {
+  height: 1px;
+  margin: 20px 0;
+  background: #eaecf0;
+}
+
+/* 盘点设置标题右侧开关：标签与开关同一行，避免挤成上下两块 */
+.assessment-switch {
+  :global(.ant-card.part.part.part) {
+    margin: 0 !important;
+    border: none !important;
+    background: none !important;
+    box-shadow: none !important;
+
+    > :global(.ant-card-body) {
+      padding: 0 !important;
+    }
+  }
+
+  :global(.react-form__field) {
+    display: inline-flex;
+    flex-direction: row-reverse;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+  }
+
+  :global(.react-form__field-label) {
+    margin: 0 !important;
+    line-height: 22px;
   }
 }

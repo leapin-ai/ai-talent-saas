@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { App, Button, Flex, Spin, Tabs, Tooltip } from 'antd';
-import { EditOutlined, MailOutlined, StopOutlined } from '@ant-design/icons';
+import { App, Button, Flex, Tabs, Tooltip } from 'antd';
+import { EditOutlined, StopOutlined } from '@ant-design/icons';
 import { createWithRemoteLoader } from '@kne/remote-loader';
 import { useIntl } from '@kne/react-intl';
 import Fetch from '@kne/react-fetch';
@@ -14,7 +14,9 @@ import InfoFields from './InfoFields';
 import StepAssessment from './ProjectCreate/StepAssessment';
 import { getDimensionList, getProjectStatus } from './constants';
 import { DimensionInfo, ObjectInfo } from './ProjectReadonly';
+import { ParticipantsPanel, isProjectNotEnded } from './Participants';
 import { useApiAction } from './useApiAction';
+import PageSpin from '../../commons/PageSpin';
 import style from './style.module.scss';
 
 const toPercent = value => Math.round(Number(value || 0) * 100);
@@ -29,6 +31,10 @@ const InfoReadonly = createWithRemoteLoader({
       data={{
         name: project.name,
         period: project.startTime && project.endTime ? [dayjs(project.startTime), dayjs(project.endTime)] : undefined,
+        reviewPeriod:
+          setting.options?.reviewPeriod?.startTime && setting.options?.reviewPeriod?.endTime
+            ? [dayjs(setting.options.reviewPeriod.startTime), dayjs(setting.options.reviewPeriod.endTime)]
+            : undefined,
         language: project.language,
         owner: setting.owner ? { id: setting.owner.id, name: setting.owner.name } : undefined,
         description: project.description
@@ -39,7 +45,7 @@ const InfoReadonly = createWithRemoteLoader({
   );
 });
 
-const Detail = ({ project, baseUrl, reload, usePreset, canInvite, canEdit }) => {
+const Detail = ({ project, baseUrl, reload, usePreset, canInvite, canEdit, canViewPosition }) => {
   const { formatMessage, locale } = useIntl();
   const navigate = useNavigate();
   const { modal } = App.useApp();
@@ -59,6 +65,11 @@ const Detail = ({ project, baseUrl, reload, usePreset, canInvite, canEdit }) => 
       }
     });
 
+  const startReview = async () => {
+    const result = await run(apis.talentSaas.tenant.talentReview.projectStatus, { id: project.id, status: 'open' }, formatMessage({ id: 'startReviewSuccess' }));
+    result && reload();
+  };
+
   return (
     <Page
       title={
@@ -70,14 +81,19 @@ const Detail = ({ project, baseUrl, reload, usePreset, canInvite, canEdit }) => 
       back
       extra={
         <Flex gap={8}>
+          {canEdit && status === 'draft' ? (
+            <Button type="primary" loading={loading} onClick={startReview}>
+              {formatMessage({ id: 'startReview' })}
+            </Button>
+          ) : null}
           {project.status === 'open' ? (
             <Button icon={<StopOutlined />} loading={loading} onClick={endReview}>
               {formatMessage({ id: 'endReview' })}
             </Button>
           ) : null}
-          {canInvite && project.status === 'open' ? (
-            <Button type="primary" icon={<MailOutlined />} onClick={() => navigate(`${baseUrl}/projects/${project.id}/invite`)}>
-              {formatMessage({ id: 'sendInvitation' })}
+          {canInvite && isProjectNotEnded(project) ? (
+            <Button type="primary" onClick={() => navigate(`${baseUrl}/projects/${project.id}/invite`)}>
+              {formatMessage({ id: 'addParticipant' })}
             </Button>
           ) : null}
         </Flex>
@@ -90,7 +106,12 @@ const Detail = ({ project, baseUrl, reload, usePreset, canInvite, canEdit }) => 
           tabBarExtraContent={
             canEdit ? (
               <Tooltip title={formatMessage({ id: status === 'draft' ? 'editProject' : 'editOnlyDraft' })}>
-                <Button type="text" icon={<EditOutlined />} disabled={status !== 'draft'} onClick={() => navigate(`${baseUrl}/projects/${project.id}/edit`)} />
+                <Button
+                  type="text"
+                  icon={<EditOutlined />}
+                  disabled={status !== 'draft'}
+                  onClick={() => navigate(`${baseUrl}/projects/${project.id}/edit`, { replace: true })}
+                />
               </Tooltip>
             ) : null
           }
@@ -98,7 +119,8 @@ const Detail = ({ project, baseUrl, reload, usePreset, canInvite, canEdit }) => 
             { key: 'info', label: formatMessage({ id: 'stepReviewInfo' }) },
             { key: 'object', label: formatMessage({ id: 'stepObjectInfo' }) },
             { key: 'dimension', label: formatMessage({ id: 'stepReviewDimension' }) },
-            { key: 'assessment', label: formatMessage({ id: 'stepAssessmentSetting' }) }
+            { key: 'assessment', label: formatMessage({ id: 'stepAssessmentSetting' }) },
+            { key: 'participants', label: formatMessage({ id: 'participants' }) }
           ]}
         />
         {tab === 'info' ? (
@@ -112,7 +134,7 @@ const Detail = ({ project, baseUrl, reload, usePreset, canInvite, canEdit }) => 
           </SectionCard>
         ) : null}
         {tab === 'dimension' ? (
-          <SectionCard title={formatMessage({ id: 'addReviewDimension' })}>
+          <SectionCard>
             <DimensionInfo project={project} />
           </SectionCard>
         ) : null}
@@ -120,7 +142,10 @@ const Detail = ({ project, baseUrl, reload, usePreset, canInvite, canEdit }) => 
           <StepAssessment
             readOnly
             locale={locale}
-            enablePerformance={!!setting.enablePerformance}
+            performance={{
+              enable: setting.enablePerformance !== false,
+              scoreScale: Number(setting.scoreScale) === 5 ? 5 : 100
+            }}
             dimensionTypes={getDimensionList(project).map(item => item.type)}
             value={{
               enableManualScore: !!setting.enableManualScore,
@@ -133,6 +158,9 @@ const Detail = ({ project, baseUrl, reload, usePreset, canInvite, canEdit }) => 
               nineSquareGrid
             }}
           />
+        ) : null}
+        {tab === 'participants' ? (
+          <ParticipantsPanel project={project} baseUrl={baseUrl} canInvite={canInvite} canViewPosition={canViewPosition} />
         ) : null}
       </div>
     </Page>
@@ -148,12 +176,24 @@ const ProjectDetail = createWithRemoteLoader({
     const { id } = useParams();
     const canInvite = usePermissionsPass({ request: permissions.talentReviewInvite });
     const canEdit = usePermissionsPass({ request: permissions.talentReviewCreate });
+    const canViewPosition = usePermissionsPass({ request: permissions.marketPosition });
     return guard(
       <Fetch
         {...apis.talentSaas.tenant.talentReview.projectDetail}
         params={{ id }}
-        loading={<Spin style={{ display: 'block', padding: 80 }} />}
-        render={({ data, refresh }) => <Detail project={data} baseUrl={baseUrl} reload={refresh} usePreset={usePreset} canInvite={canInvite} canEdit={canEdit} />}
+        loading={<PageSpin />}
+        render={({ data, refresh }) => (
+          <Detail
+            project={data}
+            baseUrl={baseUrl}
+            reload={refresh}
+            usePreset={usePreset}
+            canInvite={canInvite}
+            canEdit={canEdit}
+            canViewPosition={canViewPosition}
+            permissions={permissions}
+          />
+        )}
       />
     );
   })
