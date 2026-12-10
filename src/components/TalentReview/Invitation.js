@@ -74,12 +74,16 @@ const existingParticipantEmployeeIds = (pageData, employees = []) => {
   return [...ids];
 };
 
-/** 批量选择评估人；仅展示权重大于 0 的角色，确认时空值不覆盖 */
+/**
+ * 批量选择评估人；仅展示权重大于 0 的角色，确认时空值不覆盖。
+ * 完成时按参与人过滤：评估人=本人的角色不写入，并清除该角色上已有的本人配置。
+ */
 const BatchEvaluatorModal = createWithRemoteLoader({
   modules: ['components-core:Modal']
-})(({ remoteModules, roles, TenantUserSelect, orgApi, userApi, employees, onCancel, onOk }) => {
+})(({ remoteModules, roles, selectedIds = [], TenantUserSelect, orgApi, userApi, employees, onCancel, onOk }) => {
   const [Modal] = remoteModules;
   const { formatMessage } = useIntl();
+  const { message } = App.useApp();
   const [values, setValues] = useState({});
   const setRole = (role, next) => setValues(current => Object.assign({}, current, { [role]: next }));
   return (
@@ -94,7 +98,29 @@ const BatchEvaluatorModal = createWithRemoteLoader({
         roles.forEach(role => {
           if (values[role]) patch[role] = values[role];
         });
-        onOk(patch);
+        if (!Object.keys(patch).length) {
+          onOk({});
+          return;
+        }
+        let skippedSelf = 0;
+        const perPerson = {};
+        selectedIds.forEach(id => {
+          const nextPatch = {};
+          const clearRoles = [];
+          Object.keys(patch).forEach(role => {
+            if (patch[role] != null && String(patch[role]) === String(id)) {
+              skippedSelf += 1;
+              clearRoles.push(role);
+              return;
+            }
+            nextPatch[role] = patch[role];
+          });
+          perPerson[id] = { nextPatch, clearRoles };
+        });
+        if (skippedSelf) {
+          message.warning(formatMessage({ id: 'batchEvaluatorSkippedSelf' }, { count: skippedSelf }));
+        }
+        onOk(perPerson);
       }}
     >
       <Flex vertical gap={16}>
@@ -206,6 +232,10 @@ const InvitationInner = ({ FormInfo, TenantUserSelect, Table, project, source, e
   const evaluatorsOf = emp => overrides[emp.id] || defaultEvaluators(emp, context);
 
   const setEvaluatorRole = (employeeId, role, value) => {
+    if (value != null && String(value) === String(employeeId)) {
+      message.error(formatMessage({ id: 'evaluatorCannotBeSelf' }));
+      return;
+    }
     setOverrides(current =>
       Object.assign({}, current, {
         [employeeId]: Object.assign({}, current[employeeId] || {}, { [role]: value })
@@ -218,7 +248,7 @@ const InvitationInner = ({ FormInfo, TenantUserSelect, Table, project, source, e
       const all = evaluatorsOf(emp);
       const filtered = {};
       activeRoles.forEach(role => {
-        if (all[role]) filtered[role] = all[role];
+        if (all[role] && String(all[role]) !== String(emp.id)) filtered[role] = all[role];
       });
       return Object.assign(result, { [emp.id]: filtered });
     }, {});
@@ -226,8 +256,17 @@ const InvitationInner = ({ FormInfo, TenantUserSelect, Table, project, source, e
   const isEvaluatorsComplete = () =>
     selected.every(emp => {
       const values = evaluatorsOf(emp);
-      return activeRoles.every(role => !!values[role]);
+      return activeRoles.every(role => !!values[role] && String(values[role]) !== String(emp.id));
     });
+
+  const warnScoreErrors = errors => {
+    const names = (errors || []).map(item => item.name).filter(Boolean);
+    if (names.length) {
+      message.warning(formatMessage({ id: 'inviteScoreErrorsNamed' }, { count: errors.length, names: names.join('、') }));
+      return;
+    }
+    message.warning(formatMessage({ id: 'inviteScoreErrors' }, { count: errors.length }));
+  };
 
   const submit = async values => {
     if (isInviteExpiresInvalid(values.expires, project)) {
@@ -249,7 +288,7 @@ const InvitationInner = ({ FormInfo, TenantUserSelect, Table, project, source, e
       )
     );
     if (result.errors?.length) {
-      message.warning(formatMessage({ id: 'inviteScoreErrors' }, { count: result.errors.length }));
+      warnScoreErrors(result.errors);
     }
     navigate(`${baseUrl}/participants?projectId=${project.id}`);
   };
@@ -271,7 +310,7 @@ const InvitationInner = ({ FormInfo, TenantUserSelect, Table, project, source, e
       });
       if (!result) return;
       if (result.errors?.length) {
-        message.warning(formatMessage({ id: 'inviteScoreErrors' }, { count: result.errors.length }));
+        warnScoreErrors(result.errors);
         return;
       }
     }
@@ -296,6 +335,8 @@ const InvitationInner = ({ FormInfo, TenantUserSelect, Table, project, source, e
       placeholder={formatMessage({ id: 'selectFromOrgTree' })}
       orgApi={employeeOrgApi}
       userApi={employeeUserApi}
+      disabledIds={[String(employeeId)]}
+      disabledLabel={() => formatMessage({ id: 'evaluatorCannotBeSelf' })}
     />
   );
 
@@ -394,22 +435,26 @@ const InvitationInner = ({ FormInfo, TenantUserSelect, Table, project, source, e
               {batchOpen ? (
                 <BatchEvaluatorModal
                   roles={activeRoles}
+                  selectedIds={selectedIds}
                   TenantUserSelect={TenantUserSelect}
                   orgApi={employeeOrgApi}
                   userApi={employeeUserApi}
                   employees={employees}
                   onCancel={() => setBatchOpen(false)}
-                  onOk={patch => {
-                    if (Object.keys(patch).length) {
-                      setOverrides(current =>
-                        selectedIds.reduce(
-                          (result, id) =>
-                            Object.assign(result, {
-                              [id]: Object.assign({}, current[id] || {}, patch)
-                            }),
-                          Object.assign({}, current)
-                        )
-                      );
+                  onOk={perPerson => {
+                    if (perPerson && Object.keys(perPerson).length) {
+                      setOverrides(current => {
+                        const next = Object.assign({}, current);
+                        Object.keys(perPerson).forEach(id => {
+                          const { nextPatch = {}, clearRoles = [] } = perPerson[id] || {};
+                          const merged = Object.assign({}, current[id] || {}, nextPatch);
+                          clearRoles.forEach(role => {
+                            delete merged[role];
+                          });
+                          next[id] = merged;
+                        });
+                        return next;
+                      });
                     }
                     setBatchOpen(false);
                   }}

@@ -1,5 +1,4 @@
-import { useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { App, Button, Flex, Tabs, Tooltip } from 'antd';
 import { EditOutlined, StopOutlined } from '@ant-design/icons';
 import { createWithRemoteLoader } from '@kne/remote-loader';
@@ -19,7 +18,15 @@ import { useApiAction } from './useApiAction';
 import PageSpin from '../../commons/PageSpin';
 import style from './style.module.scss';
 
+const DETAIL_TABS = ['info', 'object', 'dimension', 'assessment', 'participants'];
+const DEFAULT_DETAIL_TAB = 'info';
+
 const toPercent = value => Math.round(Number(value || 0) * 100);
+
+const tabFromSearch = searchParams => {
+  const raw = searchParams.get('tab');
+  return DETAIL_TABS.includes(raw) ? raw : DEFAULT_DETAIL_TAB;
+};
 
 const InfoReadonly = createWithRemoteLoader({
   modules: ['components-core:FormInfo@Form']
@@ -48,13 +55,26 @@ const InfoReadonly = createWithRemoteLoader({
 const Detail = ({ project, baseUrl, reload, usePreset, canInvite, canEdit, canViewPosition }) => {
   const { formatMessage, locale } = useIntl();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { modal } = App.useApp();
   const [run, loading] = useApiAction(usePreset);
   const { apis } = usePreset();
-  const [tab, setTab] = useState('info');
+  const tab = tabFromSearch(searchParams);
   const setting = project.setting || {};
   const status = getProjectStatus(project);
   const nineSquareGrid = setting.nineSquareGrid || {};
+
+  const setTab = nextTab => {
+    const key = DETAIL_TABS.includes(nextTab) ? nextTab : DEFAULT_DETAIL_TAB;
+    const next = new URLSearchParams(searchParams);
+    if (key === DEFAULT_DETAIL_TAB) {
+      next.delete('tab');
+    } else {
+      next.set('tab', key);
+    }
+    // 同页 Tab 切换用 replace，避免返回键只在 Tab 间打转
+    setSearchParams(next, { replace: true });
+  };
 
   const endReview = () =>
     modal.confirm({
@@ -176,7 +196,7 @@ const ProjectDetail = createWithRemoteLoader({
     const { id } = useParams();
     const canInvite = usePermissionsPass({ request: permissions.talentReviewInvite });
     const canEdit = usePermissionsPass({ request: permissions.talentReviewCreate });
-    const canViewPosition = usePermissionsPass({ request: permissions.marketPosition });
+    const canViewPosition = usePermissionsPass({ request: [...(permissions.positionManagement || []), ...(permissions.marketPosition || [])] });
     return guard(
       <Fetch
         {...apis.talentSaas.tenant.talentReview.projectDetail}

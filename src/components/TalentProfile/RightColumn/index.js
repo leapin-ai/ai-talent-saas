@@ -251,7 +251,7 @@ const fromTermForm = value => {
 const RightColumn = createWithRemoteLoader({
   modules: ['components-core:FormInfo@useFormModal']
 })(
-  withLocale(({ remoteModules, careerPath, aiRecommendations, gotoPosition, permissions, section = 'all', readOnly, employeeId, saveAiSuggest, aiSuggest, onGenerateInsight, generatingInsight }) => {
+  withLocale(({ remoteModules, careerPath, aiRecommendations, gotoPosition, permissions, hideGrowthPlan = false, hideAiRecommend = false, section = 'all', readOnly, employeeId, saveAiSuggest, aiSuggest, onGenerateInsight, generatingInsight }) => {
     const [useFormModal] = remoteModules;
     const formModal = useFormModal();
     const { message } = App.useApp();
@@ -349,9 +349,13 @@ const RightColumn = createWithRemoteLoader({
             </Button>
           ) : null}
           {showEdit ? (
-            <Button type="text" className={style['edit-btn']} icon={<MdOutlineEdit />} onClick={kind === 'match' ? openEditMatch : openEditGrowth}>
-              {formatMessage({ id: kind === 'match' ? 'talentProfile.editMatch' : 'talentProfile.editGrowth' })}
-            </Button>
+            <Button
+              type="text"
+              className={style['edit-btn']}
+              icon={<MdOutlineEdit />}
+              aria-label={formatMessage({ id: kind === 'match' ? 'talentProfile.editMatch' : 'talentProfile.editGrowth' })}
+              onClick={kind === 'match' ? openEditMatch : openEditGrowth}
+            />
           ) : null}
         </Flex>
       );
@@ -361,6 +365,9 @@ const RightColumn = createWithRemoteLoader({
     const matchContent = <AiRecommendCard aiRecommendations={aiRecommendations} formatMessage={formatMessage} />;
 
     if (section === 'growth') {
+      if (hideGrowthPlan) {
+        return null;
+      }
       return (
         <CardGate request={permissions?.careerPlan}>
           {renderActions('growth', { style: { marginBottom: 8 } })}
@@ -370,6 +377,9 @@ const RightColumn = createWithRemoteLoader({
     }
 
     if (section === 'match') {
+      if (hideAiRecommend) {
+        return null;
+      }
       return (
         <CardGate request={permissions?.aiRecommend}>
           {renderActions('match', { style: { marginBottom: 8 } })}
@@ -380,34 +390,38 @@ const RightColumn = createWithRemoteLoader({
 
     return (
       <div className={style['right-column']}>
-        <CardGate request={permissions?.careerPlan}>
-          <Card className={style['career-card']}>
-            <Flex justify="space-between" align="center" className={style['card-title']}>
-              <Space>
-                <span className="anticon">
-                  <FaLightbulb style={{ color: '#8B5CF6' }} />
-                </span>
-                {formatMessage({ id: 'talentProfile.tabGrowth' })}
-              </Space>
-              {renderActions('growth')}
-            </Flex>
-            {careerContent}
-          </Card>
-        </CardGate>
-        <CardGate request={permissions?.aiRecommend}>
-          <Card className={style['recommend-card']}>
-            <Flex justify="space-between" align="center" className={style['card-title']}>
-              <Space>
-                <span className="anticon">
-                  <FaCrosshairs style={{ color: '#5386FA' }} />
-                </span>
-                {formatMessage({ id: 'talentProfile.tabMatch' })}
-              </Space>
-              {renderActions('match', { withGenerate: false })}
-            </Flex>
-            {matchContent}
-          </Card>
-        </CardGate>
+        {hideGrowthPlan ? null : (
+          <CardGate request={permissions?.careerPlan}>
+            <Card className={style['career-card']}>
+              <Flex justify="space-between" align="center" className={style['card-title']}>
+                <Space>
+                  <span className="anticon">
+                    <FaLightbulb style={{ color: '#8B5CF6' }} />
+                  </span>
+                  {formatMessage({ id: 'talentProfile.tabGrowth' })}
+                </Space>
+                {renderActions('growth')}
+              </Flex>
+              {careerContent}
+            </Card>
+          </CardGate>
+        )}
+        {hideAiRecommend ? null : (
+          <CardGate request={permissions?.aiRecommend}>
+            <Card className={style['recommend-card']}>
+              <Flex justify="space-between" align="center" className={style['card-title']}>
+                <Space>
+                  <span className="anticon">
+                    <FaCrosshairs style={{ color: '#5386FA' }} />
+                  </span>
+                  {formatMessage({ id: 'talentProfile.tabMatch' })}
+                </Space>
+                {renderActions('match', { withGenerate: false })}
+              </Flex>
+              {matchContent}
+            </Card>
+          </CardGate>
+        )}
       </div>
     );
   })

@@ -171,6 +171,8 @@ const zhCN = {
   'tenantAdmin.talentReviewParticipants': '参与人',
   'tenantAdmin.talentReviewModels': 'AI 模型',
   'tenantAdmin.globalNav': '通用',
+  'tenantAdmin.positionList': '岗位列表',
+  'tenantAdmin.employeeList': '员工列表',
   'tenantAdmin.settings': '设置',
   'tenantAdmin.companyInfo': '公司信息',
   'tenantAdmin.orgStructure': '组织架构',

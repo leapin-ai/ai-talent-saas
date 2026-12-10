@@ -10,6 +10,10 @@ export const ROLE_MESSAGE_ID = { superior: 'superior', peer: 'peers', hr: 'hr' }
 export const getProjectStatus = project => {
   const now = dayjs();
   if (project.status === 'closed') {
+    // 手动结束但尚未到结束时间：显示草稿（可再编辑 / 重新开始）
+    if (project.endTime && dayjs(project.endTime).isAfter(now)) {
+      return 'draft';
+    }
     return (project.progress?.invited || 0) > 0 ? 'completed' : 'draft';
   }
   if (project.startTime && dayjs(project.startTime).isAfter(now)) {
