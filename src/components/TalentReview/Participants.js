@@ -379,25 +379,28 @@ const EditPerformanceModal = createWithRemoteLoader({
 
 const ResendModal = createWithRemoteLoader({
   modules: ['components-core:FormInfo']
-})(({ remoteModules, member, project, onCancel, onOk }) => {
+})(({ remoteModules, member, members, project, onCancel, onOk }) => {
   const [FormInfo] = remoteModules;
   const { FormModal, fields } = FormInfo;
   const { Input, DatePicker } = fields;
   const { formatMessage } = useIntl();
   const { message } = App.useApp();
   const expiresValue = defaultInviteExpires(project?.endTime);
+  const batchMembers = Array.isArray(members) && members.length ? members : member ? [member] : [];
+  const isBatch = batchMembers.length > 1;
+  const first = batchMembers[0] || {};
   return (
     <FormModal
       open
-      title={formatMessage({ id: 'resendInvitation' })}
+      title={isBatch ? formatMessage({ id: 'batchResendInvitation' }, { count: batchMembers.length }) : formatMessage({ id: 'resendInvitation' })}
       saveText={formatMessage({ id: 'invite' })}
       cancelText={formatMessage({ id: 'cancel' })}
       onClose={onCancel}
       formProps={{
         data: {
-          name: member.name,
-          email: member.email || '-',
-          phone: member.phone || '-',
+          name: isBatch ? formatMessage({ id: 'batchResendMembers' }, { count: batchMembers.length }) : first.name,
+          email: isBatch ? '-' : first.email || '-',
+          phone: isBatch ? '-' : first.phone || '-',
           expires: expiresValue ? dayjs(expiresValue) : undefined
         },
         onSubmit: values => {
@@ -412,7 +415,7 @@ const ResendModal = createWithRemoteLoader({
       <FormInfo
         column={2}
         list={[
-          <Input name="name" label={formatMessage({ id: 'name' })} disabled block />,
+          <Input name="name" label={formatMessage({ id: isBatch ? 'batchResendTarget' : 'name' })} disabled block />,
           <Input name="email" label={formatMessage({ id: 'email' })} disabled />,
           <Input name="phone" label={formatMessage({ id: 'phone' })} disabled />,
           <DatePicker name="expires" label={formatMessage({ id: 'modelingDeadline' })} rule="REQ" disabledDate={date => disableInviteExpiresDate(date, project)} block />
@@ -580,19 +583,21 @@ const EvaluatorCell = ({ member, role, onResend, onModify, allowResend, canAssig
 };
 
 const MemberTable = ({ remoteModules, projects, usePreset, baseUrl, initialProjectId, fixedProject, embedded, canInvite, canViewPosition }) => {
-  const [BizUnit, TablePageRender, Filter] = remoteModules;
+  const [BizUnit, TablePageRender, Filter, Table] = remoteModules;
   const { SuperSelectFilterItem, SelectTreeFilterItem } = Filter.fields;
   const navigate = useNavigate();
   const { formatMessage } = useIntl();
   const { apis, ajax } = usePreset();
   const api = apis.talentSaas.tenant.talentReview;
   const [run] = useApiAction(usePreset);
-  const { message } = App.useApp();
+  const { message, modal } = App.useApp();
   const [resending, setResending] = useState(null);
   const [modifyingEvaluator, setModifyingEvaluator] = useState(null);
   const [editingPerformance, setEditingPerformance] = useState(null);
   const [uploadingPerformance, setUploadingPerformance] = useState(false);
   const [listKey, setListKey] = useState(0);
+  const [pageList, setPageList] = useState([]);
+  const { selectedRows, getRowSelection } = Table.useSelectedRow({ rowKey: 'id' });
   const projectLabel = formatMessage({ id: 'reviewProject' });
   const optionOf = item => ({ value: String(item.id), label: item.name });
   const locked = !!fixedProject;
@@ -866,6 +871,9 @@ const MemberTable = ({ remoteModules, projects, usePreset, baseUrl, initialProje
   const showAddParticipant = !!(!embedded && canInvite && project && isProjectNotEnded(project));
   const showUploadPerformance = !!(project && projectPerformanceEnabled(project));
   const canDeleteParticipant = projectNotStarted;
+  // 与单条一致：未开始可删；已开始且未提交可重邀
+  const canBatchDelete = item => !!(canDeleteParticipant && item?.memberId);
+  const canBatchResend = item => !!(!canDeleteParticipant && item?.memberId && item.viewStatus !== 'memberSubmitted');
   const toolbarButtons = [];
   if (showAddParticipant) {
     toolbarButtons.push({
@@ -879,6 +887,46 @@ const MemberTable = ({ remoteModules, projects, usePreset, baseUrl, initialProje
       type: showAddParticipant ? 'default' : 'primary',
       children: formatMessage({ id: 'uploadPerformance' }),
       onClick: () => setUploadingPerformance(true)
+    });
+  }
+
+  const batchActions = [];
+  if (canDeleteParticipant) {
+    batchActions.push({
+      key: 'batch-delete',
+      label: formatMessage({ id: 'batchDeleteParticipants' }),
+      danger: true,
+      onClick: ({ selectedRows: rows }) => {
+        const targets = (rows || []).filter(canBatchDelete);
+        if (!targets.length) {
+          message.warning(formatMessage({ id: 'batchNoEligibleParticipants' }));
+          return;
+        }
+        modal.confirm({
+          title: formatMessage({ id: 'batchDeleteParticipantsConfirm' }, { count: targets.length }),
+          onOk: async () => {
+            const result = await run(
+              api.removeMember,
+              { id: String(project.id), memberIds: targets.map(item => String(item.memberId)) },
+              formatMessage({ id: 'batchDeleteParticipantsSuccess' }, { count: targets.length })
+            );
+            result && reload();
+          }
+        });
+      }
+    });
+  } else {
+    batchActions.push({
+      key: 'batch-resend',
+      label: formatMessage({ id: 'batchResendInvitationAction' }),
+      onClick: ({ selectedRows: rows }) => {
+        const targets = (rows || []).filter(canBatchResend);
+        if (!targets.length) {
+          message.warning(formatMessage({ id: 'batchNoEligibleParticipants' }));
+          return;
+        }
+        setResending({ members: targets, project });
+      }
     });
   }
 
@@ -906,7 +954,7 @@ const MemberTable = ({ remoteModules, projects, usePreset, baseUrl, initialProje
               ...actionProps,
               data: item,
               children: formatMessage({ id: 'resendInvitation' }),
-              onClick: () => setResending(item)
+              onClick: () => setResending({ members: [item], project: item.project || project })
             });
           }
           if (showUploadPerformance && item.memberId) {
@@ -969,7 +1017,19 @@ const MemberTable = ({ remoteModules, projects, usePreset, baseUrl, initialProje
           tableProps: {
             rowKey: 'id',
             pagination: { pageSize: 20 },
-            buttonGroup: { list: toolbarButtons }
+            buttonGroup: { list: toolbarButtons },
+            rowSelection: Object.assign({}, getRowSelection(pageList), {
+              getCheckboxProps: record => ({
+                disabled: !(canDeleteParticipant ? canBatchDelete(record) : canBatchResend(record))
+              })
+            }),
+            selectedRows,
+            batchActions,
+            dataFormat: data => {
+              const list = Array.isArray(data?.pageData) ? data.pageData : Array.isArray(data?.list) ? data.list : [];
+              queueMicrotask(() => setPageList(list));
+              return Object.assign({}, data, { list, total: data?.totalCount ?? data?.total ?? list.length });
+            }
           }
         }}
       >
@@ -1000,11 +1060,24 @@ const MemberTable = ({ remoteModules, projects, usePreset, baseUrl, initialProje
       </BizUnit>
       {resending ? (
         <ResendModal
-          member={resending}
+          members={resending.members}
           project={resending.project}
           onCancel={() => setResending(null)}
           onOk={async values => {
-            const result = await run(api.resendMember, { id: String(resending.project.id), memberId: String(resending.memberId), expires: dayjs(values.expires).endOf('day').toISOString() }, formatMessage({ id: 'resendSuccess' }));
+            const targets = (resending.members || []).filter(item => item?.memberId);
+            const projectIdForResend = String(resending.project.id);
+            const expires = dayjs(values.expires).endOf('day').toISOString();
+            const result = await run(
+              api.resendMember,
+              {
+                id: projectIdForResend,
+                memberIds: targets.map(item => String(item.memberId)),
+                expires
+              },
+              targets.length > 1
+                ? formatMessage({ id: 'batchResendSuccess' }, { count: targets.length })
+                : formatMessage({ id: 'resendSuccess' })
+            );
             if (result) {
               setResending(null);
               reload();
@@ -1078,17 +1151,23 @@ const MemberTable = ({ remoteModules, projects, usePreset, baseUrl, initialProje
   return table;
 };
 
-const participantModules = ['components-core:Global@usePreset', 'components-admin:BizUnit', 'components-admin:BizUnit@TablePageRender', 'components-core:Filter'];
+const participantModules = [
+  'components-core:Global@usePreset',
+  'components-admin:BizUnit',
+  'components-admin:BizUnit@TablePageRender',
+  'components-core:Filter',
+  'components-core:TablePage@Table'
+];
 
 /** 详情 Tab 等嵌入场景：固定当前项目，不可切换 */
 export const ParticipantsPanel = createWithRemoteLoader({
   modules: participantModules
 })(({ remoteModules, project, baseUrl, canInvite, canViewPosition }) => {
-  const [usePreset, BizUnit, TablePageRender, Filter] = remoteModules;
+  const [usePreset, BizUnit, TablePageRender, Filter, Table] = remoteModules;
   if (!project?.id) return null;
   return (
     <MemberTable
-      remoteModules={[BizUnit, TablePageRender, Filter]}
+      remoteModules={[BizUnit, TablePageRender, Filter, Table]}
       projects={[project]}
       usePreset={usePreset}
       baseUrl={baseUrl}
@@ -1104,7 +1183,7 @@ const Participants = createWithRemoteLoader({
   modules: [...participantModules, 'components-core:Permissions@usePermissionsPass']
 })(
   withLocale(({ remoteModules, guard, baseUrl, permissions }) => {
-    const [usePreset, BizUnit, TablePageRender, Filter, usePermissionsPass] = remoteModules;
+    const [usePreset, BizUnit, TablePageRender, Filter, Table, usePermissionsPass] = remoteModules;
     const { apis } = usePreset();
     const { formatMessage } = useIntl();
     const [searchParams] = useSearchParams();
@@ -1124,7 +1203,7 @@ const Participants = createWithRemoteLoader({
         </Page>
       ) : (
         <MemberTable
-          remoteModules={[BizUnit, TablePageRender, Filter]}
+          remoteModules={[BizUnit, TablePageRender, Filter, Table]}
           projects={projects}
           usePreset={usePreset}
           baseUrl={baseUrl}

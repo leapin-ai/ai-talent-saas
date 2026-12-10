@@ -1,19 +1,12 @@
 import { useState } from 'react';
-import { App, Button, Flex, Segmented } from 'antd';
+import { Flex, Segmented } from 'antd';
 import { createWithRemoteLoader } from '@kne/remote-loader';
-import { BarChartOutlined, DownloadOutlined, SettingOutlined, TableOutlined } from '@ant-design/icons';
+import { BarChartOutlined, SettingOutlined, TableOutlined } from '@ant-design/icons';
 import { useIntl } from '@kne/react-intl';
 import { SectionCard } from '../common';
 import GridBoard from '../GridBoard';
 import { resolveCell } from '../constants';
 import style from '../style.module.scss';
-
-const downloadBase64 = (contentBase64, filename) => {
-  const link = document.createElement('a');
-  link.href = `data:application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;base64,${contentBase64}`;
-  link.download = filename || 'performance-template.xlsx';
-  link.click();
-};
 
 const CellModal = createWithRemoteLoader({
   modules: ['components-core:FormInfo']
@@ -193,41 +186,19 @@ const AssessmentWeightFields = createWithRemoteLoader({
 
 /** readOnly 时用于项目详情 */
 const StepAssessment = createWithRemoteLoader({
-  modules: ['components-core:FormInfo', 'components-core:Global@usePreset']
-})(({ remoteModules, value, dimensionTypes, performance = {}, locale, readOnly, projectId, onChange, onPerformanceChange }) => {
-  const [FormInfo, usePreset] = remoteModules;
+  modules: ['components-core:FormInfo']
+})(({ remoteModules, value, dimensionTypes, performance = {}, locale, readOnly, onChange, onPerformanceChange }) => {
+  const [FormInfo] = remoteModules;
   const { Form, fields } = FormInfo;
   const { Switch, RadioGroup } = fields;
-  const { apis, ajax } = usePreset();
-  const { formatMessage, locale: intlLocale } = useIntl();
-  const { message } = App.useApp();
+  const { formatMessage } = useIntl();
   const [activeType, setActiveType] = useState();
   const [editingIndex, setEditingIndex] = useState(null);
-  const [downloading, setDownloading] = useState(false);
   const currentType = dimensionTypes.includes(activeType) ? activeType : dimensionTypes[0];
   const gridType = String(value.gridType);
   const enablePerformance = performance.enable !== false;
   const set = patch => onChange && onChange(Object.assign({}, value, patch));
   const setPerformance = patch => onPerformanceChange && onPerformanceChange(patch);
-
-  const downloadTemplate = async () => {
-    setDownloading(true);
-    try {
-      const { data: resData } = await ajax(
-        Object.assign({}, apis.talentSaas.tenant.talentReview.exportPerformanceTemplate, {
-          params: Object.assign({ scoreScale: String(performance.scoreScale || 100), locale: locale || intlLocale }, projectId ? { id: projectId } : {})
-        })
-      );
-      if (resData.code !== 0) {
-        throw new Error(resData.msg || formatMessage({ id: 'performanceTemplateFailed' }));
-      }
-      downloadBase64(resData.data.contentBase64, resData.data.filename);
-    } catch (e) {
-      message.error(e.message || formatMessage({ id: 'performanceTemplateFailed' }));
-    } finally {
-      setDownloading(false);
-    }
-  };
 
   return (
     <Flex vertical gap={16}>
@@ -273,27 +244,20 @@ const StepAssessment = createWithRemoteLoader({
         icon={<BarChartOutlined />}
         title={formatMessage({ id: 'performance' })}
         extra={
-          <Flex gap={12} align="center">
-            {!readOnly ? (
-              <Button type="link" size="small" icon={<DownloadOutlined />} loading={downloading} onClick={downloadTemplate}>
-                {formatMessage({ id: 'downloadTemplate' })}
-              </Button>
-            ) : null}
-            <Form data={{ enable: enablePerformance }}>
-              <FormInfo
-                column={1}
-                list={[
-                  <Switch
-                    name="enable"
-                    label={formatMessage({ id: 'performanceDimension' })}
-                    labelHidden
-                    disabled={readOnly}
-                    onChange={enable => setPerformance({ enable })}
-                  />
-                ]}
-              />
-            </Form>
-          </Flex>
+          <Form data={{ enable: enablePerformance }}>
+            <FormInfo
+              column={1}
+              list={[
+                <Switch
+                  name="enable"
+                  label={formatMessage({ id: 'performanceDimension' })}
+                  labelHidden
+                  disabled={readOnly}
+                  onChange={enable => setPerformance({ enable })}
+                />
+              ]}
+            />
+          </Form>
         }
       >
         {enablePerformance ? (

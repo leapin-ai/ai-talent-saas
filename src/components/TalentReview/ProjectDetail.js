@@ -1,6 +1,6 @@
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { App, Button, Flex, Tabs, Tooltip } from 'antd';
-import { EditOutlined, StopOutlined } from '@ant-design/icons';
+import { EditOutlined, FileTextOutlined, StopOutlined, UserAddOutlined } from '@ant-design/icons';
 import { createWithRemoteLoader } from '@kne/remote-loader';
 import { useIntl } from '@kne/react-intl';
 import Fetch from '@kne/react-fetch';
@@ -90,6 +90,44 @@ const Detail = ({ project, baseUrl, reload, usePreset, canInvite, canEdit, canVi
     result && reload();
   };
 
+  // 多操作走 Page buttonProps（通用方案）：主操作露在前，「更多」在右侧；勿用 extra 自拼 ButtonGroup
+  const showStart = canEdit && status === 'draft';
+  const showInvite = canInvite && isProjectNotEnded(project);
+  const buttonProps = {
+    showLength: (showStart ? 1 : 0) + (showInvite ? 1 : 0),
+    list: [
+      showStart
+        ? {
+            type: 'primary',
+            children: formatMessage({ id: 'startReview' }),
+            loading,
+            onClick: startReview
+          }
+        : null,
+      showInvite
+        ? {
+            type: 'primary',
+            children: formatMessage({ id: 'addParticipant' }),
+            icon: <UserAddOutlined />,
+            onClick: () => navigate(`${baseUrl}/projects/${project.id}/invite`)
+          }
+        : null,
+      {
+        children: formatMessage({ id: 'viewReport' }),
+        icon: <FileTextOutlined />,
+        onClick: () => navigate(`${baseUrl}/projects/${project.id}/report`)
+      },
+      project.status === 'open'
+        ? {
+            children: formatMessage({ id: 'endReview' }),
+            icon: <StopOutlined />,
+            loading,
+            onClick: endReview
+          }
+        : null
+    ].filter(Boolean)
+  };
+
   return (
     <Page
       title={
@@ -99,25 +137,7 @@ const Detail = ({ project, baseUrl, reload, usePreset, canInvite, canEdit, canVi
         </Flex>
       }
       back
-      extra={
-        <Flex gap={8}>
-          {canEdit && status === 'draft' ? (
-            <Button type="primary" loading={loading} onClick={startReview}>
-              {formatMessage({ id: 'startReview' })}
-            </Button>
-          ) : null}
-          {project.status === 'open' ? (
-            <Button icon={<StopOutlined />} loading={loading} onClick={endReview}>
-              {formatMessage({ id: 'endReview' })}
-            </Button>
-          ) : null}
-          {canInvite && isProjectNotEnded(project) ? (
-            <Button type="primary" onClick={() => navigate(`${baseUrl}/projects/${project.id}/invite`)}>
-              {formatMessage({ id: 'addParticipant' })}
-            </Button>
-          ) : null}
-        </Flex>
-      }
+      buttonProps={buttonProps}
     >
       <div className={style['page']}>
         <Tabs

@@ -7,7 +7,7 @@ import { useIntl } from '@kne/react-intl';
 import { useFetch } from '@kne/react-fetch';
 import { DIMENSION_TYPES } from '../constants';
 import { SectionCard } from '../common';
-import { buildPreviewGroups, createDimension, questionGroup } from './utils';
+import { applyModelAssessmentToValue, buildPreviewGroups, createDimension, questionGroup } from './utils';
 import PageSpin from '../../../commons/PageSpin';
 import style from '../style.module.scss';
 
@@ -205,14 +205,18 @@ const Preview = ({ dimensions, groupOrder, onOrderChange }) => {
             setOverKey(null);
           }}
         >
-          <Flex justify="space-between" gap={8}>
+          <Flex justify="space-between" gap={8} align="flex-start">
             <strong>
               {groups.length > 1 ? <HolderOutlined className={style['drag-handle']} /> : null}
               {formatMessage({ id: 'questionN' }, { index: index + 1 })}. {group.name}
             </strong>
-            <span className={style['dimension-tag']} title={formatMessage({ id: group.type })}>
-              {formatMessage({ id: group.type })}
-            </span>
+            <Flex gap={4} wrap="wrap" justify="flex-end">
+              {(group.types || []).map(type => (
+                <span key={type} className={style['dimension-tag']} title={formatMessage({ id: type })}>
+                  {formatMessage({ id: type })}
+                </span>
+              ))}
+            </Flex>
           </Flex>
           {group.list.map((meta, i) => (
             <div key={meta.id} style={{ marginTop: 8 }}>
@@ -299,7 +303,7 @@ const StepDimension = createWithRemoteLoader({
     onChange(current => (current.digitalId ? current : Object.assign({}, current, { digitalId: preferred.id })));
   }, [digitalData, digitalId, onChange]);
 
-  // 仅一个模型时自动选中，并按模型默认维度展开 / 触发全选题目
+  // 仅一个模型时自动选中，并按模型默认维度展开 / 触发全选题目；同步盘点设置默认值
   useEffect(() => {
     if (modelId || models.length !== 1) {
       return;
@@ -309,11 +313,14 @@ const StepDimension = createWithRemoteLoader({
       if (current.modelId) {
         return current;
       }
-      return Object.assign({}, current, {
-        modelId: String(only.id),
-        modelName: only.name || '',
-        dimensions: applyModelToDimensions(current.dimensions || [], only, { autoSelect: true })
-      });
+      return applyModelAssessmentToValue(
+        Object.assign({}, current, {
+          modelId: String(only.id),
+          modelName: only.name || '',
+          dimensions: applyModelToDimensions(current.dimensions || [], only, { autoSelect: true })
+        }),
+        only
+      );
     });
   }, [models, modelId, onChange]);
 
@@ -339,6 +346,23 @@ const StepDimension = createWithRemoteLoader({
     });
   }, [selectedModel, modelId, dimensions, models, onChange]);
 
+  // 已选模型但盘点设置尚未按该模型载入（如先回填 modelId、后 models 到位）
+  useEffect(() => {
+    if (!selectedModel || !modelId) {
+      return;
+    }
+    if (String(value.assessmentAppliedFromModelId || '') === String(modelId)) {
+      return;
+    }
+    onChange(current => {
+      if (String(current.assessmentAppliedFromModelId || '') === String(current.modelId)) {
+        return current;
+      }
+      const model = models.find(item => String(item.id) === String(current.modelId));
+      return model ? applyModelAssessmentToValue(current, model) : current;
+    });
+  }, [selectedModel, modelId, models, onChange, value.assessmentAppliedFromModelId]);
+
   const onDigitalChange = nextDigitalId => {
     onChange(current => {
       const model = models.find(item => String(item.id) === String(current.modelId));
@@ -351,13 +375,14 @@ const StepDimension = createWithRemoteLoader({
 
   const onModelChange = (nextModelId, option) => {
     const model = models.find(item => String(item.id) === String(nextModelId));
-    onChange(current =>
-      Object.assign({}, current, {
+    onChange(current => {
+      const next = Object.assign({}, current, {
         modelId: nextModelId ? String(nextModelId) : undefined,
         modelName: model?.name || option?.label || '',
         dimensions: applyModelToDimensions(current.dimensions || [], model, { autoSelect: true })
-      })
-    );
+      });
+      return model ? applyModelAssessmentToValue(next, model) : Object.assign({}, next, { assessmentAppliedFromModelId: undefined });
+    });
   };
 
   return (
