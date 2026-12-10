@@ -102,7 +102,7 @@ const TalentMarket = withLocale(({ baseUrl, onMoreProfile, apis }) => {
   const navigate = useNavigate();
 
   const handleViewProfile = talent => {
-    navigate(`${baseUrl}/management/market/employee/${talent.id}`);
+    navigate(`${baseUrl}/general/employee/${talent.id}`);
   };
 
   const talentMapping = (item, positionEnums) => {

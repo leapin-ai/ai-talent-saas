@@ -323,6 +323,18 @@ const getApis = options => {
             url: `${prefix}/tenant/employee/create`,
             method: 'POST'
           },
+          importTemplate: {
+            url: `${prefix}/tenant/employee/import-template`,
+            method: 'GET'
+          },
+          importPreview: {
+            url: `${prefix}/tenant/employee/import-preview`,
+            method: 'POST'
+          },
+          importBatch: {
+            url: `${prefix}/tenant/employee/import-batch`,
+            method: 'POST'
+          },
           save: {
             url: `${prefix}/tenant/employee/save`,
             method: 'POST'

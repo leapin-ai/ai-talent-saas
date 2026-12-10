@@ -33,8 +33,12 @@ export const isTrainingApp = (app, locale) => {
  */
 export const resolveModuleFromPath = (pathname = '') => {
   const path = pathname.startsWith('/') ? pathname : `/${pathname}`;
-  if (path === '/strategy' || path.startsWith('/strategy/') || path === '/workforce' || path.startsWith('/workforce/') || path === '/position' || path.startsWith('/position/') || path === '/employee' || path.startsWith('/employee/')) {
+  if (path === '/strategy' || path.startsWith('/strategy/') || path === '/workforce' || path.startsWith('/workforce/')) {
     return MODULE_STRATEGY;
+  }
+  // 通用岗位/员工列表不强制切模块
+  if (path === '/general' || path.startsWith('/general/')) {
+    return null;
   }
   if (path === '/management' || path.startsWith('/management/') || path === '/market' || path.startsWith('/market/') || path === '/talent-review' || path.startsWith('/talent-review/')) {
     return MODULE_MANAGEMENT;

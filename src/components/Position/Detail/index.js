@@ -24,7 +24,7 @@ const resolvePositionId = ({ paramId, pathname, baseUrl = '' }) => {
   }
   const base = String(baseUrl).replace(/\/$/, '');
   const path = String(pathname || '');
-  for (const segment of ['/management/market/position/', '/strategy/position/', '/market/position/', '/position/']) {
+  for (const segment of ['/management/market/position/', '/general/position/', '/strategy/position/', '/market/position/', '/position/']) {
     const prefix = `${base}${segment}`;
     if (path.startsWith(prefix)) {
       const candidate = path.slice(prefix.length).split('/')[0];
@@ -54,9 +54,9 @@ const Detail = createWithRemoteLoader({
     const { ajax } = usePreset();
     const formModal = useFormModal();
     const isMarket = listMode === 'market';
-    const resolvedListPath = String(listPath || (isMarket ? '/management/market/position' : '/strategy/position')).replace(/\/$/, '');
+    const resolvedListPath = String(listPath || (isMarket ? '/general/position' : '/strategy/position')).replace(/\/$/, '');
     const canEdit = usePermissionsPass({
-      request: isMarket ? TENANT_ADMIN_PERMISSIONS.marketPositionEdit : TENANT_ADMIN_PERMISSIONS.positionManagement
+      request: isMarket ? [...TENANT_ADMIN_PERMISSIONS.positionEdit, ...TENANT_ADMIN_PERMISSIONS.marketPositionEdit] : TENANT_ADMIN_PERMISSIONS.positionManagement
     });
     const { id: paramId } = useParams();
     const detailMatch = useMatch({

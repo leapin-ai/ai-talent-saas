@@ -180,20 +180,6 @@ const TenantAdminMenu = ({ baseUrl, appManagerEnabled, subApps, locale, talentRe
               icon: <MarketMenuIcon />
             })
           : null,
-        allowMarketPosition
-          ? Object.assign({}, marketMenuGroup, {
-              path: TENANT_ROUTE.management.marketPosition,
-              label: t('marketPositionList'),
-              icon: <WorkforceMenuIcon />
-            })
-          : null,
-        allowMarketEmployee
-          ? Object.assign({}, marketMenuGroup, {
-              path: TENANT_ROUTE.management.marketEmployee,
-              label: t('marketEmployeeList'),
-              icon: <TalentsMenuIcon />
-            })
-          : null,
         showTalentReview
           ? Object.assign({}, talentReviewGroup, {
               label: t('talentReviewProjects'),
@@ -217,7 +203,7 @@ const TenantAdminMenu = ({ baseUrl, appManagerEnabled, subApps, locale, talentRe
           : null
       ].filter(Boolean),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [allowTalentMarketplace, allowMarketPosition, allowMarketEmployee, showTalentReview, locale]
+    [allowTalentMarketplace, showTalentReview, locale]
   );
 
   const developmentItems = useMemo(() => {
@@ -309,6 +295,24 @@ const TenantAdminMenu = ({ baseUrl, appManagerEnabled, subApps, locale, talentRe
               icon: <ProfileMenuIcon />
             }
           : null,
+        allowMarketPosition
+          ? {
+              group: 'global',
+              groupLabel: t('globalNav'),
+              path: TENANT_ROUTE.general.position,
+              label: t('positionList'),
+              icon: <WorkforceMenuIcon />
+            }
+          : null,
+        allowMarketEmployee
+          ? {
+              group: 'global',
+              groupLabel: t('globalNav'),
+              path: TENANT_ROUTE.general.employee,
+              label: t('employeeList'),
+              icon: <TalentsMenuIcon />
+            }
+          : null,
         appManagerEnabled && allowAppCenter
           ? {
               group: 'global',
@@ -364,7 +368,7 @@ const TenantAdminMenu = ({ baseUrl, appManagerEnabled, subApps, locale, talentRe
         }
       ].filter(Boolean),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [allowHome, appManagerEnabled, allowAppCenter, allowCompanySetting, allowOrgSetting, allowUserManagement, locale, logout]
+    [allowHome, allowMarketPosition, allowMarketEmployee, appManagerEnabled, allowAppCenter, allowCompanySetting, allowOrgSetting, allowUserManagement, locale, logout]
   );
 
   const moduleItemsMap = useMemo(

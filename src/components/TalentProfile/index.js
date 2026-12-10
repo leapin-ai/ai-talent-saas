@@ -39,12 +39,16 @@ const TalentProfile = createWithRemoteLoader({
       self,
       readOnly,
       readinessReadOnly,
-      /** 内部人才市场等：只展示档案 Tab，不展示就绪度 */
+      /** 无就绪度模块权限等：不展示就绪度 Tab */
       hideReadiness = false,
-      /** 内部人才市场等：隐藏头部「档案数据与详情 / 完成度」侧栏 */
+      /** 无人才市场模块权限等：不展示成长计划 */
+      hideGrowthPlan = false,
+      /** 无人才市场模块权限等：不展示岗位匹配 */
+      hideAiRecommend = false,
+      /** 隐藏头部「档案数据与详情 / 完成度」侧栏 */
       hideProfileData = false,
-      /** 岗位详情跳转路径前缀（相对 baseUrl），默认战略侧 */
-      positionPath = 'strategy/position',
+      /** 岗位详情跳转路径前缀（相对 baseUrl） */
+      positionPath = 'general/position',
       /** 证据区「看起来不对」：默认展示；仅手动 Task（如完善档案生成审核）传 false */
       showLooksWrong = true,
       embed,
@@ -529,6 +533,8 @@ const TalentProfile = createWithRemoteLoader({
                         aiRecommendations={aiRecommendations}
                         gotoPosition={gotoPosition}
                         permissions={cardPermissions}
+                        hideGrowthPlan={hideGrowthPlan}
+                        hideAiRecommend={hideAiRecommend}
                         readOnly={readOnly || readinessReadOnly}
                         employeeId={employeeId}
                         saveAiSuggest={saveAiSuggest}

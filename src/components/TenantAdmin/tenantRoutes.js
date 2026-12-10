@@ -13,10 +13,11 @@ export const TENANT_ROUTE = {
   },
   management: {
     market: '/management/market',
-    marketPosition: '/management/market/position',
-    marketPositionDetail: id => `/management/market/position/${id}`,
-    marketEmployee: '/management/market/employee',
-    marketEmployeeDetail: id => `/management/market/employee/${id}`,
+    /** 市场列表已迁到通用；别名指向 general */
+    marketPosition: '/general/position',
+    marketPositionDetail: id => `/general/position/${id}`,
+    marketEmployee: '/general/employee',
+    marketEmployeeDetail: id => `/general/employee/${id}`,
     talentReview: '/management/talent-review',
     talentReviewProjects: '/management/talent-review/projects',
     talentReviewParticipants: '/management/talent-review/participants',
@@ -28,7 +29,14 @@ export const TENANT_ROUTE = {
   general: {
     profile: '/profile',
     apps: '/apps',
-    setting: '/setting'
+    setting: '/setting',
+    position: '/general/position',
+    positionCreate: '/general/position/create',
+    positionDetail: id => `/general/position/${id}`,
+    positionEdit: id => `/general/position/${id}/edit`,
+    positionInviteRecords: id => `/general/position/${id}/invite-records`,
+    employee: '/general/employee',
+    employeeDetail: id => `/general/employee/${id}`
   }
 };
 
