@@ -139,6 +139,40 @@ module.exports = fp(async (fastify, options) => {
   );
 
   fastify.get(
+    `${base}/project/report-view`,
+    {
+      onRequest,
+      schema: {
+        summary: '人才盘点-项目报告页引导（项目详情 + AI 面试远程组件地址）',
+        query: idQuery
+      }
+    },
+    async request => {
+      return services.talentReview.projectReportView({ tenantId: tenantIdOf(request), id: request.query.id });
+    }
+  );
+
+  fastify.route({
+    method: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
+    url: `${base}/ai-interview/proxy/*`,
+    onRequest,
+    schema: {
+      summary: '人才盘点-AI 面试嵌入组件请求签名转发（仅限 open-api/client）'
+    },
+    handler: async (request, reply) => {
+      const queryIndex = request.raw.url.indexOf('?');
+      const { status, text } = await services.talentReview.proxyAiInterviewRequest({
+        tenantId: tenantIdOf(request),
+        path: request.params['*'],
+        search: queryIndex > -1 ? request.raw.url.slice(queryIndex) : '',
+        method: request.method,
+        body: request.body
+      });
+      reply.code(status).type('application/json').send(text);
+    }
+  });
+
+  fastify.get(
     `${base}/model/list`,
     {
       onRequest,
@@ -242,11 +276,17 @@ module.exports = fp(async (fastify, options) => {
     {
       onRequest,
       schema: {
-        summary: '人才盘点-重新邀请参与人',
+        summary: '人才盘点-重新邀请参与人（支持批量 memberIds）',
         body: {
           type: 'object',
-          properties: { id: { type: 'string' }, memberId: { type: 'string' }, expires: { type: 'string' } },
-          required: ['id', 'memberId']
+          properties: {
+            id: { type: 'string' },
+            memberId: { type: 'string' },
+            memberIds: { type: 'array', items: { type: 'string' } },
+            expires: { type: 'string' }
+          },
+          required: ['id'],
+          anyOf: [{ required: ['memberId'] }, { required: ['memberIds'] }]
         }
       }
     },
@@ -278,11 +318,16 @@ module.exports = fp(async (fastify, options) => {
     {
       onRequest,
       schema: {
-        summary: '人才盘点-删除参与人（仅未开始项目）',
+        summary: '人才盘点-删除参与人（仅未开始项目；支持批量 memberIds）',
         body: {
           type: 'object',
-          properties: { id: { type: 'string' }, memberId: { type: 'string' } },
-          required: ['id', 'memberId']
+          properties: {
+            id: { type: 'string' },
+            memberId: { type: 'string' },
+            memberIds: { type: 'array', items: { type: 'string' } }
+          },
+          required: ['id'],
+          anyOf: [{ required: ['memberId'] }, { required: ['memberIds'] }]
         }
       }
     },

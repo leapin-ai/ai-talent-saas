@@ -129,6 +129,13 @@ const getApis = options => {
             url: `${prefix}/tenant/talent-review/project/report`,
             method: 'GET'
           },
+          projectReportView: {
+            url: `${prefix}/tenant/talent-review/project/report-view`,
+            method: 'GET'
+          },
+          aiInterviewProxy: {
+            url: `${prefix}/tenant/talent-review/ai-interview/proxy`
+          },
           interviewReport: {
             url: `${prefix}/tenant/talent-review/interview-report`,
             method: 'GET'

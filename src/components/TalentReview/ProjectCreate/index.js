@@ -9,12 +9,12 @@ import { Page } from '@kne/system-layout';
 import withLocale from '../withLocale';
 import { SectionCard, StepBar } from '../common';
 import { useApiAction } from '../useApiAction';
-import InfoFields from '../InfoFields';
+import InfoFields, { isProjectPeriodEndAfterNow } from '../InfoFields';
 import { DimensionInfo, ObjectInfo } from '../ProjectReadonly';
 import StepObject from './StepObject';
 import StepDimension from './StepDimension';
 import StepAssessment from './StepAssessment';
-import { buildPayload, initialValue, projectToValue, translateMessage } from './utils';
+import { applyModelAssessmentToValue, buildPayload, initialValue, projectToValue, translateMessage } from './utils';
 import style from '../style.module.scss';
 
 const ProjectCreate = createWithRemoteLoader({
@@ -77,6 +77,13 @@ const ProjectCreate = createWithRemoteLoader({
           message.error(formatMessage({ id: 'dimensionRequired' }));
           return;
         }
+        // 进入盘点设置前：若尚未按当前模型载入默认值，补一次（与选模型时逻辑一致）
+        if (String(value.assessmentAppliedFromModelId || '') !== String(value.modelId)) {
+          const model = models.find(item => String(item.id) === String(value.modelId));
+          if (model) {
+            setValue(current => applyModelAssessmentToValue(current, model));
+          }
+        }
       }
       setStep(step + 1);
     };
@@ -109,10 +116,13 @@ const ProjectCreate = createWithRemoteLoader({
         const result = await run(api.projectCreate, payload, formatMessage({ id: 'createSuccess' }));
         if (!result) return;
         await uploadPerformanceIfNeeded(result.id);
-        navigate(`${baseUrl}/projects`);
+        navigate(`${baseUrl}/projects/${result.id}?tab=participants`);
         return;
       }
-      if (!dimensionEditable || value.questionnaireLocked) delete payload.setting.questionnaire;
+      if (!dimensionEditable || value.questionnaireLocked) {
+        delete payload.setting.questionnaire;
+        delete payload.setting.questionnaireResult;
+      }
       // 合并已有 setting.options，避免只带 reviewPeriod 时冲掉其它扩展字段
       payload.setting.options = Object.assign({}, project.setting?.options || {}, payload.setting.options || {});
       const result = await run(api.projectSave, Object.assign({ id: project.id }, payload), formatMessage({ id: 'saveSuccess' }));
@@ -165,7 +175,16 @@ const ProjectCreate = createWithRemoteLoader({
     if (step === 0) {
       return guard(
         <Page title={formatMessage({ id: isEdit ? 'editProject' : 'newReviewProject' })} back>
-          <Form data={Object.assign({ language: 'zh-CN' }, value.info)} onSubmit={submitInfo}>
+          <Form
+            data={Object.assign({ language: 'zh-CN' }, value.info)}
+            onSubmit={submitInfo}
+            rules={{
+              PERIOD_END_AFTER_NOW: value =>
+                isProjectPeriodEndAfterNow(value)
+                  ? { result: true, errMsg: '' }
+                  : { result: false, errMsg: formatMessage({ id: 'projectEndAfterNow' }) }
+            }}
+          >
             {pageShell(<InfoFields />)}
             <Page.Footer>
               <Button onClick={exit}>{formatMessage({ id: 'exit' })}</Button>
@@ -190,7 +209,6 @@ const ProjectCreate = createWithRemoteLoader({
                 dimensionTypes={dimensionTypes}
                 performance={value.performance}
                 locale={locale}
-                projectId={project?.id}
                 onChange={assessment => setValue(current => Object.assign({}, current, { assessment }))}
                 onPerformanceChange={performance => setValue(current => Object.assign({}, current, { performance: Object.assign({}, current.performance || {}, performance) }))}
               />

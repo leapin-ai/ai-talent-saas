@@ -373,7 +373,7 @@ const InvitationInner = ({ FormInfo, TenantUserSelect, Table, project, source, e
     <Page
       title={
         <Flex align="baseline" gap={12}>
-          {formatMessage({ id: 'sendInvitation' })}
+          {formatMessage({ id: 'addParticipant' })}
           {isInviteStep ? (
             <span className={style['muted']} style={{ fontWeight: 400 }}>
               {project.name}

@@ -1,14 +1,33 @@
 FROM node:24
 
+# ── 缩略图运行时依赖（文件系统缩略图：图片 / PDF / 视频）─────────────────────
+# 与 Dockerfile 保持一致：sharp / @napi-rs/canvas 需要 glibc + libstdc++。
+#
+# 视频用发行版 ffmpeg 而不是 ffmpeg-static 的静态二进制：静态 glibc 无法 dlopen
+# libnss_dns，容器里解析不了 OSS 域名（Failed to resolve hostname），视频缩略图必然失败。
+# FFMPEG_BIN 让 ffmpeg-static 直接导出 /usr/bin/ffmpeg 并跳过下载。
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates libstdc++6 ffmpeg \
+    && rm -rf /var/lib/apt/lists/*
+
+ENV FFMPEG_BIN=/usr/bin/ffmpeg
+
 COPY ./server/package.json /node-app/
 
-RUN cd /node-app && npm install --production
+# 生产依赖常规安装（optional peer 如 sharp 等不会自动落下）
+RUN cd /node-app && npm install --omit=dev
+
+# @kne/fastify-file-manager 的缩略图 optional peer：单独装到当前 linux 平台。
+# FFMPEG_BIN 已指向 apt ffmpeg，ffmpeg-static 的 install.js 会直接 exit 0，不触发下载。
+RUN cd /node-app && npm install --no-save --no-audit --no-fund \
+    sharp @napi-rs/canvas ffmpeg-static
 
 WORKDIR /node-app
 
 COPY ./server/libs ./libs
 COPY ./server/sql ./sql
 COPY ./server/messageTemplate ./messageTemplate
+
 COPY ./server/* ./
 
 COPY ./build ./build
@@ -17,4 +36,3 @@ EXPOSE 8040
 
 # 启动应用
 CMD ["npm", "run", "start"]
-

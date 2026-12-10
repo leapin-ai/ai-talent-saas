@@ -135,7 +135,7 @@ const ProjectTable = ({ remoteModules, data, baseUrl, canCreate, canEdit, refres
       actions.push({ ...actionProps, data: item, children: formatMessage({ id: 'endReview' }), onClick: () => endReview(item) });
     }
     actions.push(
-      { ...actionProps, data: item, children: formatMessage({ id: 'sendInvitation' }), disabled: item.status !== 'open', onClick: go(item, '/invite') },
+      { ...actionProps, data: item, children: formatMessage({ id: 'addParticipant' }), disabled: item.status !== 'open', onClick: go(item, '/invite') },
       { ...actionProps, data: item, children: formatMessage({ id: 'viewReport' }), onClick: go(item, '/report') }
     );
     return actions;

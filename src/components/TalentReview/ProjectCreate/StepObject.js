@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Button, Checkbox, Empty, Flex, Tooltip } from 'antd';
+import { Button, Checkbox, Empty, Flex, Input, Switch, Tooltip } from 'antd';
 import { DeleteOutlined, EditOutlined, EyeOutlined, HolderOutlined, PlusOutlined } from '@ant-design/icons';
 import { ReactSortable } from 'react-sortablejs';
 import { createWithRemoteLoader } from '@kne/remote-loader';
 import { useIntl } from '@kne/react-intl';
 import { QUESTION_TYPES } from '../constants';
 import QuestionnaireView from '../QuestionnaireView';
-import { buildPresetQuestion, buildQuestionnaire, createQuestion, DEFAULT_OBJECT_PRESETS, localizeQuestions, translateMessage } from './utils';
+import { buildPresetQuestion, buildQuestionnaire, createQuestion, DEFAULT_OBJECT_PRESETS, isChoiceQuestion, localizeQuestions, translateMessage } from './utils';
 import style from '../style.module.scss';
 
 const QUESTION_SORT_SCOPE = 'object-questions';
@@ -26,12 +26,12 @@ const QuestionFields = ({ FormInfo }) => {
   const { formatMessage } = useIntl();
   const { formData } = FormInfo.useFormContext();
   const { MultiField, fields } = FormInfo;
-  const { Input, Select, RadioGroup } = fields;
+  const { Input: FormInput, Select, RadioGroup, Switch: FormSwitch } = fields;
   return (
     <FormInfo
       column={2}
       list={[
-        <Input name="title" label={formatMessage({ id: 'questionText' })} rule="REQ LEN-0-200" placeholder={formatMessage({ id: 'enter' })} block />,
+        <FormInput name="title" label={formatMessage({ id: 'questionText' })} rule="REQ LEN-0-200" placeholder={formatMessage({ id: 'enter' })} block />,
         <Select
           name="type"
           label={formatMessage({ id: 'questionType' })}
@@ -56,7 +56,18 @@ const QuestionFields = ({ FormInfo }) => {
             { value: false, label: formatMessage({ id: 'no' }) }
           ]}
         />,
-        hasOptions(formData.type) ? <MultiField name="options" label={formatMessage({ id: 'options' })} rule="REQ LEN-0-100" field={Input} placeholder={formatMessage({ id: 'optionPlaceholder' })} block /> : null
+        hasOptions(formData.type) ? <MultiField name="options" label={formatMessage({ id: 'options' })} rule="REQ LEN-0-100" field={FormInput} placeholder={formatMessage({ id: 'optionPlaceholder' })} block /> : null,
+        <FormSwitch name="showInReport" label={formatMessage({ id: 'showInReport' })} />,
+        formData.showInReport ? (
+          <FormInput
+            name="reportTitle"
+            label={formatMessage({ id: 'reportDisplayTitle' })}
+            rule="LEN-0-60"
+            placeholder={formData.title || formatMessage({ id: 'reportDisplayTitlePlaceholder' })}
+            block
+          />
+        ) : null,
+        hasOptions(formData.type) ? <FormSwitch name="showInTalentPortrait" label={formatMessage({ id: 'showInTalentPortrait' })} /> : null
       ].filter(Boolean)}
     />
   );
@@ -77,15 +88,24 @@ const QuestionModal = createWithRemoteLoader({
       cancelText={formatMessage({ id: 'cancel' })}
       onClose={onCancel}
       formProps={{
-        data: Object.assign({}, value, { options: value.options?.length ? value.options : [''] }),
-        onSubmit: data =>
-          onOk(
-            Object.assign({}, value, data, {
-              optionsCustomized: true,
-              options: hasOptions(data.type) ? (data.options || []).map(item => (typeof item === 'string' ? item.trim() : '')).filter(Boolean) : []
-            })
-          )
-      }}
+        data: Object.assign({}, value, {
+          options: value.options?.length ? value.options : [''],
+          showInReport: !!value.showInReport,
+          reportTitle: value.reportTitle || '',
+          // 表单字段与业务字段解耦：展示文案用「人才画像」，落库仍用 showInDensity
+          showInTalentPortrait: isChoiceQuestion(value.type) ? value.showInDensity !== false : false
+        }),
+        onSubmit: data => {
+          const next = Object.assign({}, value, data, {
+            optionsCustomized: true,
+            options: hasOptions(data.type) ? (data.options || []).map(item => (typeof item === 'string' ? item.trim() : '')).filter(Boolean) : [],
+            showInReport: !!data.showInReport,
+            reportTitle: data.showInReport ? (typeof data.reportTitle === 'string' ? data.reportTitle.trim() : '') : '',
+            showInDensity: hasOptions(data.type) ? data.showInTalentPortrait !== false : false
+          });
+          delete next.showInTalentPortrait;
+          onOk(next);
+        }      }}
     >
       <QuestionFields FormInfo={FormInfo} />
     </FormModal>
@@ -139,6 +159,8 @@ const StepObject = createWithRemoteLoader({
     next.splice(toIndex, 0, moved);
     onChange(next);
   };
+
+  const patchQuestion = (key, patch) => onChange(questions.map(item => (item.key === key ? Object.assign({}, item, patch) : item)));
 
   const openPreview = () => {
     modal({
@@ -207,6 +229,38 @@ const StepObject = createWithRemoteLoader({
                   {item.options.map((label, i) => `${letter(i)}.${label}`).join('; ')}
                 </div>
               ) : null}
+              <div className={style['question-card-settings']}>
+                <div className={style['question-card-setting-row']}>
+                  <Switch
+                    size="small"
+                    checked={!!item.showInReport}
+                    onChange={checked => patchQuestion(item.key, { showInReport: checked, reportTitle: checked ? item.reportTitle || '' : '' })}
+                  />
+                  <span>{formatMessage({ id: 'showInReport' })}</span>
+                </div>
+                {item.showInReport ? (
+                  <Input
+                    size="small"
+                    className={style['question-card-report-title']}
+                    maxLength={60}
+                    allowClear
+                    value={item.reportTitle || ''}
+                    placeholder={item.title || formatMessage({ id: 'reportDisplayTitlePlaceholder' })}
+                    onChange={event => patchQuestion(item.key, { reportTitle: event.target.value })}
+                    onClick={event => event.stopPropagation()}
+                  />
+                ) : null}
+                {isChoiceQuestion(item.type) ? (
+                  <div className={style['question-card-setting-row']}>
+                    <Switch
+                      size="small"
+                      checked={item.showInDensity !== false}
+                      onChange={checked => patchQuestion(item.key, { showInDensity: checked })}
+                    />
+                    <span>{formatMessage({ id: 'showInTalentPortrait' })}</span>
+                  </div>
+                ) : null}
+              </div>
               <div className={style['question-card-foot']}>
                 <span className={style['grid-badge']}>{typeLabel(item.type, formatMessage)}</span>
                 <Button size="small" icon={<EditOutlined />} onClick={() => setEditing(item)}>
