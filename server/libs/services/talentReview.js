@@ -1,6 +1,6 @@
 const fp = require('fastify-plugin');
 const pick = require('lodash/pick');
-const { getApiBase, openApiRequest } = require('../utils/aiInterviewOpenApi');
+const { getApiBase, openApiRequest, createSignedHeaders } = require('../utils/aiInterviewOpenApi');
 const { assertInviteExpiresWithinProject } = require('../utils/invite-expires');
 const { parsePerformanceExcel } = require('../utils/parse-performance-excel');
 const { buildPerformanceTemplate, buildOrgPathMap } = require('../utils/build-performance-template');
@@ -23,6 +23,7 @@ const normalizeSyncEmail = email => {
   return value;
 };
 
+/** 与前端 FormInfo PhoneNumber(format="string") / flowup 入库一致：`+86 13800138000`（区号与国内号之间有空格） */
 const normalizeSyncPhone = phone => {
   if (phone == null) {
     return undefined;
@@ -31,22 +32,33 @@ const normalizeSyncPhone = phone => {
   if (!raw) {
     return undefined;
   }
-  const digits = raw.replace(/\D/g, '');
-  // 本地号（无 +）：国内 11 位补 +86；已带 86 前缀则只加 +
-  if (!raw.startsWith('+')) {
-    if (/^1\d{10}$/.test(digits)) {
-      return `+86${digits}`;
-    }
-    if (/^86\d{11}$/.test(digits)) {
-      return `+${digits}`;
-    }
-    return undefined;
-  }
-  // 国际号：压成 +digits；过滤 NANP 虚构 555（OpenAPI libphonenumber 必拒）
-  if (digits.length >= 10 && digits.length <= 15) {
+  // 已是 PhoneNumber 字符串：保留「+区号 国内号」
+  const spaced = raw.match(/^\+(\d+)\s+(\d+)$/);
+  if (spaced) {
+    const digits = `${spaced[1]}${spaced[2]}`;
     if (/^1\d{3}555\d{4}$/.test(digits)) {
       return undefined;
     }
+    return `+${spaced[1]} ${spaced[2]}`;
+  }
+  const digits = raw.replace(/\D/g, '');
+  if (!digits) {
+    return undefined;
+  }
+  // NANP 虚构 555：OpenAPI libphonenumber 必拒
+  if (/^1\d{3}555\d{4}$/.test(digits)) {
+    return undefined;
+  }
+  // 已带 86 的大陆号（有无 +、有无空格）→ +86 国内号
+  if (/^86\d{11}$/.test(digits)) {
+    return `+86 ${digits.slice(2)}`;
+  }
+  // 无 + 的纯国内 11 位才补 +86；勿把 +1… 等国际号误判成大陆号
+  if (!raw.startsWith('+') && /^1\d{10}$/.test(digits)) {
+    return `+86 ${digits}`;
+  }
+  // 其他国际号：压成 +digits
+  if (raw.startsWith('+') && digits.length >= 10 && digits.length <= 15) {
     return `+${digits}`;
   }
   return undefined;
@@ -501,26 +513,39 @@ module.exports = fp(async (fastify, options) => {
     return result;
   };
 
-  const resendMember = async ({ tenantId, id, memberId, expires }) => {
+  const resolveMemberIds = ({ memberId, memberIds }) => {
+    const ids = Array.isArray(memberIds) ? memberIds : memberId != null && memberId !== '' ? [memberId] : [];
+    return [...new Set(ids.map(item => String(item)).filter(Boolean))];
+  };
+
+  const resendMember = async ({ tenantId, id, memberId, memberIds, expires }) => {
     const project = await projectDetail({ tenantId, id });
     assertInviteExpiresWithinProject({ expires, project });
+    const ids = resolveMemberIds({ memberId, memberIds });
+    if (!ids.length) {
+      throw Object.assign(new Error('请选择参与人'), { statusCode: 400 });
+    }
     return request(tenantId, 'project/org/batch-invite', {
       method: 'POST',
-      body: Object.assign({ id, memberIds: [memberId], needNotice: true }, expires ? { expires } : {})
+      body: Object.assign({ id, memberIds: ids, needNotice: true }, expires ? { expires } : {})
     });
   };
 
   /** 未开始项目可删除参与人（转 open-api org/batch-remove） */
-  const removeMember = async ({ tenantId, id, memberId }) => {
+  const removeMember = async ({ tenantId, id, memberId, memberIds }) => {
     const project = await projectDetail({ tenantId, id });
     const start = project?.startTime ? new Date(project.startTime).getTime() : NaN;
     const notStarted = !Number.isNaN(start) && Date.now() < start;
     if (!notStarted) {
       throw Object.assign(new Error('仅未开始的项目可删除参与人'), { statusCode: 400 });
     }
+    const ids = resolveMemberIds({ memberId, memberIds });
+    if (!ids.length) {
+      throw Object.assign(new Error('请选择参与人'), { statusCode: 400 });
+    }
     return request(tenantId, 'project/org/batch-remove', {
       method: 'POST',
-      body: { id, memberIds: [String(memberId)] }
+      body: { id, memberIds: ids }
     });
   };
 
@@ -530,6 +555,52 @@ module.exports = fp(async (fastify, options) => {
     const interview = await openApiRequest(credentials, 'project/interview-detail', { query: { id } });
     const remote = await services.talentReviewSetting.getRemote({ origin: credentials.origin });
     return { interview, remote, apiHost: getApiBase(credentials.apiUrl) };
+  };
+
+  /** 项目盘点报告页：项目详情 + 远程组件地址（前端嵌入 InventoryOverview） */
+  const projectReportView = async ({ tenantId, id }) => {
+    const credentials = await services.talentReviewSetting.getCredentials(tenantId);
+    const project = await projectDetail({ tenantId, id });
+    const remote = await services.talentReviewSetting.getRemote({ origin: credentials.origin });
+    return { project, remote, apiHost: getApiBase(credentials.apiUrl) };
+  };
+
+  /** 嵌入组件请求签名转发：仅允许 open-api/client/*（与 micro-hire 一致） */
+  const AI_INTERVIEW_PROXY_PATHS = [/^open-api\/client\/[a-z0-9-]+(\/[a-z0-9-]+)*$/i];
+  const proxyAiInterviewRequest = async ({ tenantId, path, search, method, body }) => {
+    if (!AI_INTERVIEW_PROXY_PATHS.some(pattern => pattern.test(path || ''))) {
+      const error = new Error('AI interview proxy path is not allowed');
+      error.statusCode = 403;
+      throw error;
+    }
+    const credentials = await services.talentReviewSetting.getCredentials(tenantId);
+    const apiBase = getApiBase(credentials.apiUrl).replace(/\/+$/, '');
+    const url = new URL(`${apiBase}/${String(path || '').replace(/^\/+/, '')}`);
+    url.search = search || '';
+    let response;
+    try {
+      response = await fetch(url.toString(), {
+        method,
+        headers: createSignedHeaders(credentials),
+        body: method === 'GET' || body == null ? undefined : JSON.stringify(body)
+      });
+    } catch (e) {
+      const error = new Error(e.message || 'AI interview open-api proxy failed');
+      error.statusCode = 500;
+      throw error;
+    }
+    const text = await response.text();
+    let data = null;
+    try {
+      data = JSON.parse(text);
+    } catch (e) {
+      data = null;
+    }
+    // 宿主 ajax 遇到 401 会跳登录；AI 面试侧鉴权失败不能当成宿主登录失效
+    if (response.status === 401 || [401, 510].includes(data?.code)) {
+      return { status: 403, text: JSON.stringify({ code: 403, msg: data?.msg || data?.message || 'AI interview open-api unauthorized' }) };
+    }
+    return { status: response.status, text };
   };
 
   const resendEvaluator = ({ tenantId, memberId, role }) => {
@@ -552,11 +623,12 @@ module.exports = fp(async (fastify, options) => {
     }
   };
 
-  /** 只保留已在盘点参与人列表中的行；其余工号完全忽略（不转发 flowup、不新建） */
+  /** 只保留已邀请参与人（有 invite）的行；评估人/无关工号忽略（不转发 flowup、不新建） */
   const keepParticipantPerformanceRows = async ({ tenantId, id, rows }) => {
     const orgData = await projectOrg({ tenantId, id });
     const participantNos = new Set(
       listMembers(orgData)
+        .filter(item => item.invite)
         .map(item => (item.employeeNo == null ? '' : String(item.employeeNo).trim()))
         .filter(Boolean)
     );
@@ -641,8 +713,9 @@ module.exports = fp(async (fastify, options) => {
       const pageData = orgData?.pageData || [];
       const orgs = pageData.filter(item => item.nodeType === 'org');
       getPath = buildOrgPathMap(orgs);
+      // 与参与人列表一致：仅已邀请的盘点对象；评估人会 batch-add 进组织但无 invite
       members = pageData
-        .filter(item => item.nodeType === 'member')
+        .filter(item => item.nodeType === 'member' && item.invite)
         .map(item => ({
           employeeNo: item.employeeNo || '',
           name: item.name || '',
@@ -681,6 +754,8 @@ module.exports = fp(async (fastify, options) => {
       projectStatus,
       projectOrg,
       projectReport,
+      projectReportView,
+      proxyAiInterviewRequest,
       modelList,
       modelDetail,
       modelQuestions,

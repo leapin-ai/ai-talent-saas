@@ -8,7 +8,20 @@ export const uid = prefix => `${prefix}_${Date.now().toString(36)}_${(seed++).to
 
 export const createDimension = () => ({ key: uid('dim'), type: undefined, modelId: undefined, modelName: '', selected: {} });
 
-export const createQuestion = () => ({ key: uid('q'), title: '', type: 'RadioGroup', required: true, options: [] });
+const CHOICE_TYPES = ['RadioGroup', 'CheckboxGroup'];
+export const isChoiceQuestion = type => CHOICE_TYPES.includes(type);
+
+/** 题目卡片默认展示策略：报告默认关；单选/多选默认进人才画像概览 */
+export const createQuestion = () => ({
+  key: uid('q'),
+  title: '',
+  type: 'RadioGroup',
+  required: true,
+  options: [],
+  showInReport: false,
+  reportTitle: '',
+  showInDensity: true
+});
 
 /** 对象信息默认勾选项；optionIds 在运行时按语言包解析 */
 export const DEFAULT_OBJECT_PRESETS = [
@@ -49,16 +62,22 @@ const messagePack = locale =>
 
 export const translateMessage = (locale, id) => messagePack(locale)[id] || id;
 
-export const buildPresetQuestion = (preset, locale) => ({
-  key: uid('q'),
-  presetId: preset.id,
-  titleId: preset.titleId,
-  optionIds: preset.optionIds || [],
-  title: translateMessage(locale, preset.titleId),
-  type: preset.type || 'TextArea',
-  required: true,
-  options: (preset.optionIds || []).map(optionId => translateMessage(locale, optionId))
-});
+export const buildPresetQuestion = (preset, locale) => {
+  const type = preset.type || 'TextArea';
+  return {
+    key: uid('q'),
+    presetId: preset.id,
+    titleId: preset.titleId,
+    optionIds: preset.optionIds || [],
+    title: translateMessage(locale, preset.titleId),
+    type,
+    required: true,
+    options: (preset.optionIds || []).map(optionId => translateMessage(locale, optionId)),
+    showInReport: false,
+    reportTitle: '',
+    showInDensity: isChoiceQuestion(type)
+  };
+};
 
 /** 未手工改过的预设题按当前语言刷新标题/选项 */
 export const localizeQuestions = (questions, locale) =>
@@ -109,23 +128,100 @@ export const questionGroup = (question, model, ungroupedLabel) => {
 
 const QUESTION_TYPE_VALUES = ['RadioGroup', 'CheckboxGroup', 'TextArea'];
 
+/** 读取 questionnaireResult 中某类字段 code 列表；未配置返回 null（与空数组区分，便于走默认） */
+const pickResultFieldCodes = (questionnaireResult, key) => {
+  if (!questionnaireResult || typeof questionnaireResult !== 'object') {
+    return null;
+  }
+  if (Array.isArray(questionnaireResult[key])) {
+    return questionnaireResult[key].map(String);
+  }
+  if (Array.isArray(questionnaireResult.fields)) {
+    return questionnaireResult.fields.map(String);
+  }
+  return null;
+};
+
+const pickResultFieldTitleMap = (questionnaireResult, key) => {
+  const titles = questionnaireResult?.[key];
+  if (!titles || typeof titles !== 'object' || Array.isArray(titles)) {
+    return {};
+  }
+  return titles;
+};
+
 /** 问卷 schema → 对象信息题目卡片；含卡片无法表达的结构（多分组、其它字段类型）时返回 null，编辑时保持原问卷不动 */
-export const questionnaireToQuestions = questionnaire => {
+export const questionnaireToQuestions = (questionnaire, questionnaireResult) => {
   if (!questionnaire?.enabled) return [];
   const blocks = questionnaire.schema?.blocks || [];
   if (blocks.length > 1 || blocks.some(block => block.kind !== 'formInfo')) return null;
   const list = blocks[0]?.list || [];
   if (list.some(field => !QUESTION_TYPE_VALUES.includes(field.type))) return null;
-  return list.map(field => ({
-    key: field.id || uid('q'),
-    title: field.label || '',
-    type: field.type,
-    required: /\bREQ\b/.test(field.rule || ''),
-    options: (field.props?.options || []).map(item => (typeof item === 'object' ? item.label : item)).filter(Boolean)
-  }));
+  const reportFields = pickResultFieldCodes(questionnaireResult, 'reportFields');
+  const densityFields = pickResultFieldCodes(questionnaireResult, 'densityFields');
+  const reportTitles = pickResultFieldTitleMap(questionnaireResult, 'reportFieldTitles');
+  return list.map(field => {
+    const code = field.name != null ? String(field.name) : '';
+    const choice = isChoiceQuestion(field.type);
+    return {
+      key: field.id || uid('q'),
+      title: field.label || '',
+      type: field.type,
+      required: /\bREQ\b/.test(field.rule || ''),
+      options: (field.props?.options || []).map(item => (typeof item === 'object' ? item.label : item)).filter(Boolean),
+      showInReport: reportFields ? reportFields.includes(code) : false,
+      reportTitle: typeof reportTitles[code] === 'string' ? reportTitles[code] : '',
+      // 未配置过结果展示时，单选/多选默认进入人才画像概览
+      showInDensity: choice ? (densityFields ? densityFields.includes(code) : true) : false
+    };
+  });
 };
 
 const toPercent = (value, fallback) => Math.round(Number(value == null ? fallback : value) * 100);
+
+const modelSettingOf = model => model?.setting || model?.options?.setting || {};
+
+/**
+ * 题库模型 setting → 盘点设置表单默认值（与 projectToValue 权重换算一致）。
+ * 选模型 / 进入评估步时载入，避免一直停在 initialValue 硬编码。
+ */
+export const modelToAssessmentFields = model => {
+  const setting = modelSettingOf(model);
+  const nineSquareGrid = setting.nineSquareGrid || {};
+  const { type: gridType, ...gridCells } = nineSquareGrid;
+  const enableManualScore =
+    setting.enableManualScore != null ? !!setting.enableManualScore : !!(setting.scoreSourceWeight && Number(setting.scoreSourceWeight.manual) > 0);
+  return {
+    performance: {
+      enable: setting.enablePerformance !== false,
+      scoreScale: Number(setting.scoreScale) === 5 ? 5 : 100
+    },
+    assessment: {
+      enableManualScore,
+      ai: toPercent(setting.scoreSourceWeight?.ai, enableManualScore ? 0.5 : 1),
+      manual: toPercent(setting.scoreSourceWeight?.manual, enableManualScore ? 0.5 : 0),
+      superior: toPercent(setting.manualRoleWeight?.superior, 0.5),
+      peer: toPercent(setting.manualRoleWeight?.peer, 0.5),
+      hr: toPercent(setting.manualRoleWeight?.hr, 0),
+      gridType: Number(gridType) === 4 ? 4 : 9,
+      nineSquareGrid: gridCells
+    },
+    assessmentAppliedFromModelId: model?.id != null ? String(model.id) : undefined
+  };
+};
+
+/** 把模型盘点设置合并进向导 value；保留已选绩效文件 */
+export const applyModelAssessmentToValue = (current, model) => {
+  if (!model) {
+    return current;
+  }
+  const fields = modelToAssessmentFields(model);
+  return Object.assign({}, current, {
+    performance: Object.assign({}, current.performance || {}, fields.performance),
+    assessment: fields.assessment,
+    assessmentAppliedFromModelId: fields.assessmentAppliedFromModelId
+  });
+};
 
 /** 项目详情 → 向导表单值（编辑回填）；models 用于还原题目分组名 */
 export const projectToValue = (project, { models = [], ungroupedLabel } = {}) => {
@@ -142,14 +238,15 @@ export const projectToValue = (project, { models = [], ungroupedLabel } = {}) =>
       const question = row.questionDigital?.question || {};
       const groupName = questionGroup(question, model, ungroupedLabel).name;
       selected[String(row.questionDigitalId)] = { title: question.title || row.questionDigital?.title || '', answerType: question.answerType, groupName };
-      const key = `${dim.type}-${groupName}`;
+      const key = groupName || UNGROUPED;
       if (!groupOrder.includes(key)) groupOrder.push(key);
     });
     return { key: uid('dim'), type: dim.type, modelId: dim.questionModelId ? String(dim.questionModelId) : undefined, modelName: dim.questionModelName || model?.name || '', selected };
   });
-  const questions = questionnaireToQuestions(setting.questionnaire);
+  const questions = questionnaireToQuestions(setting.questionnaire, setting.questionnaireResult);
   const nineSquareGrid = setting.nineSquareGrid || {};
   const { type: gridType, ...gridCells } = nineSquareGrid;
+  const modelId = dimensions[0]?.modelId;
   return {
     info: {
       name: project.name,
@@ -163,7 +260,7 @@ export const projectToValue = (project, { models = [], ungroupedLabel } = {}) =>
       description: project.description
     },
     digitalId: project.digitalId ? String(project.digitalId) : undefined,
-    modelId: dimensions[0]?.modelId,
+    modelId,
     modelName: dimensions[0]?.modelName || '',
     questions: questions || [],
     questionnaireLocked: questions === null,
@@ -179,7 +276,9 @@ export const projectToValue = (project, { models = [], ungroupedLabel } = {}) =>
       hr: toPercent(setting.manualRoleWeight?.hr, 0),
       gridType: Number(gridType) === 4 ? 4 : 9,
       nineSquareGrid: gridCells
-    }
+    },
+    // 编辑回填已是项目自身 setting，标记为已对齐，避免再被模型默认覆盖
+    assessmentAppliedFromModelId: modelId
   };
 };
 
@@ -197,7 +296,7 @@ export const buildQuestionnaire = (questions, title) => {
       rule: item.required ? 'REQ' : '',
       block: true,
       hidden: false,
-      props: ['RadioGroup', 'CheckboxGroup'].includes(item.type)
+      props: isChoiceQuestion(item.type)
         ? {
             inline: false,
             modern: true,
@@ -228,6 +327,39 @@ export const buildQuestionnaire = (questions, title) => {
   };
 };
 
+/**
+ * 题目卡片展示开关 → AI 面试 setting.questionnaireResult
+ * （报告字段 / 人才画像密度字段与 FormCreator name 对齐为 q_N）
+ */
+export const buildQuestionnaireResult = questions => {
+  const reportFields = [];
+  const densityFields = [];
+  const reportFieldTitles = {};
+  (questions || [])
+    .filter(item => item.title)
+    .forEach((item, index) => {
+      const code = `q_${index + 1}`;
+      if (item.showInReport) {
+        reportFields.push(code);
+        const title = typeof item.reportTitle === 'string' ? item.reportTitle.trim() : '';
+        if (title) {
+          reportFieldTitles[code] = title;
+        }
+      }
+      if (isChoiceQuestion(item.type) && item.showInDensity !== false) {
+        densityFields.push(code);
+      }
+    });
+  return {
+    showInReport: reportFields.length > 0,
+    reportFields,
+    reportFieldTitles,
+    showInDensity: densityFields.length > 0,
+    densityFields,
+    densityFieldTitles: {}
+  };
+};
+
 /** 用户编辑过的格子覆盖默认文案后写入 setting.nineSquareGrid */
 export const buildNineSquareGrid = (assessment, dimensionTypes, locale) => {
   const gridType = String(assessment.gridType);
@@ -241,7 +373,10 @@ export const buildNineSquareGrid = (assessment, dimensionTypes, locale) => {
 
 const fraction = value => Math.round(Number(value || 0)) / 100;
 
-/** 已选题目按「维度 + 题目分组」聚合，并按 groupOrder（拖拽结果）排序 */
+/**
+ * 预览 / 提交共用：按题目分组名聚合，同一 questionDigitalId 只出现一次（与实际面试一致），
+ * 多维度勾选合并到 types；拖拽顺序 groupOrder 兼容旧 key「维度-分组名」。
+ */
 export const buildPreviewGroups = (dimensions, groupOrder = []) => {
   const groups = [];
   dimensions
@@ -251,18 +386,33 @@ export const buildPreviewGroups = (dimensions, groupOrder = []) => {
         .filter(id => dim.selected[id])
         .forEach(id => {
           const meta = dim.selected[id];
-          const key = `${dim.type}-${meta.groupName}`;
+          const key = meta.groupName || UNGROUPED;
           let group = groups.find(item => item.key === key);
           if (!group) {
-            group = { key, type: dim.type, name: meta.groupName, list: [] };
+            group = { key, name: meta.groupName || key, list: [], types: [] };
             groups.push(group);
           }
-          group.list.push(Object.assign({}, meta, { id }));
+          if (!group.types.includes(dim.type)) {
+            group.types.push(dim.type);
+          }
+          const existing = group.list.find(item => item.id === id);
+          if (existing) {
+            if (!existing.types.includes(dim.type)) {
+              existing.types.push(dim.type);
+            }
+          } else {
+            group.list.push(Object.assign({}, meta, { id, types: [dim.type] }));
+          }
         });
     });
   const rank = key => {
-    const index = groupOrder.indexOf(key);
-    return index === -1 ? Number.MAX_SAFE_INTEGER : index;
+    const exact = groupOrder.indexOf(key);
+    if (exact !== -1) {
+      return exact;
+    }
+    // 旧版 key 为 `${type}-${groupName}`
+    const legacy = groupOrder.findIndex(item => item === key || item.endsWith(`-${key}`));
+    return legacy === -1 ? Number.MAX_SAFE_INTEGER : legacy;
   };
   return groups
     .map((group, index) => ({ group, index }))
@@ -277,12 +427,17 @@ export const buildPayload = (value, { locale, questionnaireTitle, dimensionName 
   const equalWeight = types.length ? Math.round((1 / types.length) * 100) / 100 : 0;
   const questionList = [];
   buildPreviewGroups(usedDimensions, value.groupOrder).forEach(group => {
-    group.list.forEach(({ id: questionDigitalId }) => {
+    group.list.forEach(({ id: questionDigitalId, types }) => {
+      const dimensionTypes = Array.isArray(types) && types.length ? types : group.types || [];
       const exists = questionList.find(item => item.questionDigitalId === questionDigitalId);
       if (exists) {
-        if (!exists.dimensionTypes.includes(group.type)) exists.dimensionTypes.push(group.type);
+        dimensionTypes.forEach(type => {
+          if (!exists.dimensionTypes.includes(type)) {
+            exists.dimensionTypes.push(type);
+          }
+        });
       } else {
-        questionList.push({ questionDigitalId, dimensionTypes: [group.type] });
+        questionList.push({ questionDigitalId, dimensionTypes: [...dimensionTypes] });
       }
     });
   });
@@ -329,7 +484,8 @@ export const buildPayload = (value, { locale, questionnaireTitle, dimensionName 
       scoreSourceWeight: assessment.enableManualScore ? { ai: fraction(assessment.ai), manual: fraction(assessment.manual) } : { ai: 1, manual: 0 },
       manualRoleWeight: { superior: fraction(assessment.superior), peer: fraction(assessment.peer), subordinate: 0, hr: fraction(assessment.hr) },
       nineSquareGrid: buildNineSquareGrid(assessment, types, locale),
-      questionnaire: buildQuestionnaire(localizeQuestions(questions, info.language || locale), questionnaireTitle || translateMessage(info.language || locale, 'stepObjectInfo'))
+      questionnaire: buildQuestionnaire(localizeQuestions(questions, info.language || locale), questionnaireTitle || translateMessage(info.language || locale, 'stepObjectInfo')),
+      questionnaireResult: buildQuestionnaireResult(localizeQuestions(questions, info.language || locale))
     }
   };
 };

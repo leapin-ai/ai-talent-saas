@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import classnames from 'classnames';
+import dayjs from 'dayjs';
 import { Button, Flex, Tooltip } from 'antd';
 import { FileTextOutlined, ProfileOutlined } from '@ant-design/icons';
 import { createWithRemoteLoader } from '@kne/remote-loader';
@@ -7,6 +8,27 @@ import { useIntl } from '@kne/react-intl';
 import { LANGUAGES } from './constants';
 import { buildEmployeeOrgTreeList } from './buildEmployeeOrgTreeList';
 import style from './style.module.scss';
+
+/** 结束日（按日末）须晚于当前时刻；与入库 endOf('day') 一致 */
+export const isProjectPeriodEndAfterNow = period => {
+  const end = Array.isArray(period) ? period[1] : null;
+  if (!end) {
+    return true;
+  }
+  return dayjs(end).endOf('day').isAfter(dayjs());
+};
+
+/**
+ * antd 6 RangePicker disabledDate(current, { from })：
+ * 第一段（开始，from 为空）可选过去；第二段（结束，已有 from）禁用过去。
+ * 不用 onFocus+state，避免 FormInfo list 重渲染导致选择器重挂、选不出日期。
+ */
+const disableProjectPeriodEndDate = (current, info) => {
+  if (!current || !current.endOf('day').isBefore(dayjs())) {
+    return false;
+  }
+  return !!info?.from;
+};
 
 const SectionTitle = ({ icon, children }) => (
   <Flex component="span" align="center" gap={8} style={{ display: 'inline-flex' }}>
@@ -83,9 +105,10 @@ const InfoFields = createWithRemoteLoader({
             name="period"
             label={formatMessage({ id: 'projectTime' })}
             tips={formatMessage({ id: 'projectTimeTip' })}
-            rule={req('REQ')}
+            rule={req('REQ PERIOD_END_AFTER_NOW')}
             placeholder={projectTimePlaceholder}
             disabled={disabled}
+            disabledDate={disableProjectPeriodEndDate}
           />,
           <DateRangePicker
             name="reviewPeriod"
