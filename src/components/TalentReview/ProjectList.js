@@ -1,5 +1,6 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { App } from 'antd';
 import classnames from 'classnames';
 import { createWithRemoteLoader } from '@kne/remote-loader';
 import { useIntl } from '@kne/react-intl';
@@ -9,6 +10,7 @@ import dayjs from 'dayjs';
 import withLocale from './withLocale';
 import { StatCard, StatIcons, StatusTag } from './common';
 import { BIZ_UNIT_FILTER, filterValueOf, formatDate, getDimensionList, getProjectStatus, localPage } from './constants';
+import { useApiAction } from './useApiAction';
 import style from './style.module.scss';
 
 const STATUS_OPTIONS = ['draft', 'notStarted', 'inProgress', 'completed'];
@@ -32,17 +34,28 @@ const Progress = ({ progress = {} }) => {
   );
 };
 
-const ProjectTable = ({ remoteModules, data, baseUrl, canCreate }) => {
-  const [BizUnit, TablePageRender, Filter] = remoteModules;
+const ProjectTable = ({ remoteModules, data, baseUrl, canCreate, canEdit, refresh }) => {
+  const [BizUnit, TablePageRender, Filter, usePreset] = remoteModules;
   const { SuperSelectFilterItem } = Filter.fields;
   const { formatMessage } = useIntl();
   const navigate = useNavigate();
+  const { modal } = App.useApp();
+  const { apis: presetApis } = usePreset();
+  const [run] = useApiAction(usePreset);
+  const [listKey, setListKey] = useState(0);
   const list = useMemo(() => (data.pageData || []).map(item => Object.assign({}, item, { viewStatus: getProjectStatus(item) })), [data.pageData]);
   const ownerOptions = useMemo(() => [...new Set(list.map(item => item.setting?.owner?.name).filter(Boolean))].map(name => ({ label: name, value: name })), [list]);
   const dimensionText = item =>
     getDimensionList(item)
       .map(dim => dim.name || formatMessage({ id: dim.type }))
       .join(', ');
+
+  const reloadList = async () => {
+    if (typeof refresh === 'function') {
+      await refresh();
+    }
+    setListKey(key => key + 1);
+  };
 
   const apis = useMemo(
     () => ({
@@ -98,17 +111,39 @@ const ProjectTable = ({ remoteModules, data, baseUrl, canCreate }) => {
   ];
 
   const go = (item, path) => () => navigate(`${baseUrl}/projects/${item.id}${path}`);
-  const getActionList = ({ data: item, ...actionProps }) =>
-    item.viewStatus === 'completed'
-      ? [{ ...actionProps, data: item, type: 'primary', children: formatMessage({ id: 'viewReport' }), onClick: go(item, '/report') }]
-      : [
-          { ...actionProps, data: item, children: formatMessage({ id: 'viewDetail' }), onClick: go(item, '') },
-          { ...actionProps, data: item, children: formatMessage({ id: 'sendInvitation' }), disabled: item.status !== 'open', onClick: go(item, '/invite') },
-          { ...actionProps, data: item, children: formatMessage({ id: 'viewReport' }), onClick: go(item, '/report') }
-        ];
+  const startReview = async item => {
+    const result = await run(presetApis.talentSaas.tenant.talentReview.projectStatus, { id: item.id, status: 'open' }, formatMessage({ id: 'startReviewSuccess' }));
+    result && (await reloadList());
+  };
+  const endReview = item =>
+    modal.confirm({
+      title: formatMessage({ id: 'endReviewConfirm' }),
+      onOk: async () => {
+        const result = await run(presetApis.talentSaas.tenant.talentReview.projectStatus, { id: item.id, status: 'closed' }, formatMessage({ id: 'endReviewSuccess' }));
+        result && (await reloadList());
+      }
+    });
+  const getActionList = ({ data: item, ...actionProps }) => {
+    if (item.viewStatus === 'completed') {
+      return [{ ...actionProps, data: item, type: 'primary', children: formatMessage({ id: 'viewReport' }), onClick: go(item, '/report') }];
+    }
+    const actions = [{ ...actionProps, data: item, children: formatMessage({ id: 'viewDetail' }), onClick: go(item, '') }];
+    if (canEdit && item.viewStatus === 'draft') {
+      actions.push({ ...actionProps, data: item, children: formatMessage({ id: 'startReview' }), onClick: () => startReview(item) });
+    }
+    if (item.status === 'open') {
+      actions.push({ ...actionProps, data: item, children: formatMessage({ id: 'endReview' }), onClick: () => endReview(item) });
+    }
+    actions.push(
+      { ...actionProps, data: item, children: formatMessage({ id: 'sendInvitation' }), disabled: item.status !== 'open', onClick: go(item, '/invite') },
+      { ...actionProps, data: item, children: formatMessage({ id: 'viewReport' }), onClick: go(item, '/report') }
+    );
+    return actions;
+  };
 
   return (
     <BizUnit
+      key={`talent-review-project-${listKey}`}
       isNext
       name="talent-review-project"
       apis={apis}
@@ -157,10 +192,18 @@ const ProjectList = createWithRemoteLoader({
   modules: ['components-core:Global@usePreset', 'components-core:Permissions@usePermissionsPass', 'components-admin:BizUnit', 'components-admin:BizUnit@TablePageRender', 'components-core:Filter']
 })(
   withLocale(({ remoteModules, baseUrl, permissions, guard }) => {
-    const [usePreset, usePermissionsPass, ...tableModules] = remoteModules;
+    const [usePreset, usePermissionsPass, BizUnit, TablePageRender, Filter] = remoteModules;
     const { apis } = usePreset();
     const canCreate = usePermissionsPass({ request: permissions.talentReviewCreate });
-    return guard(<Fetch {...apis.talentSaas.tenant.talentReview.projectList} render={({ data }) => <ProjectTable remoteModules={tableModules} data={data || {}} baseUrl={baseUrl} canCreate={canCreate} />} />);
+    const canEdit = canCreate;
+    return guard(
+      <Fetch
+        {...apis.talentSaas.tenant.talentReview.projectList}
+        render={({ data, refresh }) => (
+          <ProjectTable remoteModules={[BizUnit, TablePageRender, Filter, usePreset]} data={data || {}} baseUrl={baseUrl} canCreate={canCreate} canEdit={canEdit} refresh={refresh} />
+        )}
+      />
+    );
   })
 );
 

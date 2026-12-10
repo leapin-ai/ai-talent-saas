@@ -171,6 +171,8 @@ const enUS = {
   'tenantAdmin.talentReviewParticipants': 'Participants',
   'tenantAdmin.talentReviewModels': 'AI Models',
   'tenantAdmin.globalNav': 'General',
+  'tenantAdmin.positionList': 'Positions',
+  'tenantAdmin.employeeList': 'Employees',
   'tenantAdmin.settings': 'Settings',
   'tenantAdmin.companyInfo': 'Company',
   'tenantAdmin.orgStructure': 'Organization',

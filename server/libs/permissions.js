@@ -3,10 +3,9 @@
  * code 路径含分组前缀，例如 tenant-admin:strategy:position-management:view。
  *
  * - 组织人才战略 strategy：总览 / 岗位转型 / 人员就绪度
- * - 人才管理 management：内部人才市场（发现 / 岗位列表 / 员工列表）/ 人才盘点
- * - 人才发展 development：AI入职（培训类应用）/ AI教练（教练类应用）
- * - 通用 general：个人档案（含 Card/Tab 显示）/ 应用中心
- * - 人员就绪度下 talent「人才」：人才详情查看（与「个人档案」分离；不再按 Card/Tab 细拆）
+ * - 人才管理 management：内部人才市场（发现）/ 人才盘点
+ * - 人才发展 development：AI入职 / AI教练
+ * - 通用 general：个人档案 / 岗位列表（原市场）/ 员工列表（原市场）/ 应用中心
  */
 module.exports = {
   modules: [

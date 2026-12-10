@@ -76,17 +76,18 @@ const Position = createWithRemoteLoader({
       setFilterValue([]);
       setListKey(value => value + 1);
     }, []);
+    // listMode=market 仅表示市场风格 UI；权限走通用岗位（兼容旧市场码）
     const canCreate = usePermissionsPass({
-      request: isMarket ? TENANT_ADMIN_PERMISSIONS.marketPositionCreate : TENANT_ADMIN_PERMISSIONS.positionCreate
+      request: isMarket ? [...TENANT_ADMIN_PERMISSIONS.positionCreate, ...TENANT_ADMIN_PERMISSIONS.marketPositionCreate] : TENANT_ADMIN_PERMISSIONS.positionCreate
     });
     const canEdit = usePermissionsPass({
-      request: isMarket ? TENANT_ADMIN_PERMISSIONS.marketPositionEdit : TENANT_ADMIN_PERMISSIONS.positionEdit
+      request: isMarket ? [...TENANT_ADMIN_PERMISSIONS.positionEdit, ...TENANT_ADMIN_PERMISSIONS.marketPositionEdit] : TENANT_ADMIN_PERMISSIONS.positionEdit
     });
     const canPublish = usePermissionsPass({
-      request: isMarket ? TENANT_ADMIN_PERMISSIONS.marketPositionPublish : TENANT_ADMIN_PERMISSIONS.positionPublish
+      request: isMarket ? [...TENANT_ADMIN_PERMISSIONS.positionPublish, ...TENANT_ADMIN_PERMISSIONS.marketPositionPublish] : TENANT_ADMIN_PERMISSIONS.positionPublish
     });
     const canRemove = usePermissionsPass({
-      request: isMarket ? TENANT_ADMIN_PERMISSIONS.marketPositionRemove : TENANT_ADMIN_PERMISSIONS.positionRemove
+      request: isMarket ? [...TENANT_ADMIN_PERMISSIONS.positionRemove, ...TENANT_ADMIN_PERMISSIONS.marketPositionRemove] : TENANT_ADMIN_PERMISSIONS.positionRemove
     });
     const canInvite = usePermissionsPass({ request: TENANT_ADMIN_PERMISSIONS.positionInvite });
     const canShare = usePermissionsPass({ request: TENANT_ADMIN_PERMISSIONS.positionShare });

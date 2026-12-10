@@ -2,6 +2,7 @@ const fp = require('fastify-plugin');
 const omit = require('lodash/omit');
 const get = require('lodash/get');
 const { UNGROUPED_ORG_ID, buildPositionOrgMap, resolveDepartmentOrgId, collectOrgSubtreeIds, assignEmployeeOrgId } = require('../utils/employee-department');
+const { buildEmployeeImportTemplate, parseEmployeeExcel } = require('../utils/parse-employee-excel');
 
 /**
  * 获取员工所属组织 ID 列表
@@ -1554,6 +1555,242 @@ module.exports = fp(async (fastify, options) => {
     };
   };
 
+  const importTemplate = async ({ locale } = {}) => {
+    const { buffer, filename } = buildEmployeeImportTemplate(locale);
+    return {
+      filename,
+      contentBase64: buffer.toString('base64')
+    };
+  };
+
+  const loadOrgNameMap = async tenantId => {
+    if (!tenantModels?.org) {
+      return new Map();
+    }
+    const orgs = await tenantModels.org.findAll({
+      where: { tenantId },
+      attributes: ['id', 'name']
+    });
+    const map = new Map();
+    orgs.forEach(org => {
+      const name = String(org.name || '').trim();
+      if (!name) {
+        return;
+      }
+      const key = name.toLowerCase();
+      if (!map.has(key)) {
+        map.set(key, []);
+      }
+      map.get(key).push({ id: String(org.id), name: org.name });
+    });
+    return map;
+  };
+
+  const loadPositionNameMap = async tenantId => {
+    const positions = await models.position.findAll({
+      where: { tenantId },
+      attributes: ['id', 'name', 'tenantOrgId', 'status']
+    });
+    const map = new Map();
+    positions.forEach(position => {
+      const name = String(position.name || '').trim();
+      if (!name) {
+        return;
+      }
+      const key = name.toLowerCase();
+      if (!map.has(key)) {
+        map.set(key, []);
+      }
+      map.get(key).push({
+        id: String(position.id),
+        name: position.name,
+        tenantOrgId: position.tenantOrgId != null && position.tenantOrgId !== '' ? String(position.tenantOrgId) : null,
+        status: position.status
+      });
+    });
+    return map;
+  };
+
+  const resolveImportRefs = (row, { orgNameMap, positionNameMap }) => {
+    let tenantOrgIds = [];
+    let positionId = null;
+    let departmentMatched = false;
+    let positionMatched = false;
+
+    // 部门/岗位可选：匹配不到或同名歧义时留空，不阻断导入
+    if (row.department) {
+      const matches = orgNameMap.get(String(row.department).trim().toLowerCase()) || [];
+      if (matches.length === 1) {
+        tenantOrgIds = [matches[0].id];
+        departmentMatched = true;
+      }
+    }
+
+    if (row.position) {
+      let matches = positionNameMap.get(String(row.position).trim().toLowerCase()) || [];
+      if (tenantOrgIds[0]) {
+        const inOrg = matches.filter(item => item.tenantOrgId === tenantOrgIds[0]);
+        if (inOrg.length) {
+          matches = inOrg;
+        }
+      }
+      if (matches.length === 1) {
+        positionId = matches[0].id;
+        positionMatched = true;
+        if (!tenantOrgIds.length && matches[0].tenantOrgId) {
+          tenantOrgIds = [matches[0].tenantOrgId];
+        }
+      }
+    }
+
+    return { tenantOrgIds, positionId, departmentMatched, positionMatched, errors: [] };
+  };
+
+  const enrichImportRows = async (authenticatePayload, rows) => {
+    const { tenantId } = authenticatePayload;
+    const [orgNameMap, positionNameMap] = await Promise.all([loadOrgNameMap(tenantId), loadPositionNameMap(tenantId)]);
+
+    const emails = rows.map(row => row.email).filter(Boolean);
+    const phones = rows.map(row => row.phone).filter(Boolean);
+    let existing = [];
+    if (emails.length || phones.length) {
+      existing = await models.employee.findAll({
+        where: {
+          tenantId,
+          [Op.or]: [
+            emails.length ? { email: { [Op.in]: emails } } : null,
+            phones.length ? { phone: { [Op.in]: phones } } : null
+          ].filter(Boolean)
+        },
+        attributes: ['id', 'email', 'phone']
+      });
+    }
+    const existingEmailSet = new Set(existing.map(item => item.email).filter(Boolean));
+    const existingPhoneSet = new Set(existing.map(item => item.phone).filter(Boolean));
+
+    const seenEmail = new Set();
+    const seenPhone = new Set();
+
+    return rows.map(row => {
+      const errors = [];
+      if (row.error) {
+        errors.push(row.error);
+      }
+      const refs = resolveImportRefs(row, { orgNameMap, positionNameMap });
+      errors.push(...refs.errors);
+
+      if (row.email) {
+        if (existingEmailSet.has(row.email)) {
+          errors.push('邮箱已存在');
+        } else if (seenEmail.has(row.email)) {
+          errors.push('文件内邮箱重复');
+        } else {
+          seenEmail.add(row.email);
+        }
+      }
+      if (row.phone) {
+        if (existingPhoneSet.has(row.phone)) {
+          errors.push('手机号已存在');
+        } else if (seenPhone.has(row.phone)) {
+          errors.push('文件内手机号重复');
+        } else {
+          seenPhone.add(row.phone);
+        }
+      }
+
+      return Object.assign({}, row, {
+        tenantOrgIds: refs.tenantOrgIds,
+        positionId: refs.positionId,
+        // 未匹配成功的部门/岗位按留空展示与入库，不记错误
+        department: refs.departmentMatched ? row.department : '',
+        position: refs.positionMatched ? row.position : '',
+        error: errors.length ? errors.join('；') : null
+      });
+    });
+  };
+
+  const importPreview = async (authenticatePayload, { file }) => {
+    const contentBase64 = file?.contentBase64 || file?.content || file;
+    const { rows } = parseEmployeeExcel(contentBase64);
+    const enriched = await enrichImportRows(authenticatePayload, rows);
+    return {
+      rows: enriched,
+      validCount: enriched.filter(row => !row.error).length,
+      errorCount: enriched.filter(row => !!row.error).length
+    };
+  };
+
+  const importBatch = async (authenticatePayload, { rows }) => {
+    if (!Array.isArray(rows) || !rows.length) {
+      throw new Error('没有可导入的员工数据');
+    }
+
+    const enriched = await enrichImportRows(
+      authenticatePayload,
+      rows.map((row, index) =>
+        Object.assign({}, row, {
+          rowNumber: row.rowNumber || index + 1,
+          name: row.name != null ? String(row.name).trim() : '',
+          nameEn: row.nameEn != null ? String(row.nameEn).trim() : '',
+          email: row.email != null ? String(row.email).trim() : '',
+          phone: row.phone != null ? String(row.phone).trim() : '',
+          department: row.department != null ? String(row.department).trim() : '',
+          position: row.position != null ? String(row.position).trim() : '',
+          error: row.error || null
+        })
+      )
+    );
+
+    const created = [];
+    const errors = [];
+
+    for (const row of enriched) {
+      if (row.error) {
+        errors.push({
+          rowNumber: row.rowNumber,
+          name: row.name,
+          email: row.email,
+          phone: row.phone,
+          reason: row.error
+        });
+        continue;
+      }
+      try {
+        const employee = await create(authenticatePayload, {
+          name: row.name,
+          nameEn: row.nameEn || '',
+          email: row.email || '',
+          phone: row.phone || '',
+          gender: row.gender || undefined,
+          status: row.status || 'ACTIVE',
+          hireDate: row.hireDate || undefined,
+          tenantOrgIds: row.tenantOrgIds || [],
+          options: row.positionId ? { position: row.positionId } : {}
+        });
+        created.push({
+          rowNumber: row.rowNumber,
+          id: String(employee.id),
+          name: employee.name
+        });
+      } catch (e) {
+        errors.push({
+          rowNumber: row.rowNumber,
+          name: row.name,
+          email: row.email,
+          phone: row.phone,
+          reason: e.message || '创建失败'
+        });
+      }
+    }
+
+    return {
+      createdCount: created.length,
+      errorCount: errors.length,
+      created,
+      errors
+    };
+  };
+
   Object.assign(fastify[options.name].services, {
     employee: {
       create,
@@ -1573,7 +1810,10 @@ module.exports = fp(async (fastify, options) => {
       userList,
       adminUserList,
       orgSelectSource,
-      selectPeople
+      selectPeople,
+      importTemplate,
+      importPreview,
+      importBatch
     },
     performance: {
       create: createPerformance,

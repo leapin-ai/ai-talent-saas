@@ -55,10 +55,20 @@
   line-height: 20px;
   font-weight: 600;
   margin-bottom: 16px;
+  white-space: nowrap;
 
   :global {
     .anticon {
       font-size: 20px;
+    }
+
+    .ant-space {
+      flex-shrink: 0;
+      white-space: nowrap;
+    }
+
+    .ant-space-item {
+      white-space: nowrap;
     }
   }
 }

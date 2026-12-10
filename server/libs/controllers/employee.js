@@ -488,6 +488,97 @@ module.exports = fp(async (fastify, options) => {
     }
   );
 
+  fastify.get(
+    `${options.prefix}/tenant/employee/import-template`,
+    {
+      onRequest: [authenticate.user, tenantAuthenticate.tenantUser],
+      schema: {
+        summary: '下载员工 Excel 导入模板',
+        query: {
+          type: 'object',
+          properties: {
+            locale: {
+              type: 'string'
+            }
+          }
+        }
+      }
+    },
+    async request => {
+      return services.employee.importTemplate(request.query || {});
+    }
+  );
+
+  fastify.post(
+    `${options.prefix}/tenant/employee/import-preview`,
+    {
+      onRequest: [authenticate.user, tenantAuthenticate.tenantUser],
+      schema: {
+        summary: '解析员工 Excel 并预览',
+        body: {
+          type: 'object',
+          properties: {
+            file: {
+              type: 'object',
+              properties: {
+                contentBase64: { type: 'string' },
+                filename: { type: 'string' }
+              },
+              required: ['contentBase64']
+            }
+          },
+          required: ['file']
+        }
+      }
+    },
+    async request => {
+      return services.employee.importPreview(request.tenantUserInfo, request.body);
+    }
+  );
+
+  fastify.post(
+    `${options.prefix}/tenant/employee/import-batch`,
+    {
+      onRequest: [authenticate.user, tenantAuthenticate.tenantUser],
+      schema: {
+        summary: '批量导入员工',
+        body: {
+          type: 'object',
+          properties: {
+            rows: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: {
+                  rowNumber: { type: 'integer' },
+                  name: { type: 'string' },
+                  nameEn: { type: 'string' },
+                  email: { type: 'string' },
+                  phone: { type: 'string' },
+                  gender: { type: 'string' },
+                  status: { type: 'string' },
+                  department: { type: 'string' },
+                  position: { type: 'string' },
+                  hireDate: { type: ['string', 'null'] },
+                  tenantOrgIds: {
+                    type: 'array',
+                    items: { type: 'string' }
+                  },
+                  positionId: { type: ['string', 'null'] },
+                  error: { type: ['string', 'null'] }
+                }
+              }
+            }
+          },
+          required: ['rows']
+        }
+      }
+    },
+    async request => {
+      return services.employee.importBatch(request.tenantUserInfo, request.body);
+    }
+  );
+
   fastify.post(
     `${options.prefix}/tenant/employee/save`,
     {

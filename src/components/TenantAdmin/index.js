@@ -6,9 +6,9 @@ import { Page } from '@kne/system-layout';
 import { Navigate, useNavigate, useParams } from 'react-router-dom';
 import RemoteLoader, { createWithRemoteLoader } from '@kne/remote-loader';
 import TalentMarket from '@components/TalentMarket';
-import TalentProfile from '@components/TalentProfile';
 import PositionDetail from '@components/Position/Detail';
 import Home from './Home';
+import TalentProfileWithModules from './TalentProfileWithModules';
 import SubAppPage from './SubAppPage';
 import TenantHomeRedirect from './TenantHomeRedirect';
 import WorkforceOverview from '@components/WorkforceOverview';
@@ -53,10 +53,10 @@ const legacyRedirects = baseUrl =>
     { path: 'position', element: <LegacyTo baseUrl={baseUrl} to={TENANT_ROUTE.strategy.position} /> },
     { path: 'employee', element: <LegacyTo baseUrl={baseUrl} to={TENANT_ROUTE.strategy.employee} /> },
     { path: 'profile/:id', element: <LegacyMap baseUrl={baseUrl} map={({ id }) => TENANT_ROUTE.strategy.employeeDetail(id)} /> },
-    { path: 'market/position/:id', element: <LegacyMap baseUrl={baseUrl} map={({ id }) => TENANT_ROUTE.management.marketPositionDetail(id)} /> },
-    { path: 'market/position', element: <LegacyTo baseUrl={baseUrl} to={TENANT_ROUTE.management.marketPosition} /> },
-    { path: 'market/employee/:id', element: <LegacyMap baseUrl={baseUrl} map={({ id }) => TENANT_ROUTE.management.marketEmployeeDetail(id)} /> },
-    { path: 'market/employee', element: <LegacyTo baseUrl={baseUrl} to={TENANT_ROUTE.management.marketEmployee} /> },
+    { path: 'market/position/:id', element: <LegacyMap baseUrl={baseUrl} map={({ id }) => TENANT_ROUTE.general.positionDetail(id)} /> },
+    { path: 'market/position', element: <LegacyTo baseUrl={baseUrl} to={TENANT_ROUTE.general.position} /> },
+    { path: 'market/employee/:id', element: <LegacyMap baseUrl={baseUrl} map={({ id }) => TENANT_ROUTE.general.employeeDetail(id)} /> },
+    { path: 'market/employee', element: <LegacyTo baseUrl={baseUrl} to={TENANT_ROUTE.general.employee} /> },
     { path: 'market', element: <LegacyTo baseUrl={baseUrl} to={TENANT_ROUTE.management.market} /> },
     { path: 'talent-review/*', element: <LegacyTalentReview baseUrl={baseUrl} /> },
     { path: 'ext/:appName/*', element: <LegacyExt baseUrl={baseUrl} /> }
@@ -266,7 +266,7 @@ const TenantAdmin = createWithRemoteLoader({
               <Permissions request={TENANT_ADMIN_PERMISSIONS.talent} type="error">
                 <Page title={formatMessage({ id: 'tenantAdmin.employeeProfile' })} back extra={<PrintButton contentRef={profileRef}>{formatMessage({ id: 'tenantAdmin.export' })}</PrintButton>}>
                   <div ref={profileRef}>
-                    <TalentProfile
+                    <TalentProfileWithModules
                       baseUrl={baseUrl}
                       positionPath="strategy/position"
                       apis={Object.assign({}, apis.talentSaas.tenant.employee, {
@@ -308,15 +308,35 @@ const TenantAdmin = createWithRemoteLoader({
             loader: () => import('@components/Employee')
           },
 
-          // ——— 人才管理 /management ———
+          // ——— 通用 · 岗位 / 员工（原内部人才市场列表） ———
           {
-            path: 'management/market/position/:id',
-            title: formatMessage({ id: 'tenantAdmin.marketPositionList' }),
+            path: 'general/position',
+            title: 'Position',
+            elementProps: {
+              apis: positionApis,
+              baseUrl,
+              listMode: 'market',
+              listPath: TENANT_ROUTE.general.position,
+              withInsightBanner: false,
+              onDetail: ({ colItem }) => navigate(href(TENANT_ROUTE.general.positionDetail(colItem.id))),
+              children: ({ listKey, ...renderProps }) => (
+                <Permissions request={TENANT_ADMIN_PERMISSIONS.marketPosition} type="error">
+                  <Page title={formatMessage({ id: 'tenantAdmin.positionList' })}>
+                    <TablePageRender key={listKey} {...renderProps} withPage={false} />
+                  </Page>
+                </Permissions>
+              )
+            },
+            loader: () => import('@components/Position')
+          },
+          {
+            path: 'general/position/:id',
+            title: 'Position/Detail',
             element: (
               <PositionDetail
                 baseUrl={baseUrl}
                 listMode="market"
-                listPath={TENANT_ROUTE.management.marketPosition}
+                listPath={TENANT_ROUTE.general.position}
                 apis={Object.assign({}, apis.talentSaas.tenant.position, {
                   orgList: apis.tenant.orgList,
                   employeeList: apis.talentSaas.tenant.employee.list
@@ -333,37 +353,15 @@ const TenantAdmin = createWithRemoteLoader({
             )
           },
           {
-            path: 'management/market/position',
-            title: formatMessage({ id: 'tenantAdmin.marketPositionList' }),
-            elementProps: {
-              apis: positionApis,
-              baseUrl,
-              listMode: 'market',
-              listPath: TENANT_ROUTE.management.marketPosition,
-              withInsightBanner: false,
-              onDetail: ({ colItem }) => navigate(href(TENANT_ROUTE.management.marketPositionDetail(colItem.id))),
-              children: ({ listKey, ...renderProps }) => (
-                <Permissions request={TENANT_ADMIN_PERMISSIONS.marketPosition} type="error">
-                  <Page title={formatMessage({ id: 'tenantAdmin.marketPositionList' })}>
-                    <TablePageRender key={listKey} {...renderProps} withPage={false} />
-                  </Page>
-                </Permissions>
-              )
-            },
-            loader: () => import('@components/Position')
-          },
-          {
-            path: 'management/market/employee/:id',
+            path: 'general/employee/:id',
             title: formatMessage({ id: 'tenantAdmin.marketEmployeeDetail' }),
             element: (
               <Permissions request={TENANT_ADMIN_PERMISSIONS.marketEmployee} type="error">
                 <Page title={formatMessage({ id: 'tenantAdmin.marketEmployeeDetail' })} back extra={<PrintButton contentRef={profileRef}>{formatMessage({ id: 'tenantAdmin.export' })}</PrintButton>}>
                   <div ref={profileRef}>
-                    <TalentProfile
+                    <TalentProfileWithModules
                       baseUrl={baseUrl}
-                      hideReadiness
-                      hideProfileData
-                      positionPath="management/market/position"
+                      positionPath="general/position"
                       apis={Object.assign({}, apis.talentSaas.tenant.employee, {
                         positionList: apis.talentSaas.tenant.position.list,
                         parseResume: apis.talentSaas.tenant.resume.parseFileId,
@@ -376,22 +374,22 @@ const TenantAdmin = createWithRemoteLoader({
             )
           },
           {
-            path: 'management/market/employee',
-            title: formatMessage({ id: 'tenantAdmin.marketEmployeeList' }),
+            path: 'general/employee',
+            title: formatMessage({ id: 'tenantAdmin.employeeList' }),
             elementProps: {
               listMode: 'market',
               withPeopleReadiness: false,
               apis: employeeApis,
-              onDetail: ({ colItem }) => navigate(href(TENANT_ROUTE.management.marketEmployeeDetail(colItem.id))),
+              onDetail: ({ colItem }) => navigate(href(TENANT_ROUTE.general.employeeDetail(colItem.id))),
               onPositionDetail: ({ colItem }) => {
                 const positionId = colItem.options?.position?.id || colItem.options?.position;
                 if (positionId) {
-                  navigate(href(TENANT_ROUTE.management.marketPositionDetail(positionId)));
+                  navigate(href(TENANT_ROUTE.general.positionDetail(positionId)));
                 }
               },
               children: renderProps => (
                 <Permissions request={TENANT_ADMIN_PERMISSIONS.marketEmployee} type="error">
-                  <Page title={formatMessage({ id: 'tenantAdmin.marketEmployeeList' })}>
+                  <Page title={formatMessage({ id: 'tenantAdmin.employeeList' })}>
                     <TablePageRender {...renderProps} withPage={false} />
                   </Page>
                 </Permissions>
@@ -399,13 +397,36 @@ const TenantAdmin = createWithRemoteLoader({
             },
             loader: () => import('@components/Employee')
           },
+
+          // ——— 人才管理 /management ———
+          // 市场岗位/员工列表已并入通用；旧地址重定向
+          {
+            path: 'management/market/position/:id',
+            title: 'Redirect',
+            element: <LegacyMap baseUrl={baseUrl} map={({ id }) => TENANT_ROUTE.general.positionDetail(id)} />
+          },
+          {
+            path: 'management/market/position',
+            title: 'Redirect',
+            element: <LegacyTo baseUrl={baseUrl} to={TENANT_ROUTE.general.position} />
+          },
+          {
+            path: 'management/market/employee/:id',
+            title: 'Redirect',
+            element: <LegacyMap baseUrl={baseUrl} map={({ id }) => TENANT_ROUTE.general.employeeDetail(id)} />
+          },
+          {
+            path: 'management/market/employee',
+            title: 'Redirect',
+            element: <LegacyTo baseUrl={baseUrl} to={TENANT_ROUTE.general.employee} />
+          },
           {
             path: 'management/market',
             title: formatMessage({ id: 'tenantAdmin.internalTalentMarket' }),
             element: (
               <Permissions request={TENANT_ADMIN_PERMISSIONS.talentMarketplace} type="error">
                 <Page>
-                  <TalentMarket baseUrl={baseUrl} apis={apis.talentSaas.tenant.market} onMoreProfile={() => navigate(href(TENANT_ROUTE.management.marketEmployee))} />
+                  <TalentMarket baseUrl={baseUrl} apis={apis.talentSaas.tenant.market} onMoreProfile={() => navigate(href(TENANT_ROUTE.general.employee))} />
                 </Page>
               </Permissions>
             )

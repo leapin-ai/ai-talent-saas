@@ -37,20 +37,20 @@ const employeeIdOfPerson = (person, employees = []) => {
   return undefined;
 };
 
-/** 修改某一角色时保留其余角色的当前评估人 */
-const evaluatorsPayloadForRoleChange = (member, role, nextEmployeeId, employees) => {
+/** 项目开启权重的评估角色 */
+const activeRolesOf = project => MANUAL_ROLES.filter(role => Number(get(project, `setting.manualRoleWeight.${role}`)) > 0);
+
+/** 一次提交当前参与人全部评估角色（缺任一角色则服务端会整单失败） */
+const evaluatorsPayloadForMember = (member, roleValues, employees, activeRoles) => {
   const participantId = employeeIdOfPerson(member, employees);
-  if (!participantId) return null;
+  if (!participantId) return { error: 'participant' };
   const roles = {};
-  MANUAL_ROLES.forEach(item => {
-    if (item === role) {
-      if (nextEmployeeId) roles[item] = nextEmployeeId;
-      return;
-    }
-    const invite = get(member, `manualScore.invites.${item}`);
-    const id = employeeIdOfPerson(invite, employees);
-    if (id) roles[item] = id;
-  });
+  for (const role of activeRoles) {
+    const id = employeeIdFromSelectValue(roleValues[role]);
+    if (!id) return { error: 'incomplete', role };
+    if (String(id) === String(participantId)) return { error: 'self', role };
+    roles[role] = id;
+  }
   return { employeeId: participantId, evaluators: { [participantId]: roles } };
 };
 
@@ -345,7 +345,7 @@ const EditPerformanceModal = createWithRemoteLoader({
   return (
     <FormModal
       open
-      title={formatMessage({ id: 'performanceEdit' })}
+      title={formatMessage({ id: member.performance?.totalScore == null ? 'fillPerformance' : 'performanceEdit' })}
       saveText={formatMessage({ id: 'save' })}
       cancelText={formatMessage({ id: 'cancel' })}
       onClose={onCancel}
@@ -422,30 +422,34 @@ const ResendModal = createWithRemoteLoader({
   );
 });
 
-/** 修改某一角色评估人 */
+/** 为当前参与人一次配置全部评估角色 */
 const ModifyEvaluatorModal = createWithRemoteLoader({
   modules: ['components-core:Modal', 'components-core:Global@usePreset', 'components-admin:Tenant@TenantUserSelect']
-})(({ remoteModules, member, role, onCancel, onOk }) => {
+})(({ remoteModules, member, project, onCancel, onOk }) => {
   const [Modal, usePreset, TenantUserSelect] = remoteModules;
   const { apis } = usePreset();
   const { formatMessage } = useIntl();
   const { message } = App.useApp();
   const { data: source } = useFetch(apis.talentSaas.tenant.talentReview.orgSource);
   const employees = useMemo(() => source?.employees || [], [source?.employees]);
-  const invite = get(member, `manualScore.invites.${role}`);
-  const [value, setValue] = useState(() => (invite ? { id: invite.memberId || invite.id, name: invite.name } : undefined));
+  const activeRoles = useMemo(() => activeRolesOf(project), [project]);
+  const hasAnyInvite = activeRoles.some(role => !!get(member, `manualScore.invites.${role}`));
 
+  const [values, setValues] = useState({});
   useEffect(() => {
     if (!source) return;
-    const initialId = employeeIdOfPerson(invite, employees);
-    if (initialId) {
-      setValue(selectValueFromEmployeeId(initialId, employees));
-      return;
-    }
-    if (invite) {
-      setValue({ id: invite.memberId || invite.id, name: invite.name });
-    }
-  }, [source, invite, employees]);
+    const next = {};
+    activeRoles.forEach(role => {
+      const invite = get(member, `manualScore.invites.${role}`);
+      const initialId = employeeIdOfPerson(invite, employees);
+      if (initialId) {
+        next[role] = selectValueFromEmployeeId(initialId, employees);
+      } else if (invite) {
+        next[role] = { id: invite.memberId || invite.id, name: invite.name };
+      }
+    });
+    setValues(next);
+  }, [source, member, employees, activeRoles]);
 
   const orgApi = useMemo(
     () =>
@@ -457,9 +461,26 @@ const ModifyEvaluatorModal = createWithRemoteLoader({
     [source?.orgs, employees, formatMessage]
   );
 
+  const selfEmployeeId = useMemo(() => {
+    const fromMatch = employeeIdOfPerson(member, employees);
+    if (fromMatch) return String(fromMatch);
+    if (member?.employeeNo != null && member.employeeNo !== '') return String(member.employeeNo);
+    return undefined;
+  }, [member, employees]);
+
+  const setRoleValue = (role, next) => {
+    const nextId = employeeIdFromSelectValue(next);
+    if (selfEmployeeId && nextId != null && String(nextId) === selfEmployeeId) {
+      message.error(formatMessage({ id: 'evaluatorCannotBeSelf' }));
+      return;
+    }
+    setValues(current => Object.assign({}, current, { [role]: next }));
+  };
+
+  const titleId = hasAnyInvite ? 'modifyEvaluator' : 'selectEvaluators';
   if (!source) {
     return (
-      <Modal open title={formatMessage({ id: 'modifyEvaluator' })} onClose={onCancel} footer={null}>
+      <Modal open title={formatMessage({ id: titleId })} onClose={onCancel} footer={null}>
         <PageSpin padding={40} />
       </Modal>
     );
@@ -468,43 +489,57 @@ const ModifyEvaluatorModal = createWithRemoteLoader({
   return (
     <Modal
       open
-      title={formatMessage({ id: 'modifyEvaluator' })}
+      title={formatMessage({ id: titleId })}
       confirmText={formatMessage({ id: 'save' })}
       cancelText={formatMessage({ id: 'cancel' })}
       onClose={onCancel}
       onConfirm={() => {
-        const nextId = employeeIdFromSelectValue(value);
-        if (!nextId) {
-          message.error(formatMessage({ id: 'selectFromOrgTree' }));
+        const payload = evaluatorsPayloadForMember(member, values, employees, activeRoles);
+        if (payload.error === 'self') {
+          message.error(formatMessage({ id: 'evaluatorCannotBeSelf' }));
           return false;
         }
-        const payload = evaluatorsPayloadForRoleChange(member, role, nextId, employees);
-        if (!payload) {
-          message.error(formatMessage({ id: 'selectFromOrgTree' }));
+        if (payload.error) {
+          message.error(formatMessage({ id: 'fillAllEvaluators' }));
           return false;
         }
         return onOk(payload);
       }}
     >
-      <div style={{ marginBottom: 8 }}>{formatMessage({ id: ROLE_MESSAGE_ID[role] || role })}</div>
-      <TenantUserSelect.Field
-        value={value}
-        onChange={setValue}
-        single
-        allowClear
-        orgApi={orgApi}
-        userApi={apis.talentSaas.tenant.employee.selectPeople}
-        height={420}
-        placeholder={formatMessage({ id: 'selectFromOrgTree' })}
-      />
+      <Flex vertical gap={16}>
+        {activeRoles.map(role => (
+          <div key={role}>
+            <div style={{ marginBottom: 8 }}>{formatMessage({ id: ROLE_MESSAGE_ID[role] || role })}</div>
+            <TenantUserSelect.Input.Field
+              value={values[role]}
+              onChange={next => setRoleValue(role, next)}
+              single
+              allowClear
+              isPopup={false}
+              placeholder={formatMessage({ id: 'selectFromOrgTree' })}
+              orgApi={orgApi}
+              userApi={apis.talentSaas.tenant.employee.selectPeople}
+              disabledIds={selfEmployeeId ? [selfEmployeeId] : []}
+              disabledLabel={() => formatMessage({ id: 'evaluatorCannotBeSelf' })}
+            />
+          </div>
+        ))}
+      </Flex>
     </Modal>
   );
 });
 
-const EvaluatorCell = ({ member, role, onResend, onModify, allowResend }) => {
+const EvaluatorCell = ({ member, role, onResend, onModify, allowResend, canAssign }) => {
   const { formatMessage } = useIntl();
   const invite = get(member, `manualScore.invites.${role}`);
-  if (!invite) return <span className={style['muted']}>-</span>;
+  if (!invite) {
+    if (!canAssign) return <span className={style['muted']}>-</span>;
+    return (
+      <Button type="link" className="btn-no-padding" style={{ padding: 0, height: 'auto' }} onClick={() => onModify(member)}>
+        {formatMessage({ id: 'selectEvaluator' })}
+      </Button>
+    );
+  }
   const evaluated = !!get(member, `manualScore.scores.${role}`);
   const nameNode = (
     <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 64 }} title={invite.name}>
@@ -529,7 +564,7 @@ const EvaluatorCell = ({ member, role, onResend, onModify, allowResend }) => {
       menu={{
         items,
         onClick: ({ key }) => {
-          if (key === 'modify') onModify(member, role);
+          if (key === 'modify') onModify(member);
           if (key === 'resend') onResend(member, role);
         }
       }}
@@ -638,8 +673,9 @@ const MemberTable = ({ remoteModules, projects, usePreset, baseUrl, initialProje
           const deptTree = buildDeptTreeOptions(pageData);
           const orgNameById = new Map(deptTree.map(item => [item.id, item.name]));
           const employeeById = new Map((sourceRes?.code === 0 ? sourceRes.data?.employees || [] : []).map(item => [String(item.id), item]));
+          // 只展示已邀请的盘点对象；评估人会经 batch-add 进组织但无 invite，不进本列表
           const members = pageData
-            .filter(item => item.nodeType === 'member')
+            .filter(item => item.nodeType === 'member' && item.invite)
             .map(item => {
               const employee = employeeById.get(String(item.employeeNo));
               return Object.assign({}, item, {
@@ -692,18 +728,21 @@ const MemberTable = ({ remoteModules, projects, usePreset, baseUrl, initialProje
     title: formatMessage({ id: ROLE_MESSAGE_ID[role] || role }),
     type: 'other',
     width: 170,
-    getValueOf: item =>
-      get(item, 'project.setting.enableManualScore') ? (
+    getValueOf: item => {
+      const enableManual = !!get(item, 'project.setting.enableManualScore');
+      if (!enableManual) return <span className={style['muted']}>-</span>;
+      const roleWeight = Number(get(item, `project.setting.manualRoleWeight.${role}`)) || 0;
+      return (
         <EvaluatorCell
           member={item}
           role={role}
           onResend={resendEvaluator}
-          onModify={(target, targetRole) => setModifyingEvaluator({ member: target, role: targetRole })}
+          onModify={target => setModifyingEvaluator({ member: target })}
           allowResend={!projectNotStarted}
+          canAssign={roleWeight > 0}
         />
-      ) : (
-        <span className={style['muted']}>-</span>
-      )
+      );
+    }
   });
 
   const showPerformanceCol = !!(project && projectPerformanceEnabled(project));
@@ -759,7 +798,7 @@ const MemberTable = ({ remoteModules, projects, usePreset, baseUrl, initialProje
             style={{ padding: 0, height: 'auto' }}
             onClick={() => {
               const tenantRoot = String(baseUrl || '').replace(/\/management\/talent-review\/?$/, '');
-              navigate(tenantHref(tenantRoot, TENANT_ROUTE.management.marketPositionDetail(item.positionId)));
+              navigate(tenantHref(tenantRoot, TENANT_ROUTE.general.positionDetail(item.positionId)));
             }}
           >
             {label}
@@ -772,8 +811,20 @@ const MemberTable = ({ remoteModules, projects, usePreset, baseUrl, initialProje
           {
             name: 'performance',
             title: formatMessage({ id: 'performance' }),
+            type: 'other',
             width: 100,
-            getValueOf: item => (item.performance?.totalScore == null ? '-' : item.performance.totalScore)
+            getValueOf: item => {
+              const score = item.performance?.totalScore;
+              if (score != null) return score;
+              if (item.memberId) {
+                return (
+                  <Button type="link" className="btn-no-padding" style={{ padding: 0, height: 'auto' }} onClick={() => setEditingPerformance(item)}>
+                    {formatMessage({ id: 'fillPerformance' })}
+                  </Button>
+                );
+              }
+              return '-';
+            }
           }
         ]
       : []),
@@ -787,7 +838,7 @@ const MemberTable = ({ remoteModules, projects, usePreset, baseUrl, initialProje
       name: 'status',
       label: formatMessage({ id: 'status' }),
       single: true,
-      options: ['notInvited', 'notSubmitted', 'memberSubmitted'].map(value => ({ value, label: formatMessage({ id: value }) }))
+      options: ['notSubmitted', 'memberSubmitted'].map(value => ({ value, label: formatMessage({ id: value }) }))
     }
   };
   const departmentFilter = {
@@ -964,7 +1015,7 @@ const MemberTable = ({ remoteModules, projects, usePreset, baseUrl, initialProje
       {modifyingEvaluator && project ? (
         <ModifyEvaluatorModal
           member={modifyingEvaluator.member}
-          role={modifyingEvaluator.role}
+          project={project}
           onCancel={() => setModifyingEvaluator(null)}
           onOk={async ({ employeeId, evaluators }) => {
             const result = await run(
@@ -974,7 +1025,12 @@ const MemberTable = ({ remoteModules, projects, usePreset, baseUrl, initialProje
             );
             if (!result) return false;
             if (result.errors?.length) {
-              message.warning(formatMessage({ id: 'inviteScoreErrors' }, { count: result.errors.length }));
+              const names = result.errors.map(item => item.name).filter(Boolean);
+              message.warning(
+                names.length
+                  ? formatMessage({ id: 'inviteScoreErrorsNamed' }, { count: result.errors.length, names: names.join('、') })
+                  : formatMessage({ id: 'inviteScoreErrors' }, { count: result.errors.length })
+              );
               return false;
             }
             setModifyingEvaluator(null);
@@ -1053,7 +1109,7 @@ const Participants = createWithRemoteLoader({
     const { formatMessage } = useIntl();
     const [searchParams] = useSearchParams();
     const canInvite = usePermissionsPass({ request: permissions.talentReviewInvite });
-    const canViewPosition = usePermissionsPass({ request: permissions.marketPosition });
+    const canViewPosition = usePermissionsPass({ request: [...(permissions.positionManagement || []), ...(permissions.marketPosition || [])] });
     const { data: projectData, isComplete } = useFetch(apis.talentSaas.tenant.talentReview.projectList);
     const projects = projectData?.pageData || [];
 

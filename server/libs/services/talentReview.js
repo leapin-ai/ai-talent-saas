@@ -355,30 +355,62 @@ module.exports = fp(async (fastify, options) => {
   const buildScoreItems = ({ participantIds, memberIdOf, evaluators, preview, result }) => {
     const scoreItems = [];
     (preview?.items || []).forEach(previewItem => {
-      const employeeId = participantIds.find(item => memberIdOf(item) === toIdString(previewItem.memberId));
+      const rateeMemberId = toIdString(previewItem.memberId);
+      const employeeId = participantIds.find(item => memberIdOf(item) === rateeMemberId);
       const chosen = evaluators[employeeId] || {};
       const required = previewItem.requiredRoles || [];
       const selections = {};
+      const selfRoles = [];
       const roles = [...new Set([...required, ...['superior', 'peer', 'hr'].filter(role => chosen[role])])];
       roles.forEach(role => {
         const memberId = chosen[role] ? memberIdOf(String(chosen[role])) : '';
+        if (memberId && memberId === rateeMemberId) {
+          selfRoles.push(role);
+          return;
+        }
         if (memberId) {
           selections[role] = memberId;
         } else if (role === 'superior' && required.includes('superior') && previewItem.defaultSuperiorId) {
-          selections[role] = toIdString(previewItem.defaultSuperiorId);
+          const fallback = toIdString(previewItem.defaultSuperiorId);
+          if (fallback && fallback !== rateeMemberId) {
+            selections[role] = fallback;
+          }
         }
       });
+      if (selfRoles.length) {
+        result.errors.push({
+          memberId: previewItem.memberId,
+          name: previewItem.ratee?.name,
+          missing: selfRoles,
+          reason: 'scorerCannotBeSelf'
+        });
+        return;
+      }
       const missing = required.filter(role => !selections[role]);
       if (missing.length) {
         result.errors.push({ memberId: previewItem.memberId, name: previewItem.ratee?.name, missing });
         return;
       }
       if (Object.keys(selections).length) {
-        scoreItems.push({ memberId: toIdString(previewItem.memberId), selections });
+        scoreItems.push({ memberId: rateeMemberId, selections });
       }
     });
     (preview?.errors || []).forEach(item => result.errors.push(item));
     return scoreItems;
+  };
+
+  /** 合并 flowup save/send-batch 的部分失败，避免前端误以为全部成功 */
+  const mergeScoreBatchResult = (result, batchResult, successKey) => {
+    const succeeded = Array.isArray(batchResult?.results) ? batchResult.results.length : 0;
+    result[successKey] = succeeded;
+    (batchResult?.errors || []).forEach(item => {
+      result.errors.push({
+        memberId: item.memberId,
+        name: item.name,
+        message: item.message,
+        reason: 'batchFailed'
+      });
+    });
   };
 
   /**
@@ -396,11 +428,11 @@ module.exports = fp(async (fastify, options) => {
     const preview = await request(tenantId, 'project/manual-score-invite-preview-batch', { method: 'POST', body: { memberIds } });
     const scoreItems = buildScoreItems({ participantIds, memberIdOf, evaluators, preview, result });
     if (scoreItems.length) {
-      await request(tenantId, 'project/manual-score-invite-save-batch', {
+      const batchResult = await request(tenantId, 'project/manual-score-invite-save-batch', {
         method: 'POST',
         body: { items: scoreItems, scoredRolePolicy: 'ignore' }
       });
-      result.saved = scoreItems.length;
+      mergeScoreBatchResult(result, batchResult, 'saved');
     }
     return result;
   };
@@ -460,11 +492,11 @@ module.exports = fp(async (fastify, options) => {
     if (scoreItems.length) {
       // 未开始只保存评价人；到点随参与人首封邀请一并补发
       const scoreApi = started ? 'project/manual-score-invite-send-batch' : 'project/manual-score-invite-save-batch';
-      await request(tenantId, scoreApi, {
+      const batchResult = await request(tenantId, scoreApi, {
         method: 'POST',
         body: { items: scoreItems, scoredRolePolicy: 'ignore' }
       });
-      result.scoreInvited = scoreItems.length;
+      mergeScoreBatchResult(result, batchResult, 'scoreInvited');
     }
     return result;
   };
@@ -520,17 +552,42 @@ module.exports = fp(async (fastify, options) => {
     }
   };
 
+  /** 只保留已在盘点参与人列表中的行；其余工号完全忽略（不转发 flowup、不新建） */
+  const keepParticipantPerformanceRows = async ({ tenantId, id, rows }) => {
+    const orgData = await projectOrg({ tenantId, id });
+    const participantNos = new Set(
+      listMembers(orgData)
+        .map(item => (item.employeeNo == null ? '' : String(item.employeeNo).trim()))
+        .filter(Boolean)
+    );
+    const kept = [];
+    let skippedCount = 0;
+    for (const row of rows || []) {
+      const employeeNo = row?.employeeNo == null ? '' : String(row.employeeNo).trim();
+      if (employeeNo && participantNos.has(employeeNo)) {
+        kept.push(row);
+      } else {
+        skippedCount += 1;
+      }
+    }
+    return { rows: kept, skippedCount };
+  };
+
   const performanceUpload = async ({ tenantId, id, file, scoreScale }) => {
     const parsed = resolvePerformanceRows({ file, scoreScale });
+    const { rows } = await keepParticipantPerformanceRows({ tenantId, id, rows: parsed.rows });
+    if (!rows.length) {
+      throw Object.assign(new Error('Excel 中没有匹配参与人的绩效数据'), { statusCode: 400 });
+    }
     return request(tenantId, 'project/performance-import', {
       method: 'POST',
-      body: { id, rows: parsed.rows, scoreScale: parsed.scoreScale }
+      body: { id, rows, scoreScale: parsed.scoreScale }
     });
   };
 
   const performanceUploadPreview = async ({ tenantId, id, file, scoreScale }) => {
     const parsed = resolvePerformanceRows({ file, scoreScale });
-    // 创建项目尚未有 id：仅返回本地解析结果供前端预览
+    // 创建项目尚未有 id：仅返回本地解析结果供前端预览（尚无参与人可对齐）
     if (!id) {
       return {
         rows: parsed.rows,
@@ -538,14 +595,28 @@ module.exports = fp(async (fastify, options) => {
         totalCount: parsed.rows.length
       };
     }
+    const { rows, skippedCount } = await keepParticipantPerformanceRows({ tenantId, id, rows: parsed.rows });
+    if (!rows.length) {
+      return {
+        rows: [],
+        scoreScale: parsed.scoreScale,
+        totalCount: 0,
+        memberCount: 0,
+        skippedCount,
+        newMemberCount: 0
+      };
+    }
     const preview = await request(tenantId, 'project/performance-import-preview', {
       method: 'POST',
-      body: { id, rows: parsed.rows, scoreScale: parsed.scoreScale }
+      body: { id, rows, scoreScale: parsed.scoreScale }
     });
     return Object.assign({}, preview, {
-      rows: parsed.rows,
+      rows,
       scoreScale: parsed.scoreScale,
-      totalCount: preview?.totalCount ?? parsed.rows.length
+      totalCount: preview?.totalCount ?? rows.length,
+      memberCount: preview?.memberCount ?? rows.length,
+      skippedCount,
+      newMemberCount: 0
     });
   };
 

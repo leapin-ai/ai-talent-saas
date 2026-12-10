@@ -1,10 +1,13 @@
 import { useMemo, useState } from 'react';
+import { Button } from 'antd';
+import { UploadOutlined } from '@ant-design/icons';
 import { createWithRemoteLoader } from '@kne/remote-loader';
 import { useIntl } from '@kne/react-intl';
 import withLocale from './withLocale';
 import getColumns from './getColumns';
 import BaseFormInner from './EmployeeForm/BaseFormInner';
 import PeopleReadinessPortfolio from './PeopleReadinessPortfolio';
+import EmployeeImportModal from './EmployeeImportModal';
 import { LinkUserAction, UnlinkUserAction, ViewUserAction } from './Actions';
 import { TENANT_ADMIN_PERMISSIONS } from '@components/TenantAdmin/constants';
 import useShareReport from '@components/ShareReport/useShareReport';
@@ -62,22 +65,25 @@ const Employee = createWithRemoteLoader({
     const { formatMessage } = useIntl();
     const paginationSearchParams = useTablePaginationSearchParams();
     const isMarket = listMode === 'market';
+    // listMode=market 仅表示市场风格 UI；权限走通用员工（兼容旧市场码）
     const canCreate = usePermissionsPass({
-      request: isMarket ? TENANT_ADMIN_PERMISSIONS.marketEmployeeCreate : TENANT_ADMIN_PERMISSIONS.employeeCreate
+      request: isMarket ? [...TENANT_ADMIN_PERMISSIONS.employeeCreate, ...TENANT_ADMIN_PERMISSIONS.marketEmployeeCreate] : TENANT_ADMIN_PERMISSIONS.employeeCreate
     });
     const canEdit = usePermissionsPass({
-      request: isMarket ? TENANT_ADMIN_PERMISSIONS.marketEmployeeEdit : TENANT_ADMIN_PERMISSIONS.employeeEdit
+      request: isMarket ? [...TENANT_ADMIN_PERMISSIONS.employeeEdit, ...TENANT_ADMIN_PERMISSIONS.marketEmployeeEdit] : TENANT_ADMIN_PERMISSIONS.employeeEdit
     });
     const canRemove = usePermissionsPass({
-      request: isMarket ? TENANT_ADMIN_PERMISSIONS.marketEmployeeRemove : TENANT_ADMIN_PERMISSIONS.employeeRemove
+      request: isMarket ? [...TENANT_ADMIN_PERMISSIONS.employeeRemove, ...TENANT_ADMIN_PERMISSIONS.marketEmployeeRemove] : TENANT_ADMIN_PERMISSIONS.employeeRemove
     });
     const canLinkUser = usePermissionsPass({
-      request: isMarket ? TENANT_ADMIN_PERMISSIONS.marketEmployeeLinkUser : TENANT_ADMIN_PERMISSIONS.employeeLinkUser
+      request: isMarket ? [...TENANT_ADMIN_PERMISSIONS.employeeLinkUser, ...TENANT_ADMIN_PERMISSIONS.marketEmployeeLinkUser] : TENANT_ADMIN_PERMISSIONS.employeeLinkUser
     });
     const canViewUser = usePermissionsPass({ request: TENANT_ADMIN_PERMISSIONS.userManagement });
     const canShare = usePermissionsPass({ request: TENANT_ADMIN_PERMISSIONS.employeeShare });
     const allowShareActions = !isMarket && canShare;
     const [pageList, setPageList] = useState([]);
+    const [listKey, setListKey] = useState(0);
+    const [importOpen, setImportOpen] = useState(false);
     const { selectedRows, getRowSelection } = Table.useSelectedRow({ rowKey: 'id' });
     const openShareReport = useShareReport({ kind: 'employee', useFormModal, usePreset, getName: item => item.name || item.nameEn || '' });
 
@@ -200,81 +206,100 @@ const Employee = createWithRemoteLoader({
     };
 
     return (
-      <BizUnit
-        {...props}
-        isNext
-        apis={listApis}
-        getColumns={() =>
-          getColumns({
-            onDetail,
-            onPositionDetail,
-            formatMessage,
-            withPeopleReadiness,
-            listMode,
-            Avatar,
-            addressRender: value => <AddressEnum name={value} />
-          })
-        }
-        getFormInner={({ apis: formApis, action }) => <BaseFormInner apis={formApis} action={action} />}
-        getActionList={getActionList}
-        name="employee"
-        searchParamsValue={withPeopleReadiness ? undefined : [{ name: 'id', label: 'ID' }]}
-        filter={{
-          list: withPeopleReadiness ? peopleReadinessFilterList : defaultFilterList
-        }}
-        options={{
-          bizName: formatMessage({ id: 'employee.bizName' }),
-          keywordFilterName: 'keyword',
-          keywordFilterLabel: withPeopleReadiness ? formatMessage({ id: 'employee.peopleReadiness.keywordFilter' }) : '员工关键字',
-          mapFilterValue: (value, getFilterValue) => mapFilterValue(value, getFilterValue, { withTalentAnalysis: !!withPeopleReadiness }),
-          tableProps: {
-            pagination: {
-              searchParams: paginationSearchParams.searchParams,
-              setSearchParams: paginationSearchParams.setSearchParams
-            },
-            ...(allowShareActions
-              ? {
-                  rowKey: 'id',
-                  rowSelection: getRowSelection(pageList),
-                  selectedRows,
-                  batchActions: [
-                    {
-                      key: 'share-report',
-                      label: <ShareReportMessage id="shareReport.action" />,
-                      onClick: () => openShareReport(selectedRows)
-                    }
-                  ],
-                  dataFormat: data => {
-                    const list = Array.isArray(data?.pageData) ? data.pageData : [];
-                    queueMicrotask(() => setPageList(list));
-                    return Object.assign({}, data, { list, total: data?.totalCount ?? data?.total ?? 0 });
-                  }
-                }
-              : {})
-          },
-          saveData: (data, { fetchOptions }) => {
-            const position = (fetchOptions.data.positionEnums || []).find(item => item.value === data.options?.position);
-            // 有岗位时部门展示/回填岗位所属部门
-            const orgIdFromPosition = position?.tenantOrgId;
-            const orgIds = orgIdFromPosition ? [orgIdFromPosition] : Array.isArray(data.tenantOrgIds) ? data.tenantOrgIds : data.tenantOrgIds ? [data.tenantOrgIds] : [];
-            const org = orgIds.length ? (fetchOptions.data.orgEnums || []).find(item => String(item.value) === String(orgIds[0])) : null;
-            return Object.assign({}, data, {
-              tenantOrgIds: org ? { name: org.description, id: org.value } : null,
-              options: Object.assign({}, data.options, {
-                position: position ? { name: position.description, id: position.value } : null
-              })
-            });
+      <>
+        <BizUnit
+          {...props}
+          key={listKey}
+          isNext
+          apis={listApis}
+          titleExtra={
+            canCreate ? (
+              <Button icon={<UploadOutlined />} onClick={() => setImportOpen(true)}>
+                {formatMessage({ id: 'employee.import.action' })}
+              </Button>
+            ) : null
           }
-        }}
-      >
-        {typeof children === 'function'
-          ? renderProps =>
-              children({
-                ...renderProps,
-                peopleReadinessPortfolio: withPeopleReadiness ? <PeopleReadinessPortfolio apis={apis} /> : null
-              })
-          : children}
-      </BizUnit>
+          getColumns={() =>
+            getColumns({
+              onDetail,
+              onPositionDetail,
+              formatMessage,
+              withPeopleReadiness,
+              listMode,
+              Avatar,
+              addressRender: value => <AddressEnum name={value} />
+            })
+          }
+          getFormInner={({ apis: formApis, action }) => <BaseFormInner apis={formApis} action={action} />}
+          getActionList={getActionList}
+          name="employee"
+          searchParamsValue={withPeopleReadiness ? undefined : [{ name: 'id', label: 'ID' }]}
+          filter={{
+            list: withPeopleReadiness ? peopleReadinessFilterList : defaultFilterList
+          }}
+          options={{
+            bizName: formatMessage({ id: 'employee.bizName' }),
+            keywordFilterName: 'keyword',
+            keywordFilterLabel: withPeopleReadiness ? formatMessage({ id: 'employee.peopleReadiness.keywordFilter' }) : '员工关键字',
+            mapFilterValue: (value, getFilterValue) => mapFilterValue(value, getFilterValue, { withTalentAnalysis: !!withPeopleReadiness }),
+            tableProps: {
+              pagination: {
+                searchParams: paginationSearchParams.searchParams,
+                setSearchParams: paginationSearchParams.setSearchParams
+              },
+              ...(allowShareActions
+                ? {
+                    rowKey: 'id',
+                    rowSelection: getRowSelection(pageList),
+                    selectedRows,
+                    batchActions: [
+                      {
+                        key: 'share-report',
+                        label: <ShareReportMessage id="shareReport.action" />,
+                        onClick: () => openShareReport(selectedRows)
+                      }
+                    ],
+                    dataFormat: data => {
+                      const list = Array.isArray(data?.pageData) ? data.pageData : [];
+                      queueMicrotask(() => setPageList(list));
+                      return Object.assign({}, data, { list, total: data?.totalCount ?? data?.total ?? 0 });
+                    }
+                  }
+                : {})
+            },
+            saveData: (data, { fetchOptions }) => {
+              const position = (fetchOptions.data.positionEnums || []).find(item => item.value === data.options?.position);
+              // 有岗位时部门展示/回填岗位所属部门
+              const orgIdFromPosition = position?.tenantOrgId;
+              const orgIds = orgIdFromPosition ? [orgIdFromPosition] : Array.isArray(data.tenantOrgIds) ? data.tenantOrgIds : data.tenantOrgIds ? [data.tenantOrgIds] : [];
+              const org = orgIds.length ? (fetchOptions.data.orgEnums || []).find(item => String(item.value) === String(orgIds[0])) : null;
+              return Object.assign({}, data, {
+                tenantOrgIds: org ? { name: org.description, id: org.value } : null,
+                options: Object.assign({}, data.options, {
+                  position: position ? { name: position.description, id: position.value } : null
+                })
+              });
+            }
+          }}
+        >
+          {typeof children === 'function'
+            ? renderProps =>
+                children({
+                  ...renderProps,
+                  peopleReadinessPortfolio: withPeopleReadiness ? <PeopleReadinessPortfolio apis={apis} /> : null
+                })
+            : children}
+        </BizUnit>
+        {importOpen ? (
+          <EmployeeImportModal
+            apis={apis}
+            onCancel={() => setImportOpen(false)}
+            onSuccess={() => {
+              setListKey(key => key + 1);
+            }}
+          />
+        ) : null}
+      </>
     );
   })
 );
