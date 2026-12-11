@@ -3,6 +3,7 @@ const omit = require('lodash/omit');
 const get = require('lodash/get');
 const { UNGROUPED_ORG_ID, buildPositionOrgMap, resolveDepartmentOrgId, collectOrgSubtreeIds, assignEmployeeOrgId } = require('../utils/employee-department');
 const { buildEmployeeImportTemplate, parseEmployeeExcel } = require('../utils/parse-employee-excel');
+const { buildOrgNameMap, buildPositionNameMap, resolveImportRefs } = require('../utils/employee-import-refs');
 
 /**
  * 获取员工所属组织 ID 列表
@@ -1569,21 +1570,9 @@ module.exports = fp(async (fastify, options) => {
     }
     const orgs = await tenantModels.org.findAll({
       where: { tenantId },
-      attributes: ['id', 'name']
+      attributes: ['id', 'name', 'parentId', 'status']
     });
-    const map = new Map();
-    orgs.forEach(org => {
-      const name = String(org.name || '').trim();
-      if (!name) {
-        return;
-      }
-      const key = name.toLowerCase();
-      if (!map.has(key)) {
-        map.set(key, []);
-      }
-      map.get(key).push({ id: String(org.id), name: org.name });
-    });
-    return map;
+    return buildOrgNameMap(orgs);
   };
 
   const loadPositionNameMap = async tenantId => {
@@ -1591,59 +1580,7 @@ module.exports = fp(async (fastify, options) => {
       where: { tenantId },
       attributes: ['id', 'name', 'tenantOrgId', 'status']
     });
-    const map = new Map();
-    positions.forEach(position => {
-      const name = String(position.name || '').trim();
-      if (!name) {
-        return;
-      }
-      const key = name.toLowerCase();
-      if (!map.has(key)) {
-        map.set(key, []);
-      }
-      map.get(key).push({
-        id: String(position.id),
-        name: position.name,
-        tenantOrgId: position.tenantOrgId != null && position.tenantOrgId !== '' ? String(position.tenantOrgId) : null,
-        status: position.status
-      });
-    });
-    return map;
-  };
-
-  const resolveImportRefs = (row, { orgNameMap, positionNameMap }) => {
-    let tenantOrgIds = [];
-    let positionId = null;
-    let departmentMatched = false;
-    let positionMatched = false;
-
-    // 部门/岗位可选：匹配不到或同名歧义时留空，不阻断导入
-    if (row.department) {
-      const matches = orgNameMap.get(String(row.department).trim().toLowerCase()) || [];
-      if (matches.length === 1) {
-        tenantOrgIds = [matches[0].id];
-        departmentMatched = true;
-      }
-    }
-
-    if (row.position) {
-      let matches = positionNameMap.get(String(row.position).trim().toLowerCase()) || [];
-      if (tenantOrgIds[0]) {
-        const inOrg = matches.filter(item => item.tenantOrgId === tenantOrgIds[0]);
-        if (inOrg.length) {
-          matches = inOrg;
-        }
-      }
-      if (matches.length === 1) {
-        positionId = matches[0].id;
-        positionMatched = true;
-        if (!tenantOrgIds.length && matches[0].tenantOrgId) {
-          tenantOrgIds = [matches[0].tenantOrgId];
-        }
-      }
-    }
-
-    return { tenantOrgIds, positionId, departmentMatched, positionMatched, errors: [] };
+    return buildPositionNameMap(positions);
   };
 
   const enrichImportRows = async (authenticatePayload, rows) => {
@@ -1676,8 +1613,9 @@ module.exports = fp(async (fastify, options) => {
       if (row.error) {
         errors.push(row.error);
       }
+      // 部门/岗位可选：匹配不到或同名歧义时留空，警告写入 preview 不阻断导入
       const refs = resolveImportRefs(row, { orgNameMap, positionNameMap });
-      errors.push(...refs.errors);
+      errors.push(...(refs.errors || []));
 
       if (row.email) {
         if (existingEmailSet.has(row.email)) {
@@ -1698,12 +1636,14 @@ module.exports = fp(async (fastify, options) => {
         }
       }
 
+      const warningText = (refs.warnings || []).join('；') || null;
       return Object.assign({}, row, {
         tenantOrgIds: refs.tenantOrgIds,
         positionId: refs.positionId,
-        // 未匹配成功的部门/岗位按留空展示与入库，不记错误
-        department: refs.departmentMatched ? row.department : '',
-        position: refs.positionMatched ? row.position : '',
+        // 未匹配成功的部门/岗位按留空展示与入库；匹配警告单独字段，预览「错误」列一并展示但不阻断
+        department: refs.departmentMatched ? String(row.department || '').trim() : '',
+        position: refs.positionMatched ? String(row.position || '').trim() : '',
+        warning: warningText,
         error: errors.length ? errors.join('；') : null
       });
     });
@@ -1765,7 +1705,15 @@ module.exports = fp(async (fastify, options) => {
           status: row.status || 'ACTIVE',
           hireDate: row.hireDate || undefined,
           tenantOrgIds: row.tenantOrgIds || [],
-          options: row.positionId ? { position: row.positionId } : {}
+          // 与表单一致存 { id, name }，列表/详情用 position.id 解析
+          options: row.positionId
+            ? {
+                position: {
+                  id: String(row.positionId),
+                  name: row.position || undefined
+                }
+              }
+            : {}
         });
         created.push({
           rowNumber: row.rowNumber,

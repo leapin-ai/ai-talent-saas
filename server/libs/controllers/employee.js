@@ -565,6 +565,7 @@ module.exports = fp(async (fastify, options) => {
                     items: { type: 'string' }
                   },
                   positionId: { type: ['string', 'null'] },
+                  warning: { type: ['string', 'null'] },
                   error: { type: ['string', 'null'] }
                 }
               }

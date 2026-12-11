@@ -1,18 +1,46 @@
 import React from 'react';
 import { PersonCell, ReadinessBar, CompletionRing, ProgressTag } from './PeopleReadinessCells';
 
+const resolvePositionId = item => {
+  const raw = item?.options?.position;
+  if (raw == null || raw === '') {
+    return null;
+  }
+  if (typeof raw === 'object') {
+    return raw.id != null && raw.id !== '' ? raw.id : null;
+  }
+  return raw;
+};
+
+const resolveDepartmentName = (item, data = {}) => {
+  const positionId = resolvePositionId(item);
+  if (positionId) {
+    const position = data.positionEnums?.find(target => String(target.value) === String(positionId));
+    if (position?.tenantOrgId) {
+      const org = data.orgEnums?.find(target => String(target.value) === String(position.tenantOrgId));
+      if (org?.description) {
+        return org.description;
+      }
+    }
+  }
+  // 无岗位或岗位未挂部门时，回退员工 tenantOrgIds（Excel 仅填部门时依赖此路径）
+  const orgIds = Array.isArray(item.tenantOrgIds) ? item.tenantOrgIds : item.tenantOrgIds ? [item.tenantOrgIds] : [];
+  const firstOrgId = orgIds.map(id => (typeof id === 'object' ? id.id || id.value : id)).find(id => id != null && id !== '');
+  if (!firstOrgId) {
+    return null;
+  }
+  const org = data.orgEnums?.find(target => String(target.value) === String(firstOrgId));
+  return org?.description || null;
+};
+
 const resolvePositionMeta = (item, data = {}) => {
-  const positionId = item.options?.position?.id || item.options?.position;
+  const positionId = resolvePositionId(item);
   if (!positionId) {
-    return { positionName: null, departmentName: null };
+    return { positionName: null, departmentName: resolveDepartmentName(item, data) };
   }
   const position = data.positionEnums?.find(target => String(target.value) === String(positionId));
   const positionName = position?.description || item.options?.position?.name || null;
-  if (!position?.tenantOrgId) {
-    return { positionName, departmentName: null };
-  }
-  const org = data.orgEnums?.find(target => String(target.value) === String(position.tenantOrgId));
-  return { positionName, departmentName: org?.description || null };
+  return { positionName, departmentName: resolveDepartmentName(item, data) };
 };
 
 const getPeopleReadinessColumns = ({ onDetail, formatMessage, Avatar }) => {
@@ -80,19 +108,7 @@ const getColumns = ({ onDetail, onPositionDetail, addressRender, formatMessage, 
     {
       name: 'department',
       title: formatMessage({ id: 'employee.department' }),
-      getValueOf: (item, { context } = {}) => {
-        const data = context?.data || {};
-        const positionId = item.options?.position?.id || item.options?.position;
-        if (!positionId) {
-          return null;
-        }
-        const position = data.positionEnums?.find(target => String(target.value) === String(positionId));
-        if (!position?.tenantOrgId) {
-          return null;
-        }
-        const org = data.orgEnums?.find(target => String(target.value) === String(position.tenantOrgId));
-        return org?.description;
-      }
+      getValueOf: (item, { context } = {}) => resolveDepartmentName(item, context?.data || {})
     },
     {
       name: 'position',
@@ -101,8 +117,12 @@ const getColumns = ({ onDetail, onPositionDetail, addressRender, formatMessage, 
       onClick: onPositionDetail,
       getValueOf: (item, { context } = {}) => {
         const data = context?.data || {};
-        const position = item.options && data.positionEnums?.find(target => String(target.value) === String(item.options.position));
-        return position?.description;
+        const positionId = resolvePositionId(item);
+        if (!positionId) {
+          return item.options?.position?.name || null;
+        }
+        const position = data.positionEnums?.find(target => String(target.value) === String(positionId));
+        return position?.description || item.options?.position?.name || null;
       }
     },
     {

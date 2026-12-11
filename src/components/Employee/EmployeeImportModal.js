@@ -51,7 +51,7 @@ const EmployeeImportModal = createWithRemoteLoader({
         title: formatMessage({ id: 'employee.import.col.error' }),
         width: 220,
         fixed: 'right',
-        getValueOf: item => item.error || '-'
+        getValueOf: item => item.error || item.warning || '-'
       }
     ],
     [formatMessage]
