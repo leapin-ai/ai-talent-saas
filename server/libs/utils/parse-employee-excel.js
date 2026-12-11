@@ -48,7 +48,7 @@ const TEMPLATE_BY_LOCALE = {
       '填写说明：',
       '1. 姓名必填；邮箱与手机至少填一项。',
       '2. 性别填 男/女 或 M/F；状态填 ACTIVE/在职、RESIGN/离职 等，默认为在职。',
-      '3. 部门、岗位可选；填写时请与系统中名称完全匹配，匹配不到则导入后留空。入职日期格式 YYYY-MM-DD。'
+      '3. 部门、岗位可选；请与系统名称一致（部门可用「上级 / 下级」完整路径）。匹配不到或同名歧义则留空。入职日期 YYYY-MM-DD。'
     ].join('\n'),
     sample: ['张三', 'San Zhang', 'zhangsan@example.com', '13800000000', '男', '在职', '示例部门', '示例岗位', '2024-01-01'],
     sheetName: '员工导入',
@@ -60,7 +60,7 @@ const TEMPLATE_BY_LOCALE = {
       'Instructions:',
       '1. Name is required; provide at least Email or Phone.',
       '2. Gender: Male/Female or M/F. Status: ACTIVE/Active, RESIGN/Resigned, etc. Default ACTIVE.',
-      '3. Department and Position are optional; if filled, names must match the system exactly, otherwise left empty. Hire Date format YYYY-MM-DD.'
+      '3. Department and Position are optional; names must match the system (department may use full path like "Parent / Child"). Unmatched or ambiguous names are left empty. Hire Date: YYYY-MM-DD.'
     ].join('\n'),
     sample: ['Zhang San', 'San Zhang', 'zhangsan@example.com', '13800000000', 'Male', 'Active', 'Sample Department', 'Sample Position', '2024-01-01'],
     sheetName: 'Employee Import',
