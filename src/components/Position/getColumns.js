@@ -66,9 +66,10 @@ const renderLeaderName = (item, onOpenLeaderEmployee) => {
 };
 
 /** 内部人才市场：运营列，不含战略侧 AI 转型指标 */
-const leaderColumn = ({ formatMessage, onOpenLeaderEmployee }) => ({
+const leaderColumn = ({ formatMessage, onOpenLeaderEmployee, hidden }) => ({
   name: 'leaderName',
   title: formatMessage({ id: 'position.leader' }),
+  hidden: !!hidden,
   getValueOf: item => renderLeaderName(item, onOpenLeaderEmployee)
 });
 
@@ -134,7 +135,7 @@ const getColumns = ({ onDetail, onOpenLeaderEmployee, formatMessage, listMode })
   }
   return [
     nameColumn({ onDetail, formatMessage }),
-    leaderColumn({ formatMessage, onOpenLeaderEmployee }),
+    leaderColumn({ formatMessage, onOpenLeaderEmployee, hidden: true }),
     {
       name: 'changeMagnitude',
       title: formatMessage({ id: 'position.changeMagnitude' }),

@@ -119,7 +119,7 @@ const runner = async (fastify, options, { task, log }) => {
     });
   }
 
-  // 租户岗位列表「已完成」：与旧 AI 分析写回 markAnalysisCompleted 对齐
+  // 写回后：分析完成 + 职位保持草稿，须人工「任务发布」后才变为已发布
   try {
     const pos = await services.position.detail(auth, { id: String(positionId) });
     if (services.workforce?.markAnalysisCompleted) {
@@ -127,7 +127,11 @@ const runner = async (fastify, options, { task, log }) => {
     } else if (pos?.assessmentStatus !== 'completed') {
       await pos.update({ assessmentStatus: 'completed' });
     }
-    await step('岗位评估状态已完成', { positionId, assessmentStatus: 'completed' });
+    await pos.reload();
+    if (pos.status !== 'draft') {
+      await pos.update({ status: 'draft' });
+    }
+    await step('岗位评估完成并置为草稿', { positionId, assessmentStatus: 'completed', status: 'draft' });
   } catch (e) {
     await step('更新岗位完成状态失败', { error: e.message || String(e) });
   }

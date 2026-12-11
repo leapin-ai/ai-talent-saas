@@ -14,7 +14,7 @@ const zhCN = {
   'workforceOverview.metric.capacityValue': '≈{percent}% 工作时间',
   'workforceOverview.metric.capacitySub': '按在岗人数加权的节省时间，覆盖 {n} 个岗位',
   'workforceOverview.impact.title': '岗位影响总览',
-  'workforceOverview.impact.empty': '暂无已发布岗位可展示。',
+  'workforceOverview.impact.empty': '暂无已完成评估的岗位可展示。',
   // 设计稿坐标轴中英混排：轴标签固定英文
   'workforceOverview.impact.axisX': 'Impact',
   'workforceOverview.impact.axisY': 'Role population',

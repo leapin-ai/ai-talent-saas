@@ -55,6 +55,13 @@ const TodoActions = ({ t, item, todo, busy, onAction }) => {
       </Button>
     );
   }
+  if (todo.action === 'publish') {
+    return (
+      <Button type="link" size="small" loading={busy} onClick={e => run('publish', e)}>
+        {t('publishPosition')}
+      </Button>
+    );
+  }
   if (todo.action === 'answers') {
     // 与详情一致：仅采集齐套才确认下一步；退回后无答卷也保留「重新回答」以免卡死
     const showAdvance = todo.answersReady === true;

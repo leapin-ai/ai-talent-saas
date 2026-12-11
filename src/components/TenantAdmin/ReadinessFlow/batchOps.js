@@ -32,6 +32,10 @@ export const collectBatchOps = rows => {
         add('trigger', 'trigger', null, item, todo);
         return;
       }
+      if (todo.action === 'publish') {
+        add('publish', 'publish', null, item, todo);
+        return;
+      }
       if (todo.action === 'answers') {
         add('fetch', 'fetch', kind, item, todo);
         if (todo.answersReady === true) {
@@ -42,7 +46,7 @@ export const collectBatchOps = rows => {
   });
 
   return [...ops.values()].map(op => {
-    if (op.type === 'fetch' || op.type === 'trigger' || op.type === 'send') {
+    if (op.type === 'fetch' || op.type === 'trigger' || op.type === 'publish' || op.type === 'send') {
       const seen = new Set();
       return Object.assign({}, op, {
         targets: op.targets.filter(({ item }) => {
@@ -76,6 +80,9 @@ export const batchOpLabel = (t, op) => {
   }
   if (op.type === 'trigger') {
     return t('batchTrigger', { count });
+  }
+  if (op.type === 'publish') {
+    return t('batchPublish', { count });
   }
   if (op.type === 'retry') {
     return t('batchRetry', { count });

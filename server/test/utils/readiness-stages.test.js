@@ -169,10 +169,13 @@ test('Person 退回：只作废该人，报告段已开始时 Role 回到 await_
   assert.equal(after.resetPersons, false);
 });
 
-test('role_report 之后进入 role_apply，写回参数含岗位与个人报告', () => {
+test('role_report 之后进入 role_apply，写回后进 role_publish，参数含岗位与个人报告', () => {
   assert.equal(getDef('role', 'role_report').next(), 'role_apply');
   assert.equal(getDef('role', 'role_apply').taskType, 'ReadinessRoleApply');
-  assert.equal(getDef('role', 'role_apply').next(), 'done');
+  assert.equal(getDef('role', 'role_apply').next(), 'role_publish');
+  assert.equal(getDef('role', 'role_publish').mode, 'manual');
+  assert.equal(getDef('role', 'role_publish').action, 'publish');
+  assert.equal(getDef('role', 'role_publish').next(), 'done');
   const get = makeGet({
     'forecast|': { result: { tasks: [{ task_id: 't1', task: '写代码' }] } },
     'role_report|': { result: { headline: '洞察' } },
@@ -346,8 +349,9 @@ test('inviteDeleteBlock：经理邀请在回收答卷阶段之前可删，之后
 test('runProgress：done 为 100，不开员工问卷时员工问卷阶段不计入', () => {
   assert.equal(stages.runProgress({ stage: 'done', hasStaffQuestionnaire: true }), 100);
   assert.equal(stages.runProgress({ stage: 'draft', hasStaffQuestionnaire: true }), 0);
-  assert.equal(stages.runProgress({ stage: 'await_persons', hasStaffQuestionnaire: true }), 63);
-  assert.equal(stages.runProgress({ stage: 'await_persons', hasStaffQuestionnaire: false }), 53);
+  // ROLE_STAGES 含 role_publish：有员工卷 20 步、无员工卷 16 步；await_persons 分别为 12/20、8/16
+  assert.equal(stages.runProgress({ stage: 'await_persons', hasStaffQuestionnaire: true }), 60);
+  assert.equal(stages.runProgress({ stage: 'await_persons', hasStaffQuestionnaire: false }), 50);
 });
 
 test('runTodos：列出失败、Role 人工阶段与参与人人工阶段', () => {

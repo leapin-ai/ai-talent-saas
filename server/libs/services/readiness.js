@@ -1449,6 +1449,24 @@ module.exports = fp(async (fastify, options) => {
     return {};
   };
 
+  /** 写回岗位后的人工任务发布：关联职位置为 published，流程进入 done */
+  const publishPosition = async ({ tenantId, userId }, { runId }) => {
+    const run = await findRun({ tenantId, id: runId });
+    assertRoleStage(run, 'role_publish');
+    if (!run.positionId) {
+      throw new Error('流程未关联岗位，无法发布');
+    }
+    await services.position.setStatus({ tenantId }, { id: String(run.positionId), status: 'published' });
+    await createManualData({
+      run,
+      stage: 'role_publish',
+      output: { publishedAt: new Date().toISOString(), positionId: String(run.positionId) },
+      operatorId: userId
+    });
+    await enterRole(run, getDef('role', 'role_publish').next());
+    return {};
+  };
+
   // ---------- 退回 / 重试 ----------
 
   const invalidateInvites = async ({ run, kinds, personId }) => {
@@ -1707,6 +1725,7 @@ module.exports = fp(async (fastify, options) => {
       reanswer,
       completeSend,
       triggerReports,
+      publishPosition,
       rollback,
       applyStageVersion,
       retry,

@@ -151,6 +151,7 @@ export const ROLE_STAGE_FILTER_OPTIONS = [
   'person_reports',
   'role_report',
   'role_apply',
+  'role_publish',
   'done'
 ];
 

@@ -79,6 +79,7 @@ const getApis = options => {
           reanswer: { url: `${prefix}/tenant/admin/readiness/manual/reanswer`, method: 'POST' },
           skipReassessConfirm: { url: `${prefix}/tenant/admin/readiness/manual/skip-reassess-confirm`, method: 'POST' },
           triggerReport: { url: `${prefix}/tenant/admin/readiness/trigger-report`, method: 'POST' },
+          publishPosition: { url: `${prefix}/tenant/admin/readiness/publish-position`, method: 'POST' },
           rollback: { url: `${prefix}/tenant/admin/readiness/rollback`, method: 'POST' },
           retry: { url: `${prefix}/tenant/admin/readiness/retry`, method: 'POST' },
           stageApply: { url: `${prefix}/tenant/admin/readiness/stage/apply`, method: 'POST' },

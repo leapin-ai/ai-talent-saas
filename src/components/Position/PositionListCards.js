@@ -101,23 +101,23 @@ const resolveListStatus = item => {
   if (assessmentStatus === 'error') {
     return 'error';
   }
-  // 已发布岗位新建分析任务后仍保持 published，但列表应显示「评估」
   if (assessmentStatus === 'interviews_in_progress') {
     return 'assess';
   }
-  if (item?.status === 'published') {
+  if (assessmentStatus === 'completed' && item?.status === 'published') {
     return 'publish';
   }
   if (assessmentStatus === 'completed') {
     return 'complete';
   }
-  return 'assess';
+  return 'unassessed';
 };
 
 const LIST_STATUS_META = {
   publish: { labelKey: 'position.listStatus.published', tone: 'stage-publish' },
   complete: { labelKey: 'position.listStatus.complete', tone: 'stage-complete' },
   assess: { labelKey: 'position.listStatus.assessing', tone: 'stage-assess' },
+  unassessed: { labelKey: 'position.listStatus.unassessed', tone: 'stage-assess' },
   error: { labelKey: 'position.assessmentStatus.error', tone: 'stage-error' }
 };
 

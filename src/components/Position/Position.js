@@ -334,6 +334,7 @@ const Position = createWithRemoteLoader({
           label: formatMessage({ id: 'position.listStatus' }),
           single: true,
           options: [
+            { label: formatMessage({ id: 'position.listStatus.unassessed' }), value: 'unassessed' },
             { label: formatMessage({ id: 'position.listStatus.assessing' }), value: 'assess' },
             { label: formatMessage({ id: 'position.listStatus.complete' }), value: 'complete' },
             { label: formatMessage({ id: 'position.listStatus.published' }), value: 'publish' }

@@ -110,6 +110,8 @@ const getPeopleReadinessColumns = ({ onDetail, onFilterByManagerId, formatMessag
       title: formatMessage({ id: 'employee.managerName' }),
       type: 'other',
       width: 140,
+      // 战略员工列表默认不展示，可在列设置中打开
+      hidden: true,
       getValueOf: item => renderManagerName(item, onFilterByManagerId)
     }
   ];

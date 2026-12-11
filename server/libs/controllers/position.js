@@ -338,7 +338,7 @@ module.exports = fp(async (fastify, options) => {
           type: 'object',
           properties: {
             tenantOrgIds: { type: 'string', description: '组织部门 id，逗号分隔，含下级部门' },
-            status: { type: 'string', description: '职位状态，逗号分隔，默认 published' }
+            assessmentStatus: { type: 'string', description: 'readiness 评估状态，逗号分隔，默认 completed（不看职位 status）' }
           }
         }
       }
@@ -358,7 +358,7 @@ module.exports = fp(async (fastify, options) => {
           type: 'object',
           properties: {
             limit: { type: 'integer', description: '条数，默认 6' },
-            status: { type: 'string', description: '职位状态，逗号分隔，默认 published' }
+            assessmentStatus: { type: 'string', description: 'readiness 评估状态，逗号分隔，默认 completed（不看职位 status）' }
           }
         }
       }

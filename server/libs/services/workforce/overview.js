@@ -33,10 +33,10 @@ module.exports = ({ models, services, Op, fastify }) => {
       models.position.count({ where: Object.assign({}, base, unpublishedWhere) }),
       // 总览「全部岗位数」：分析范围内全部非关闭岗位
       models.position.count({ where: base }),
-      // 总览「中高 AI 影响」：已发布且 magnitude 为中/高（草稿不计）
+      // 总览「中高 AI 影响」：readiness 评估已完成且 magnitude 为中/高（不看职位 status）
       models.position.count({
         where: Object.assign({}, base, {
-          status: 'published',
+          assessmentStatus: 'completed',
           changeMagnitude: { [Op.in]: ['high', 'medium'] }
         })
       })
@@ -200,17 +200,18 @@ module.exports = ({ models, services, Op, fastify }) => {
           .filter(Boolean)
       )
     ];
-    const positionStatusMap = new Map();
+    // 总览对齐度：按岗位 readiness 是否评估完成，不看职位 status=published
+    const positionAssessedMap = new Map();
     if (positionIds.length) {
       const positions = await models.position.findAll({
         where: {
           tenantId,
           id: { [Op.in]: positionIds }
         },
-        attributes: ['id', 'status']
+        attributes: ['id', 'assessmentStatus']
       });
       positions.forEach(position => {
-        positionStatusMap.set(String(position.id), position.status);
+        positionAssessedMap.set(String(position.id), position.assessmentStatus === 'completed');
       });
     }
 
@@ -230,7 +231,7 @@ module.exports = ({ models, services, Op, fastify }) => {
       const plain = item.toJSON ? item.toJSON() : item;
       const options = plain.options && typeof plain.options === 'object' ? plain.options : {};
       const positionId = resolveEmployeePositionId(options.position);
-      const published = positionId ? positionStatusMap.get(String(positionId)) === 'published' : false;
+      const readinessPublished = positionId ? positionAssessedMap.get(String(positionId)) === true : false;
 
       let lastAssessment = resolvePeopleAssessmentStatus(plain.tenantUserId ? assessmentMap.get(plain.tenantUserId) : null, now);
       if (lastAssessment === 'never') {
@@ -246,7 +247,7 @@ module.exports = ({ models, services, Op, fastify }) => {
       }
       const fromOptions = lastAssessment === 'never' || lastAssessment === 'inProgress' ? null : normalizePeopleReadiness(options.readiness);
       const readiness = fromAnalysis != null ? fromAnalysis : fromOptions;
-      const showAlignment = published && (lastAssessment === 'assessed' || lastAssessment === 'outdated') && readiness != null;
+      const showAlignment = readinessPublished && (lastAssessment === 'assessed' || lastAssessment === 'outdated') && readiness != null;
 
       if (lastAssessment === 'assessed' || lastAssessment === 'outdated' || lastAssessment === 'inProgress') {
         peopleAssessedCount += 1;
@@ -368,12 +369,15 @@ module.exports = ({ models, services, Op, fastify }) => {
   };
 
   // 任务 AI 构成与详情/列表共用：position.skill.aiExposure → high/medium/low（缺省计 unassessed）
-  const POSITION_STATUS = ['draft', 'published', 'closed'];
-
-  const workforceAiMix = async (authenticatePayload, { tenantOrgIds, status } = {}) => {
+  // 默认按 readiness 评估完成（assessmentStatus=completed），不按职位 status=published
+  const workforceAiMix = async (authenticatePayload, { tenantOrgIds, assessmentStatus } = {}) => {
     const { tenantId } = authenticatePayload;
-    const statusList = toIdList(status).filter(item => POSITION_STATUS.includes(item));
-    const where = { tenantId, status: { [Op.in]: statusList.length ? statusList : ['published'] } };
+    const assessmentList = toIdList(assessmentStatus);
+    const where = {
+      tenantId,
+      status: { [Op.ne]: 'closed' },
+      assessmentStatus: { [Op.in]: assessmentList.length ? assessmentList : ['completed'] }
+    };
     const orgIds = toIdList(tenantOrgIds);
     if (orgIds.length) {
       where.tenantOrgId = { [Op.in]: await expandOrgSubtree(tenantId, orgIds) };

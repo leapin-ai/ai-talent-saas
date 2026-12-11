@@ -29,7 +29,7 @@ const PriorityActions = createWithRemoteLoader({
         try {
           const { data: res } = await ajax(
             Object.assign({}, apis.priorityActions, {
-              params: { limit: 6, status: 'published' }
+              params: { limit: 6, assessmentStatus: 'completed' }
             })
           );
           if (cancelled) {

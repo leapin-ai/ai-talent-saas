@@ -14,7 +14,7 @@ const enUS = {
   'workforceOverview.metric.capacityValue': '≈{percent}% of time',
   'workforceOverview.metric.capacitySub': 'Headcount-weighted time saved across {n} roles',
   'workforceOverview.impact.title': 'Role Impact Overview',
-  'workforceOverview.impact.empty': 'No published roles to plot yet.',
+  'workforceOverview.impact.empty': 'No assessed roles to plot yet.',
   'workforceOverview.impact.axisX': 'Impact',
   'workforceOverview.impact.axisY': 'Role population',
   'workforceOverview.impact.q.critical': 'Deep focus',

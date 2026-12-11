@@ -114,6 +114,7 @@ const enUS = {
   'position.listStatus.published': 'Published',
   'position.listStatus.complete': 'Complete',
   'position.listStatus.assessing': 'Assess',
+  'position.listStatus.unassessed': 'Unassessed',
   'position.filterDepartment': 'Department',
   'position.updatedAtShort': 'Updated',
   'position.aiMix.title': 'Task AI Mix',

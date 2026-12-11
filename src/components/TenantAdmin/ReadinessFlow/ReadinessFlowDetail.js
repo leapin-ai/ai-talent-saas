@@ -391,6 +391,12 @@ const ReadinessFlowDetail = createWithRemoteLoader({
           });
         },
         trigger: () => act(api.triggerReport, {}, 'triggerSuccess'),
+        publishPosition: () =>
+          confirmModal({
+            title: t('publishPosition'),
+            message: t('publishPositionConfirm'),
+            onConfirm: () => act(api.publishPosition, {}, 'publishPositionSuccess')
+          }),
         retry: ({ scope, personId, stage }) => act(api.retry, { scope, personId, stage }, 'retrySuccess'),
         rollback: ({ scope, personId, stage, confirmText }) =>
           confirmModal({

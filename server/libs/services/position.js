@@ -216,7 +216,7 @@ module.exports = fp(async (fastify, options) => {
     const { tenantId } = authenticatePayload;
     const whereQuery = {};
 
-    ['status', 'language', 'locationType', 'tenantOrgId'].forEach(name => {
+    ['status', 'language', 'locationType', 'tenantOrgId', 'assessmentStatus'].forEach(name => {
       if (filter[name]) {
         whereQuery[name] = filter[name];
       }
@@ -229,32 +229,24 @@ module.exports = fp(async (fastify, options) => {
       whereQuery.changeMagnitude = changeMagnitudeValue;
     }
 
-    // 列表状态筛选（与 ListStatusCell / 设计稿 rr.status 一致）
-    // 优先级：error → interviews_in_progress(评估) → published → completed → pending(评估)
+    // 列表状态筛选（与 ListStatusCell 一致）
+    // 优先级：error → interviews_in_progress(评估) → completed+published(已发布) → completed(完成) → 未评估
     const listStatusRaw = filter.listStatus;
     const listStatusPick = Array.isArray(listStatusRaw) ? listStatusRaw[0] : listStatusRaw;
     const listStatusValue = listStatusPick && typeof listStatusPick === 'object' ? listStatusPick.value || listStatusPick.id || null : listStatusPick;
     if (listStatusValue === 'publish' || listStatusValue === 'published') {
       whereQuery.status = 'published';
-      whereQuery[Op.and] = [
-        ...(whereQuery[Op.and] || []),
-        {
-          [Op.or]: [{ assessmentStatus: null }, { assessmentStatus: { [Op.notIn]: ['interviews_in_progress', 'error'] } }]
-        }
-      ];
+      whereQuery.assessmentStatus = 'completed';
     } else if (listStatusValue === 'complete') {
       whereQuery.assessmentStatus = 'completed';
       whereQuery.status = { [Op.ne]: 'published' };
     } else if (listStatusValue === 'assess' || listStatusValue === 'assessing') {
+      whereQuery.assessmentStatus = 'interviews_in_progress';
+    } else if (listStatusValue === 'unassessed') {
       whereQuery[Op.and] = [
         ...(whereQuery[Op.and] || []),
         {
-          [Op.or]: [
-            { assessmentStatus: 'interviews_in_progress' },
-            {
-              [Op.and]: [{ status: { [Op.ne]: 'published' } }, { [Op.or]: [{ assessmentStatus: null }, { assessmentStatus: 'pending' }] }]
-            }
-          ]
+          [Op.or]: [{ assessmentStatus: null }, { assessmentStatus: { [Op.notIn]: ['completed', 'interviews_in_progress', 'error'] } }]
         }
       ];
     }
