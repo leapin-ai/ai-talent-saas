@@ -1,5 +1,5 @@
-import { useCallback, useMemo, useRef } from 'react';
-import { Flex } from 'antd';
+import { useCallback, useMemo, useRef, useState } from 'react';
+import { App, Button, Flex } from 'antd';
 import AppChildrenRouter from '@kne/app-children-router';
 import Layout from './Layout';
 import { Page } from '@kne/system-layout';
@@ -67,39 +67,163 @@ const TenantAdmin = createWithRemoteLoader({
 })(
   withLocale(({ remoteModules, baseUrl }) => {
     const { formatMessage } = useIntl();
+    const { message } = App.useApp();
     const [Setting, usePreset, TablePageRender, PrintButton, Permissions] = remoteModules;
-    const { apis, capabilities } = usePreset();
+    const { apis, capabilities, ajax } = usePreset();
     const profileRef = useRef(null);
     const navigate = useNavigate();
+    const [syncingEmployees, setSyncingEmployees] = useState(false);
     const href = path => tenantHref(baseUrl, path);
+
+    const notifyLeaderUserSync = useCallback(
+      sync => {
+        if (sync === 'skipped_empty') {
+          message.warning(formatMessage({ id: 'tenantAdmin.leaderSyncEmpty' }));
+        } else if (sync === 'skipped_ambiguous') {
+          message.warning(formatMessage({ id: 'tenantAdmin.leaderSyncAmbiguous' }));
+        } else if (sync === 'synced') {
+          message.success(formatMessage({ id: 'tenantAdmin.leaderSyncOk' }));
+        }
+      },
+      [formatMessage, message]
+    );
     const settingUserApis = useMemo(
       () => ({
         positionList: apis.talentSaas.tenant.position.list,
         positionCreate: apis.talentSaas.tenant.position.create,
+        positionDetail: apis.talentSaas.tenant.position.detail,
         list: apis.talentSaas.tenant.userList,
         sendOrgMessage: apis.talentSaas.tenantAdmin.sendOrgMessage,
         linkTenantUser: apis.talentSaas.tenant.employee.linkTenantUser,
         unlinkTenantUser: apis.talentSaas.tenant.employee.unlinkTenantUser,
-        employeeList: apis.talentSaas.tenant.employee.list
+        employeeList: apis.talentSaas.tenant.employee.list,
+        autoLinkByContact: apis.talentSaas.tenant.employee.autoLinkByContact,
+        reconcileFromUsers: apis.talentSaas.tenant.employee.reconcileFromUsers
       }),
       [
         apis.talentSaas.tenant.position.list,
         apis.talentSaas.tenant.position.create,
+        apis.talentSaas.tenant.position.detail,
         apis.talentSaas.tenant.userList,
         apis.talentSaas.tenantAdmin.sendOrgMessage,
         apis.talentSaas.tenant.employee.linkTenantUser,
         apis.talentSaas.tenant.employee.unlinkTenantUser,
-        apis.talentSaas.tenant.employee.list
+        apis.talentSaas.tenant.employee.list,
+        apis.talentSaas.tenant.employee.autoLinkByContact,
+        apis.talentSaas.tenant.employee.reconcileFromUsers
       ]
     );
+    const settingOrgApis = useMemo(() => {
+      const baseSave = apis.tenant?.orgSave || apis.tenant?.org?.save;
+      const baseCreate = apis.tenant?.orgCreate || apis.tenant?.org?.create;
+      const setLeader = apis.talentSaas?.tenant?.org?.setLeaderPosition;
+      if (!setLeader || !ajax) {
+        return {
+          positionList: apis.talentSaas.tenant.position.list
+        };
+      }
+      const syncLeaderAfterWrite = async (orgId, data) => {
+        if (orgId == null || orgId === '') {
+          return;
+        }
+        const leaderPositionId = data?.options?.leaderPositionId ?? data?.leaderPositionId ?? null;
+        const { data: syncRes } = await ajax(
+          Object.assign({}, setLeader, {
+            data: {
+              id: String(orgId),
+              leaderPositionId: leaderPositionId == null || leaderPositionId === '' ? null : leaderPositionId
+            }
+          })
+        );
+        if (syncRes?.code === 0) {
+          notifyLeaderUserSync(syncRes?.data?.leaderUserSync);
+        }
+      };
+      const wrap = base =>
+        base
+          ? Object.assign({}, base, {
+              loader: async ({ data }) => {
+                const { data: resData } = await ajax(Object.assign({}, base, { data }));
+                if (resData?.code !== 0) {
+                  return resData;
+                }
+                const orgId = data?.id ?? resData?.data?.id;
+                try {
+                  await syncLeaderAfterWrite(orgId, data);
+                } catch (e) {
+                  // 基础字段已保存；负责人岗位回写失败不阻断
+                }
+                return resData;
+              }
+            })
+          : base;
+      return {
+        positionList: apis.talentSaas.tenant.position.list,
+        save: wrap(baseSave),
+        create: wrap(baseCreate)
+      };
+    }, [ajax, apis.tenant, apis.talentSaas.tenant.position.list, apis.talentSaas.tenant.org?.setLeaderPosition, notifyLeaderUserSync]);
+
+    const handleSyncEmployees = useCallback(async () => {
+      const api = apis.talentSaas?.tenant?.employee?.reconcileFromUsers;
+      if (!api || !ajax) {
+        return;
+      }
+      setSyncingEmployees(true);
+      try {
+        const { data: resData } = await ajax(Object.assign({}, api, { data: {} }));
+        if (resData?.code !== 0) {
+          message.error(resData?.msg || formatMessage({ id: 'tenantAdmin.syncEmployeesFailed' }));
+          return;
+        }
+        const results = resData?.data?.results || [];
+        const counts = results.reduce(
+          (acc, item) => {
+            const status = item?.status;
+            if (status === 'created') acc.created += 1;
+            else if (status === 'linked') acc.linked += 1;
+            else if (status === 'skipped_no_contact') acc.noContact += 1;
+            else if (status === 'conflict') acc.conflict += 1;
+            return acc;
+          },
+          { created: 0, linked: 0, noContact: 0, conflict: 0 }
+        );
+        message.success(
+          formatMessage(
+            { id: 'tenantAdmin.syncEmployeesDone' },
+            {
+              created: counts.created,
+              linked: counts.linked,
+              noContact: counts.noContact,
+              conflict: counts.conflict
+            }
+          )
+        );
+      } catch (e) {
+        message.error(formatMessage({ id: 'tenantAdmin.syncEmployeesFailed' }));
+      } finally {
+        setSyncingEmployees(false);
+      }
+    }, [ajax, apis.talentSaas?.tenant?.employee?.reconcileFromUsers, formatMessage, message]);
+
     // Setting.User(isNext TablePage) 已自带筛选，勿再挂一层空 Filter
     const renderSettingUserPage = useCallback(
       ({ title, titleExtra, children }) => (
-        <Page title={title} extra={titleExtra}>
+        <Page
+          title={title}
+          extra={
+            <Flex gap={8} align="center" wrap="wrap">
+              <Button loading={syncingEmployees} onClick={handleSyncEmployees}>
+                {formatMessage({ id: 'tenantAdmin.syncEmployeesAll' })}
+              </Button>
+              {titleExtra}
+            </Flex>
+          }
+        >
           {children}
         </Page>
       ),
-      []
+      [formatMessage, handleSyncEmployees, syncingEmployees]
     );
 
     const positionApis = Object.assign({}, apis.talentSaas.tenant.position, {
@@ -473,7 +597,11 @@ const TenantAdmin = createWithRemoteLoader({
           {
             path: 'setting/org',
             title: 'Setting/Org',
-            element: <Setting.Org baseUrl={`${baseUrl}/setting`}>{({ title, children }) => <Page title={title}>{children}</Page>}</Setting.Org>
+            element: (
+              <Setting.Org baseUrl={`${baseUrl}/setting`} apis={settingOrgApis}>
+                {({ title, children }) => <Page title={title}>{children}</Page>}
+              </Setting.Org>
+            )
           },
           {
             path: 'setting/user',

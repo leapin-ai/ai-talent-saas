@@ -18,10 +18,10 @@ const POLL_INTERVAL = 8000;
 
 /** 平台 Admin → 租户管理 → 某租户 →「就绪度流程」tab 的列表：走 tenantAdmin 接口并带上 tenantId，详情通过 onOpenDetail 在 tab 内切换 */
 const ReadinessFlows = createWithRemoteLoader({
-  modules: ['components-core:Global@usePreset', 'components-core:TablePage', 'components-core:TablePage@Table', 'components-core:Filter', 'components-core:FormInfo@useFormModal', 'components-core:Modal@useModal']
+  modules: ['components-core:Global@usePreset', 'components-core:TablePage', 'components-core:TablePage@Table', 'components-core:Filter', 'components-core:FormInfo@useFormModal', 'components-core:Modal@useModal', 'components-core:Modal@useConfirmModal']
 })(
   withLocale(({ remoteModules, adminTenantId, onOpenDetail }) => {
-    const [usePreset, TablePage, Table, Filter, useFormModal, useModal] = remoteModules;
+    const [usePreset, TablePage, Table, Filter, useFormModal, useModal, useConfirmModal] = remoteModules;
     const { SuperSelectFilterItem } = Filter.fields;
     const { apis, ajax } = usePreset();
     const { formatMessage, locale } = useIntl();
@@ -29,6 +29,7 @@ const ReadinessFlows = createWithRemoteLoader({
     const call = useReadinessCall(ajax, { tenantId: adminTenantId });
     const api = apis.talentSaas.tenantAdmin.readiness;
     const formModal = useFormModal();
+    const confirmModal = useConfirmModal();
     const tableRef = useRef(null);
     const [pageList, setPageList] = useState([]);
     const [busyKey, setBusyKey] = useState('');
@@ -153,6 +154,14 @@ const ReadinessFlows = createWithRemoteLoader({
           await act(runId, api.triggerReport, {}, 'triggerSuccess');
           return;
         }
+        if (type === 'publish') {
+          confirmModal({
+            title: t('publishPosition'),
+            message: t('publishPositionConfirm'),
+            onConfirm: () => act(runId, api.publishPosition, {}, 'publishPositionSuccess')
+          });
+          return;
+        }
         if (type === 'retry') {
           await act(runId, api.retry, { scope: todo.scope, personId, stage: todo.stage }, 'retrySuccess');
           return;
@@ -194,7 +203,7 @@ const ReadinessFlows = createWithRemoteLoader({
         }
       },
       // eslint-disable-next-line react-hooks/exhaustive-deps
-      [act, api, openConfirm, openEnterAnswers, openReanswer, openSend]
+      [act, api, confirmModal, openConfirm, openEnterAnswers, openReanswer, openSend]
     );
 
     const selectedItems = useMemo(() => {
@@ -241,6 +250,17 @@ const ReadinessFlows = createWithRemoteLoader({
           });
           return;
         }
+        if (type === 'publish') {
+          confirmModal({
+            title: t('publishPosition'),
+            message: t('batchPublishConfirm', { count: targets.length }),
+            onConfirm: () =>
+              runBatchTargets(targets, async ({ item }) => {
+                await call(api.publishPosition, { runId: String(item.id) });
+              })
+          });
+          return;
+        }
         if (type === 'retry') {
           await runBatchTargets(targets, async ({ item, todo }) => {
             await call(api.retry, { runId: String(item.id), scope: todo.scope, personId: todo.personId || undefined, stage: todo.stage });
@@ -248,7 +268,7 @@ const ReadinessFlows = createWithRemoteLoader({
         }
       },
       // eslint-disable-next-line react-hooks/exhaustive-deps
-      [api, call, openConfirm, openSend, runBatchTargets]
+      [api, call, confirmModal, openConfirm, openSend, runBatchTargets]
     );
 
     const batchActions = useMemo(

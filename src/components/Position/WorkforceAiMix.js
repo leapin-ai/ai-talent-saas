@@ -18,7 +18,8 @@ const MIX_COLORS = {
   humanLed: '#f59e0b',
   unassessed: 'rgba(79, 70, 229, 0.1)'
 };
-const DEFAULT_STATUS = ['published'];
+// 与总览一致：按 readiness 评估完成，不按职位 status=published
+const DEFAULT_ASSESSMENT_STATUS = ['completed'];
 
 const toPercent = (count, total) => (total ? roundMixPercent((count / total) * 100) : 0);
 
@@ -146,7 +147,7 @@ export const WorkforceAiMixTopStrip = createWithRemoteLoader({
         Object.assign({}, apis.workforceAiMix, {
           params: {
             tenantOrgIds: '',
-            status: DEFAULT_STATUS.join(',')
+            assessmentStatus: DEFAULT_ASSESSMENT_STATUS.join(',')
           }
         })
       )
@@ -211,7 +212,7 @@ const WorkforceAiMix = createWithRemoteLoader({
         Object.assign({}, apis.workforceAiMix, {
           params: {
             tenantOrgIds: orgIdsKey,
-            status: DEFAULT_STATUS.join(',')
+            assessmentStatus: DEFAULT_ASSESSMENT_STATUS.join(',')
           }
         })
       )

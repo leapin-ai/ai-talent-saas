@@ -151,6 +151,7 @@ module.exports = fp(async (fastify, options) => {
   );
 
   post('trigger-report', '参与人全部完成后触发报告生成', { type: 'object', properties: { runId: { type: 'string' } }, required: ['runId'] }, (info, body) => services.readiness.triggerReports(info, body));
+  post('publish-position', '写回岗位后人工发布职位任务', { type: 'object', properties: { runId: { type: 'string' } }, required: ['runId'] }, (info, body) => services.readiness.publishPosition(info, body));
 
   const stageBody = { type: 'object', properties: { runId: { type: 'string' }, scope: scopeSchema, personId: { type: 'string' }, stage: { type: 'string' } }, required: ['runId', 'stage'] };
   post('rollback', '退回到某阶段重新执行', stageBody, (info, body) => services.readiness.rollback(info, body));

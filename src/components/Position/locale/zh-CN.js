@@ -1,6 +1,8 @@
 const zhCN = {
   'position.name': '岗位',
+  'position.leader': '负责人',
   'position.department': '组织部门',
+  'position.suggestedRoles': '建议角色',
   'position.employeeCount': '人数',
   'position.status': '职位状态',
   'position.language': '语言',
@@ -112,6 +114,7 @@ const zhCN = {
   'position.listStatus.published': '已发布',
   'position.listStatus.complete': '完成',
   'position.listStatus.assessing': '评估',
+  'position.listStatus.unassessed': '未评估',
   'position.filterDepartment': '部门',
   'position.updatedAtShort': '更新',
   'position.aiMix.title': '任务 AI 构成',

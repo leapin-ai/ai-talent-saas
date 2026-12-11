@@ -26,6 +26,7 @@ const ROLE_STAGES = [
   'person_reports',
   'role_report',
   'role_apply',
+  'role_publish',
   'done'
 ];
 
@@ -463,7 +464,7 @@ const roleDefs = {
     },
     next: () => 'role_apply'
   },
-  // 本地写回：岗位任务 / outlook / 策略 / 经理，以及参与人 skillAnalysis
+  // 本地写回：岗位任务 / outlook / 策略 / 经理，以及参与人 skillAnalysis；写回后职位为草稿
   role_apply: {
     mode: 'auto',
     taskType: APPLY_TASK_TYPE,
@@ -495,8 +496,10 @@ const roleDefs = {
           }))
       };
     },
-    next: () => 'done'
+    next: () => 'role_publish'
   },
+  // 人工发布岗位任务：将关联职位 status 置为 published
+  role_publish: { mode: 'manual', action: 'publish', next: () => 'done' },
   done: { mode: 'end' }
 };
 

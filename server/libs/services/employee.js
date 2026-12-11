@@ -4,6 +4,15 @@ const get = require('lodash/get');
 const { UNGROUPED_ORG_ID, buildPositionOrgMap, resolveDepartmentOrgId, collectOrgSubtreeIds, assignEmployeeOrgId } = require('../utils/employee-department');
 const { buildEmployeeImportTemplate, parseEmployeeExcel } = require('../utils/parse-employee-excel');
 const { buildOrgNameMap, buildPositionNameMap, resolveImportRefs } = require('../utils/employee-import-refs');
+const {
+  matchEmployeeToTenantUser,
+  hasContact,
+  normalizeEmail,
+  normalizePhone,
+  normalizeName
+} = require('../utils/employee-user-match');
+const { resolveEnsureOutcome } = require('../utils/employee-ensure-outcome');
+const { resolveOrgLeaderEmployees, climbOrgLeaderEmployees, buildLeaderLookupMaps } = require('../utils/resolve-org-leader-employees');
 
 /**
  * 获取员工所属组织 ID 列表
@@ -397,9 +406,7 @@ module.exports = fp(async (fastify, options) => {
       });
     }
 
-    // 所属部门：优先岗位上的部门，其次员工 tenantOrgIds
     const positionIds = [...new Set(rows.map(item => resolvePositionId(get(item, 'options.position'))).filter(Boolean))];
-    const positionOrgMap = new Map();
     const positionStatusMap = new Map();
     if (positionIds.length) {
       const positions = await models.position.findAll({
@@ -407,84 +414,10 @@ module.exports = fp(async (fastify, options) => {
           tenantId,
           id: { [Op.in]: positionIds }
         },
-        attributes: ['id', 'tenantOrgId', 'status']
+        attributes: ['id', 'status']
       });
       positions.forEach(position => {
-        if (position.tenantOrgId != null && position.tenantOrgId !== '') {
-          positionOrgMap.set(String(position.id), String(position.tenantOrgId));
-        }
         positionStatusMap.set(String(position.id), position.status);
-      });
-    }
-
-    const resolveDepartmentOrgId = plain => {
-      const posId = resolvePositionId(get(plain, 'options.position'));
-      if (posId && positionOrgMap.has(String(posId))) {
-        return positionOrgMap.get(String(posId));
-      }
-      const employeeOrgIds = getEmployeeOrgIds(plain);
-      return employeeOrgIds[0] || null;
-    };
-
-    const departmentOrgIds = [...new Set(rows.map(item => resolveDepartmentOrgId(item.toJSON ? item.toJSON() : item)).filter(Boolean))];
-
-    // 组织树：本部门无 leader 时沿 parent 向上找
-    const orgById = new Map();
-    if (departmentOrgIds.length && tenantModels?.org) {
-      const orgs = await tenantModels.org.findAll({
-        where: { tenantId },
-        attributes: ['id', 'parentId', 'leaderUserId']
-      });
-      orgs.forEach(org => {
-        orgById.set(String(org.id), {
-          id: String(org.id),
-          parentId: org.parentId != null && org.parentId !== '' ? String(org.parentId) : null,
-          leaderUserId: org.leaderUserId != null && org.leaderUserId !== '' ? String(org.leaderUserId) : null
-        });
-      });
-    }
-
-    const findLeaderUserIdAlongTree = orgId => {
-      let current = orgById.get(String(orgId));
-      const seen = new Set();
-      while (current && !seen.has(current.id)) {
-        seen.add(current.id);
-        if (current.leaderUserId) {
-          return current.leaderUserId;
-        }
-        if (!current.parentId) {
-          break;
-        }
-        current = orgById.get(current.parentId);
-      }
-      return null;
-    };
-
-    const orgLeaderUserIdMap = new Map();
-    const leaderUserIds = new Set();
-    departmentOrgIds.forEach(orgId => {
-      const leaderUserId = findLeaderUserIdAlongTree(orgId);
-      if (leaderUserId) {
-        orgLeaderUserIdMap.set(String(orgId), leaderUserId);
-        leaderUserIds.add(leaderUserId);
-      }
-    });
-
-    // leader 租户用户 → 员工档案
-    const leaderEmployeeNameMap = new Map();
-    if (leaderUserIds.size) {
-      const leaderEmployees = await models.employee.findAll({
-        where: {
-          tenantId,
-          tenantUserId: { [Op.in]: [...leaderUserIds] }
-        },
-        attributes: ['id', 'name', 'nameEn', 'tenantUserId']
-      });
-      leaderEmployees.forEach(employee => {
-        const name = employee.name || employee.nameEn;
-        if (name && employee.tenantUserId != null) {
-          leaderEmployeeNameMap.set(String(employee.tenantUserId), name);
-        }
       });
     }
 
@@ -511,16 +444,82 @@ module.exports = fp(async (fastify, options) => {
       const readiness = fromAnalysis != null ? fromAnalysis : fromOptions;
       const rowPositionId = resolvePositionId(options.position);
       const positionPublished = rowPositionId ? positionStatusMap.get(String(rowPositionId)) === 'published' : false;
-      const departmentOrgId = resolveDepartmentOrgId(plain);
-      const leaderUserId = departmentOrgId ? orgLeaderUserIdMap.get(String(departmentOrgId)) : null;
-      const leaderEmployeeName = leaderUserId ? leaderEmployeeNameMap.get(String(leaderUserId)) : null;
       return Object.assign({}, plain, {
         site: plain.city || options.site || '',
-        managerName: leaderEmployeeName || options.managerName || options.manager || '',
         inRoleYears: yearsInRole(plain.hireDate),
         lastAssessment,
         readiness,
         positionPublished
+      });
+    });
+  };
+
+  /**
+   * 列表附加汇报对象（组织负责人上卷，跳过本人）；返回新数组（plain 对象）。
+   */
+  const attachOrgLeaderManagers = async (tenantId, rows) => {
+    if (!rows?.length) {
+      return rows || [];
+    }
+    const list = rows.map(row => (row && typeof row.toJSON === 'function' ? row.toJSON() : row));
+    const positionIds = [...new Set(list.map(item => resolvePositionId(get(item, 'options.position'))).filter(Boolean))];
+    const positions = positionIds.length
+      ? await models.position.findAll({
+          where: { tenantId, id: { [Op.in]: positionIds } },
+          attributes: ['id', 'tenantOrgId']
+        })
+      : [];
+    const positionOrgMap = buildPositionOrgMap(positions);
+
+    const orgById = new Map();
+    if (tenantModels?.org) {
+      const orgs = await tenantModels.org.findAll({
+        where: { tenantId },
+        attributes: ['id', 'parentId', 'leaderUserId', 'options']
+      });
+      orgs.forEach(org => {
+        const plain = org.toJSON ? org.toJSON() : org;
+        orgById.set(String(plain.id), {
+          id: String(plain.id),
+          parentId: plain.parentId != null && plain.parentId !== '' ? String(plain.parentId) : null,
+          leaderUserId: plain.leaderUserId != null && plain.leaderUserId !== '' ? String(plain.leaderUserId) : null,
+          options: plain.options && typeof plain.options === 'object' ? plain.options : {}
+        });
+      });
+    }
+
+    const activeEmployeesForLeader = await models.employee.findAll({
+      where: {
+        tenantId,
+        status: { [Op.notIn]: ['RESIGN', 'RETIRE'] }
+      },
+      attributes: ['id', 'name', 'nameEn', 'tenantUserId', 'options']
+    });
+    const leaderLookup = buildLeaderLookupMaps(activeEmployeesForLeader.map(item => (item.toJSON ? item.toJSON() : item)));
+
+    return list.map(plain => {
+      const options = plain.options && typeof plain.options === 'object' ? plain.options : {};
+      const departmentOrgId = resolveDepartmentOrgId(plain, positionOrgMap);
+      let managerName = '';
+      let managerEmployeeId = null;
+      if (departmentOrgId) {
+        const climbed = climbOrgLeaderEmployees({
+          orgId: departmentOrgId,
+          orgById,
+          ctx: leaderLookup,
+          skipEmployeeId: plain.id
+        });
+        if (climbed.employee) {
+          managerName = climbed.employee.name || climbed.employee.nameEn || '';
+          managerEmployeeId = climbed.employee.id != null ? String(climbed.employee.id) : null;
+        }
+      }
+      if (!managerName) {
+        managerName = options.managerName || options.manager || '';
+      }
+      return Object.assign({}, plain, {
+        managerName: managerName || '',
+        managerEmployeeId
       });
     });
   };
@@ -567,46 +566,38 @@ module.exports = fp(async (fastify, options) => {
     if (tenantModels?.org) {
       const orgs = await tenantModels.org.findAll({
         where: { tenantId },
-        attributes: ['id', 'parentId', 'leaderUserId']
+        attributes: ['id', 'parentId', 'leaderUserId', 'options']
       });
       orgs.forEach(org => {
-        orgById.set(String(org.id), {
-          id: String(org.id),
-          parentId: org.parentId != null && org.parentId !== '' ? String(org.parentId) : null,
-          leaderUserId: org.leaderUserId != null && org.leaderUserId !== '' ? String(org.leaderUserId) : null
+        const plain = org.toJSON ? org.toJSON() : org;
+        orgById.set(String(plain.id), {
+          id: String(plain.id),
+          parentId: plain.parentId != null && plain.parentId !== '' ? String(plain.parentId) : null,
+          leaderUserId: plain.leaderUserId != null && plain.leaderUserId !== '' ? String(plain.leaderUserId) : null,
+          options: plain.options && typeof plain.options === 'object' ? plain.options : {}
         });
       });
     }
 
-    let leaderUserId = null;
-    if (position.tenantOrgId != null && position.tenantOrgId !== '') {
-      let current = orgById.get(String(position.tenantOrgId));
-      const seen = new Set();
-      while (current && !seen.has(current.id)) {
-        seen.add(current.id);
-        if (current.leaderUserId) {
-          leaderUserId = current.leaderUserId;
-          break;
-        }
-        if (!current.parentId) {
-          break;
-        }
-        current = orgById.get(current.parentId);
-      }
-    }
-
+    const activeEmployees = await models.employee.findAll({
+      where: { tenantId, status: { [Op.notIn]: ['RESIGN', 'RETIRE'] } },
+      attributes: ['id', 'name', 'nameEn', 'email', 'tenantUserId', 'options']
+    });
+    const leaderLookup = buildLeaderLookupMaps(activeEmployees.map(item => (item.toJSON ? item.toJSON() : item)));
     let name = '';
     let employeeId = null;
     let email = null;
-    if (leaderUserId) {
-      const leaderEmployee = await models.employee.findOne({
-        where: { tenantId, tenantUserId: String(leaderUserId) },
-        attributes: ['id', 'name', 'nameEn', 'email']
+    if (position.tenantOrgId != null && position.tenantOrgId !== '') {
+      const climbed = climbOrgLeaderEmployees({
+        orgId: String(position.tenantOrgId),
+        orgById,
+        ctx: leaderLookup,
+        skipEmployeeId: null
       });
-      if (leaderEmployee) {
-        name = leaderEmployee.name || leaderEmployee.nameEn || '';
-        employeeId = leaderEmployee.id != null ? String(leaderEmployee.id) : null;
-        email = leaderEmployee.email || null;
+      if (climbed.employee) {
+        name = climbed.employee.name || climbed.employee.nameEn || '';
+        employeeId = climbed.employee.id != null ? String(climbed.employee.id) : null;
+        email = climbed.employee.email || null;
       }
     }
     if (!name) {
@@ -943,6 +934,7 @@ module.exports = fp(async (fastify, options) => {
     }
 
     await attachResolvedDepartment(tenantId, pageData);
+    pageData = await attachOrgLeaderManagers(tenantId, pageData);
 
     const positionEnums = await services.position.enums(authenticatePayload, {
       ids: pageData.map(item => get(item, 'options.position')).filter(item => !!item)
@@ -1226,6 +1218,191 @@ module.exports = fp(async (fastify, options) => {
     return employee;
   };
 
+  /**
+   * 为租户用户确保员工档案（新建，不复用 ensureEmployeeForInvite）。
+   * @returns {{ status: string, employee?: object, conflicts?: object[] }}
+   */
+  const ensureEmployeeForTenantUser = async ({ tenantId }, tenantUser, { createIfMissing = true } = {}) => {
+    if (!tenantUser || tenantUser.id == null) {
+      return { status: resolveEnsureOutcome({ invalidUser: true }) };
+    }
+    const userId = String(tenantUser.id);
+    const closedUser = !!(tenantUser.status && String(tenantUser.status) !== 'open');
+    const noContact = !hasContact(tenantUser);
+    const early = resolveEnsureOutcome({ closedUser, noContact });
+    if (early === 'skipped_closed_user' || early === 'skipped_no_contact') {
+      return { status: early };
+    }
+
+    const already = await models.employee.findOne({
+      where: { tenantId, tenantUserId: userId }
+    });
+    if (already) {
+      return { status: resolveEnsureOutcome({ alreadyLinked: true }), employee: already };
+    }
+
+    const candidates = await models.employee.findAll({
+      where: {
+        tenantId,
+        tenantUserId: null,
+        status: { [Op.notIn]: ['RESIGN', 'RETIRE'] }
+      }
+    });
+    const matched = candidates.filter(row => matchEmployeeToTenantUser(row, tenantUser));
+    const matchStatus = resolveEnsureOutcome({ matchCount: matched.length, createIfMissing });
+    if (matchStatus === 'linked') {
+      const employee = matched[0];
+      await employee.update({
+        tenantUserId: userId,
+        ...(normalizePhone(tenantUser.phone) ? { phone: normalizePhone(tenantUser.phone) } : {}),
+        ...(normalizeEmail(tenantUser.email) ? { email: normalizeEmail(tenantUser.email) } : {})
+      });
+      return { status: 'linked', employee };
+    }
+    if (matchStatus === 'conflict') {
+      return {
+        status: 'conflict',
+        conflicts: matched.map(item => ({ id: String(item.id), name: item.name }))
+      };
+    }
+    if (matchStatus === 'unmatched') {
+      return { status: 'unmatched' };
+    }
+
+    try {
+      const employee = await create(
+        { tenantId },
+        {
+          name: normalizeName(tenantUser.name) || tenantUser.name || '未命名',
+          email: normalizeEmail(tenantUser.email) || undefined,
+          phone: normalizePhone(tenantUser.phone) || undefined,
+          avatar: tenantUser.avatar || undefined,
+          gender: tenantUser.gender || undefined,
+          tenantOrgIds: tenantUser.tenantOrgIds || [],
+          tenantUserId: userId,
+          options: { source: 'tenant-user-sync' }
+        }
+      );
+      return { status: 'created', employee };
+    } catch (err) {
+      if (err && /unique|重复|SequelizeUniqueConstraint/i.test(String(err.message || err))) {
+        return { status: 'conflict', error: String(err.message || err) };
+      }
+      throw err;
+    }
+  };
+
+  const isSyncEmployeeOnUserCreateEnabled = async tenantId => {
+    try {
+      const setting = await tenantModels?.setting?.findOne?.({ where: { tenantId } });
+      const opts = setting?.options || setting?.get?.('options') || {};
+      if (opts && Object.prototype.hasOwnProperty.call(opts, 'syncEmployeeOnUserCreate')) {
+        return opts.syncEmployeeOnUserCreate !== false;
+      }
+    } catch (_) {
+      // ignore
+    }
+    return true;
+  };
+
+  const normalizeTenantUserIds = value => {
+    if (value == null || value === '') {
+      return [];
+    }
+    const list = Array.isArray(value) ? value : [value];
+    return [
+      ...new Set(
+        list
+          .map(item => (item != null && typeof item === 'object' ? item.id ?? item.value : item))
+          .filter(id => id != null && id !== '')
+          .map(String)
+      )
+    ];
+  };
+
+  /**
+   * @param {string} tenantId
+   * @param {{ tenantUserIds?: string[] }} [options] 传入则只处理选中用户；全量时跳过已关联以加速
+   */
+  const reconcileEmployeesForTenant = async (tenantId, { tenantUserIds } = {}) => {
+    if (!(await isSyncEmployeeOnUserCreateEnabled(tenantId))) {
+      return { skipped: true, reason: 'sync_disabled', results: [] };
+    }
+    const tenantUserModel = tenantModels?.tenantUser || tenantModels?.user;
+    if (!tenantUserModel) {
+      return { skipped: true, reason: 'no_tenant_user_model', results: [] };
+    }
+    const selectedIds = normalizeTenantUserIds(tenantUserIds);
+    const where = { tenantId, status: 'open' };
+    if (selectedIds.length) {
+      where.id = { [Op.in]: selectedIds };
+    }
+    const users = await tenantUserModel.findAll({ where });
+    const linkedIds = new Set(
+      (
+        await models.employee.findAll({
+          where: { tenantId, tenantUserId: { [Op.ne]: null } },
+          attributes: ['tenantUserId']
+        })
+      )
+        .map(row => (row.tenantUserId != null ? String(row.tenantUserId) : ''))
+        .filter(Boolean)
+    );
+    const results = [];
+    for (const user of users) {
+      const id = String(user.id);
+      // 全量同步跳过已关联；选中同步仍跑 ensure（返回 already_linked 便于核对）
+      if (!selectedIds.length && linkedIds.has(id)) {
+        continue;
+      }
+      try {
+        const outcome = await ensureEmployeeForTenantUser({ tenantId }, user.toJSON ? user.toJSON() : user, {
+          createIfMissing: true
+        });
+        results.push({
+          tenantUserId: id,
+          status: outcome.status,
+          employeeId: outcome.employee?.id != null ? String(outcome.employee.id) : undefined,
+          conflicts: outcome.conflicts
+        });
+        if (outcome.employee?.id && (outcome.status === 'created' || outcome.status === 'linked')) {
+          linkedIds.add(id);
+        }
+      } catch (err) {
+        results.push({ tenantUserId: id, status: 'error', error: String(err.message || err) });
+      }
+    }
+    return { skipped: false, results, selected: selectedIds.length > 0 };
+  };
+
+  /** 批量：仅配对已有未关联员工；createIfMissing 需调用方鉴权 create */
+  const autoLinkByContactAndName = async (authenticatePayload, { createIfMissing = false, tenantUserIds } = {}) => {
+    const { tenantId } = authenticatePayload;
+    const tenantUserModel = tenantModels?.tenantUser || tenantModels?.user;
+    if (!tenantUserModel) {
+      return { results: [] };
+    }
+    const selectedIds = normalizeTenantUserIds(tenantUserIds);
+    const where = { tenantId, status: 'open' };
+    if (selectedIds.length) {
+      where.id = { [Op.in]: selectedIds };
+    }
+    const users = await tenantUserModel.findAll({ where });
+    const results = [];
+    for (const user of users) {
+      const plain = user.toJSON ? user.toJSON() : user;
+      const outcome = await ensureEmployeeForTenantUser({ tenantId }, plain, { createIfMissing });
+      results.push({
+        tenantUserId: String(plain.id),
+        name: plain.name,
+        status: outcome.status,
+        employeeId: outcome.employee?.id != null ? String(outcome.employee.id) : undefined,
+        conflicts: outcome.conflicts
+      });
+    }
+    return { results };
+  };
+
   const enhanceUserList = async (userList, tenantId) => {
     const ids = [
       ...new Set(
@@ -1299,20 +1476,43 @@ module.exports = fp(async (fastify, options) => {
     const orgs = tenantModels?.org
       ? await tenantModels.org.findAll({
           where: { tenantId },
-          attributes: ['id', 'name', 'parentId', 'leaderUserId']
+          attributes: ['id', 'name', 'parentId', 'leaderUserId', 'options']
         })
       : [];
     const employees = await models.employee.findAll({
       where: { tenantId },
       attributes: ['id', 'name', 'email', 'phone', 'status', 'tenantOrgIds', 'tenantUserId', 'options']
     });
-    const orgList = orgs.map(org => ({
-      id: String(org.id),
-      name: org.name,
-      parentId: org.parentId != null && org.parentId !== '' ? String(org.parentId) : null,
-      leaderUserId: org.leaderUserId != null && org.leaderUserId !== '' ? String(org.leaderUserId) : null
-    }));
-    const positionIds = [...new Set(employees.map(item => resolvePositionId(get(item, 'options.position'))).filter(Boolean))];
+    const employeeList = employees
+      .filter(item => !['RESIGN', 'RETIRE'].includes(item.status))
+      .map(item => (item.toJSON ? item.toJSON() : item));
+    const leaderLookup = buildLeaderLookupMaps(employeeList);
+    const orgList = orgs.map(org => {
+      const plain = org.toJSON ? org.toJSON() : org;
+      const options = plain.options && typeof plain.options === 'object' ? plain.options : {};
+      const leaderPositionId =
+        options.leaderPositionId != null && options.leaderPositionId !== '' ? String(options.leaderPositionId) : null;
+      const resolved = resolveOrgLeaderEmployees(
+        {
+          id: plain.id,
+          leaderUserId: plain.leaderUserId,
+          options,
+          leaderPositionId
+        },
+        leaderLookup
+      );
+      return {
+        id: String(plain.id),
+        name: plain.name,
+        parentId: plain.parentId != null && plain.parentId !== '' ? String(plain.parentId) : null,
+        leaderUserId: plain.leaderUserId != null && plain.leaderUserId !== '' ? String(plain.leaderUserId) : null,
+        leaderPositionId,
+        leaderEmployeeIds: resolved.employees.map(emp => String(emp.id)),
+        leaderResolveStatus: resolved.status,
+        leaderCandidates: resolved.employees.map(emp => ({ id: String(emp.id), name: emp.name || '' }))
+      };
+    });
+    const positionIds = [...new Set(employeeList.map(item => resolvePositionId(get(item, 'options.position'))).filter(Boolean))];
     const positions = positionIds.length
       ? await models.position.findAll({
           where: { tenantId, id: { [Op.in]: positionIds } },
@@ -1323,24 +1523,21 @@ module.exports = fp(async (fastify, options) => {
     const positionNameById = new Map(positions.map(item => [String(item.id), item.name || '']));
     return {
       orgs: orgList,
-      employees: employees
-        .filter(item => !['RESIGN', 'RETIRE'].includes(item.status))
-        .map(item => {
-          const plain = item.toJSON ? item.toJSON() : item;
-          const positionId = resolvePositionId(get(plain, 'options.position'));
-          const positionName = (positionId && positionNameById.get(String(positionId))) || pickPositionName(plain.options?.position);
-          return {
-            id: String(plain.id),
-            name: plain.name,
-            email: plain.email,
-            phone: plain.phone,
-            tenantOrgIds: plain.tenantOrgIds,
-            orgId: assignEmployeeOrgId(plain, { orgs: orgList, positionOrgMap }),
-            tenantUserId: plain.tenantUserId != null && plain.tenantUserId !== '' ? String(plain.tenantUserId) : null,
-            position: positionName || '',
-            positionId: positionId || null
-          };
-        })
+      employees: employeeList.map(plain => {
+        const positionId = resolvePositionId(get(plain, 'options.position'));
+        const positionName = (positionId && positionNameById.get(String(positionId))) || pickPositionName(plain.options?.position);
+        return {
+          id: String(plain.id),
+          name: plain.name,
+          email: plain.email,
+          phone: plain.phone,
+          tenantOrgIds: plain.tenantOrgIds,
+          orgId: assignEmployeeOrgId(plain, { orgs: orgList, positionOrgMap }),
+          tenantUserId: plain.tenantUserId != null && plain.tenantUserId !== '' ? String(plain.tenantUserId) : null,
+          position: positionName || '',
+          positionId: positionId || null
+        };
+      })
     };
   };
 
@@ -1755,6 +1952,10 @@ module.exports = fp(async (fastify, options) => {
       generateTalentInsight,
       linkTenantUser,
       unlinkTenantUser,
+      ensureEmployeeForTenantUser,
+      reconcileEmployeesForTenant,
+      autoLinkByContactAndName,
+      isSyncEmployeeOnUserCreateEnabled,
       userList,
       adminUserList,
       orgSelectSource,

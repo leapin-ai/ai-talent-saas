@@ -82,9 +82,9 @@ const applyPlotJitter = points => {
 };
 
 export const buildImpactPoints = roles => {
-  // 已发布、评估完成，且岗位上已写回 impactScore
+  // readiness 评估完成且已写回 impactScore（不看职位 status=published）
   const published = (roles || []).filter(role => {
-    if (role.status !== 'published' || role.assessmentStatus !== 'completed') {
+    if (role.assessmentStatus !== 'completed') {
       return false;
     }
     return computeImpactScore(role) != null;

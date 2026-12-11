@@ -356,9 +356,28 @@ const createHarness = async ({ failPaths = [], responseByPath = {} } = {}) => {
       return [];
     }
   };
-  // 保留前面的 position.create（新建岗位开 readiness）；此处只补 skillAnalysisSave
+  // 保留前面的 position.create（新建岗位开 readiness）；补 detail/setStatus/skillAnalysisSave（写回草稿 + 人工发布）
   aiServices.position = {
     ...aiServices.position,
+    detail: async (auth, { id }) => {
+      const row = await models.position.findByPk(id);
+      if (!row) {
+        throw new Error('岗位不存在');
+      }
+      return row;
+    },
+    setStatus: async (auth, { id, status }) => {
+      const row = await models.position.findByPk(id);
+      if (!row) {
+        throw new Error('岗位不存在');
+      }
+      const validStatuses = ['draft', 'published', 'closed'];
+      if (!validStatuses.includes(status)) {
+        throw new Error('状态值无效');
+      }
+      await row.update(status === 'published' ? { status, publishAt: new Date() } : { status });
+      return row;
+    },
     skillAnalysisSave: async (auth, payload) => {
       roleApplyCalls.skillAnalysisSave.push({ auth, payload });
       return { id: `sa-${roleApplyCalls.skillAnalysisSave.length}` };
@@ -616,7 +635,7 @@ test('创建流程：draft 任务按 input.path/params 调用上游，补全 cal
   }
 });
 
-test('无员工问卷：人工确认/发送/答卷 → revise → 触发报告 → 一路到 done', async () => {
+test('无员工问卷：人工确认/发送/答卷 → revise → 触发报告 → 写回草稿 → 人工发布 → done', async () => {
   const h = await createHarness();
   try {
     const id = await runToManagerConfirm(h);
@@ -645,9 +664,19 @@ test('无员工问卷：人工确认/发送/答卷 → revise → 触发报告 �
 
     await h.readiness.triggerReports(h.auth, { runId: id });
     await h.settle();
-    const run = await h.reload(id);
+    let run = await h.reload(id);
+    assert.equal(run.stage, 'role_publish');
+    assert.equal(run.status, 'blocked');
+    const positionAfterApply = await h.models.position.findByPk(h.position.id);
+    assert.equal(positionAfterApply.status, 'draft');
+    assert.equal(positionAfterApply.assessmentStatus, 'completed');
+
+    await h.readiness.publishPosition(h.auth, { runId: id });
+    run = await h.reload(id);
     assert.equal(run.stage, 'done');
     assert.equal(run.status, 'done');
+    const positionAfterPublish = await h.models.position.findByPk(h.position.id);
+    assert.equal(positionAfterPublish.status, 'published');
     assert.deepEqual(
       h.received.map(item => item.path),
       ['/role/draft', '/role/question/manager', '/person/claims', '/role/revise', '/role/recall', '/role/skills', '/role/forecast', '/role/report']
@@ -875,10 +904,14 @@ test('有员工问卷：补卷分支（完整度 50 < 80）→ reassess → asse
     assert.equal(current.stage, 'done');
     assert.equal(current.profileCompletionPct, 90);
 
-    // 触发报告：要求全部参与人完成；person_reports 每人一次，随后 role_report → role_apply → done
+    // 触发报告：要求全部参与人完成；person_reports 每人一次，随后 role_report → role_apply → role_publish → 人工发布 → done
     await h.readiness.triggerReports(h.auth, { runId: id });
     await h.settle();
-    const run = await h.reload(id);
+    let run = await h.reload(id);
+    assert.equal(run.stage, 'role_publish');
+    assert.equal(run.status, 'blocked');
+    await h.readiness.publishPosition(h.auth, { runId: id });
+    run = await h.reload(id);
     assert.equal(run.stage, 'done');
     assert.equal(run.status, 'done');
     const paths = h.received.map(item => item.path);

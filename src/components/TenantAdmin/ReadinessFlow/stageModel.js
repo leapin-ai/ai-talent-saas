@@ -18,7 +18,8 @@ export const STAGE_GROUPS = {
     { key: 'staff', stages: ['staff_questionnaire', 'staff_confirm', 'staff_publish', 'staff_send'] },
     { stages: ['await_persons'] },
     { key: 'reports', stages: ['recall', 'skills', 'forecast', 'person_reports', 'role_report'] },
-    { stages: ['role_apply'] }
+    { stages: ['role_apply'] },
+    { stages: ['role_publish'] }
   ],
   person: [
     { key: 'answers', stages: ['pending', 'answers'] },
@@ -123,6 +124,9 @@ export const buildStageRows = ({ t, scope, stages, currentStage, person, persons
       }
       if (isCurrent && stage.action === 'send') {
         primary.push({ children: t('goSend'), onClick: () => actions.openSend(kind) });
+      }
+      if (isCurrent && stage.action === 'publish') {
+        primary.push({ children: t('publishPosition'), onClick: () => actions.publishPosition() });
       }
       if (isCurrent && stage.action === 'answers') {
         // 视频/访谈未齐套时不展示「确认下一步」，改用同步；经理与员工/补充问卷同一套交互

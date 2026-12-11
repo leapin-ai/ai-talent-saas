@@ -52,7 +52,8 @@ const WorkforceOverview = createWithRemoteLoader({
               params: {
                 currentPage: 1,
                 perPage: 200,
-                filter: { status: ['published'] }
+                // 总览按 readiness 评估完成，不按职位 status=published（排除已关闭）
+                filter: { assessmentStatus: 'completed', status: ['draft', 'published'] }
               }
             })
           ),
@@ -60,7 +61,7 @@ const WorkforceOverview = createWithRemoteLoader({
             Object.assign({}, apis.workforceAiMix, {
               params: {
                 tenantOrgIds: '',
-                status: 'published'
+                assessmentStatus: 'completed'
               }
             })
           )

@@ -750,6 +750,58 @@ module.exports = fp(async (fastify, options) => {
   );
 
   fastify.post(
+    `${options.prefix}/tenant/employee/auto-link-by-contact`,
+    {
+      onRequest: [authenticate.user, tenantAuthenticate.tenantUser],
+      schema: {
+        summary: '按姓名+联系方式批量关联/可选建档员工',
+        body: {
+          type: 'object',
+          properties: {
+            createIfMissing: {
+              type: 'boolean',
+              default: false
+            },
+            tenantUserIds: {
+              type: 'array',
+              items: { type: 'string' }
+            }
+          }
+        }
+      }
+    },
+    async request => {
+      const createIfMissing = !!request.body?.createIfMissing;
+      const tenantUserIds = request.body?.tenantUserIds;
+      return services.employee.autoLinkByContactAndName(request.tenantUserInfo, { createIfMissing, tenantUserIds });
+    }
+  );
+
+  fastify.post(
+    `${options.prefix}/tenant/employee/reconcile-from-users`,
+    {
+      onRequest: [authenticate.user, tenantAuthenticate.tenantUser],
+      schema: {
+        summary: '立即按租户用户同步员工档案（与 onChange reconcile 同逻辑；可传 tenantUserIds 只同步选中）',
+        body: {
+          type: 'object',
+          properties: {
+            tenantUserIds: {
+              type: 'array',
+              items: { type: 'string' }
+            }
+          }
+        }
+      }
+    },
+    async request => {
+      return services.employee.reconcileEmployeesForTenant(request.tenantUserInfo.tenantId, {
+        tenantUserIds: request.body?.tenantUserIds
+      });
+    }
+  );
+
+  fastify.post(
     `${options.prefix}/tenant/employee/set-status`,
     {
       onRequest: [authenticate.user, tenantAuthenticate.tenantUser],

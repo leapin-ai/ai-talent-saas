@@ -12,6 +12,7 @@ import WorkforceAiMix from './WorkforceAiMix';
 import { createPositionListCardsRender } from './PositionListCards';
 import useStartReadiness from './useStartReadiness';
 import { TENANT_ADMIN_PERMISSIONS } from '@components/TenantAdmin/constants';
+import { TENANT_ROUTE, tenantHref } from '@components/TenantAdmin/tenantRoutes';
 import useShareReport from '@components/ShareReport/useShareReport';
 import { FormatMessage as ShareReportMessage } from '@components/ShareReport/withLocale';
 import useTablePaginationSearchParams from '../../commons/useTablePaginationSearchParams';
@@ -76,6 +77,20 @@ const Position = createWithRemoteLoader({
       setFilterValue([]);
       setListKey(value => value + 1);
     }, []);
+
+    /** 点击负责人：跳转员工列表并按 id 筛选 */
+    const onOpenLeaderEmployee = useCallback(
+      ({ id }) => {
+        if (id == null || id === '') {
+          return;
+        }
+        const employeePath = isMarket ? TENANT_ROUTE.general.employee : TENANT_ROUTE.strategy.employee;
+        const query = new URLSearchParams({ id: String(id) });
+        navigate(`${tenantHref(baseUrl, employeePath)}?${query.toString()}`);
+      },
+      [baseUrl, isMarket, navigate]
+    );
+
     // listMode=market 仅表示市场风格 UI；权限走通用岗位（兼容旧市场码）
     const canCreate = usePermissionsPass({
       request: isMarket ? [...TENANT_ADMIN_PERMISSIONS.positionCreate, ...TENANT_ADMIN_PERMISSIONS.marketPositionCreate] : TENANT_ADMIN_PERMISSIONS.positionCreate
@@ -319,6 +334,7 @@ const Position = createWithRemoteLoader({
           label: formatMessage({ id: 'position.listStatus' }),
           single: true,
           options: [
+            { label: formatMessage({ id: 'position.listStatus.unassessed' }), value: 'unassessed' },
             { label: formatMessage({ id: 'position.listStatus.assessing' }), value: 'assess' },
             { label: formatMessage({ id: 'position.listStatus.complete' }), value: 'complete' },
             { label: formatMessage({ id: 'position.listStatus.published' }), value: 'publish' }
@@ -374,6 +390,7 @@ const Position = createWithRemoteLoader({
         getColumns={() =>
           getColumns({
             onDetail,
+            onOpenLeaderEmployee,
             formatMessage,
             listMode
           })

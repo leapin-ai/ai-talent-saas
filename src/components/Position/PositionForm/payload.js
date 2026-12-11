@@ -50,11 +50,41 @@ export const pickContentPayload = src => {
 
 export const pickEditablePayload = src => Object.assign(pickBasicPayload(src), pickContentPayload(src));
 
+const normalizeSuggestedRoleIds = value => {
+  if (value == null || value === '') {
+    return [];
+  }
+  const list = Array.isArray(value) ? value : [value];
+  return [
+    ...new Set(
+      list
+        .map(item => {
+          if (item == null || item === '') {
+            return '';
+          }
+          if (typeof item === 'object') {
+            return item.id != null ? String(item.id) : item.value != null ? String(item.value) : '';
+          }
+          return String(item);
+        })
+        .filter(Boolean)
+    )
+  ];
+};
+
 /** 提交 save/create 前把表单对象字段转成接口字段 */
 export const toSavePayload = src => {
   const payload = pickEditablePayload(src);
   if (payload.capacity != null && typeof payload.capacity === 'object') {
     payload.capacity = payload.capacity.id ?? payload.capacity.value ?? '';
+  }
+  const s = src || {};
+  const suggestedRaw = s['options.suggestedRoleIds'] ?? s.options?.suggestedRoleIds;
+  if (suggestedRaw !== undefined) {
+    const suggestedRoleIds = normalizeSuggestedRoleIds(suggestedRaw);
+    payload.options = Object.assign({}, typeof s.options === 'object' && s.options ? s.options : {}, {
+      suggestedRoleIds
+    });
   }
   return payload;
 };

@@ -179,18 +179,19 @@ module.exports = ({ models, services, Op, fastify }) => {
 
   const ACTION_REASON = { BUILD: 'build', MOVE: 'move', BUY: 'hire', AUGMENT: 'tech' };
 
-  /** 总览「优先行动」：按 workforce_strategy.score 降序取最高 N 条 */
-  const priorityActions = async (authenticatePayload, { limit = 6, status = 'published' } = {}) => {
+  /** 总览「优先行动」：按 workforce_strategy.score 降序取最高 N 条；按 readiness 评估完成，不看职位 status */
+  const priorityActions = async (authenticatePayload, { limit = 6, assessmentStatus = 'completed' } = {}) => {
     const { tenantId } = authenticatePayload;
     const take = Math.min(Math.max(Number(limit) || 6, 1), 50);
-    const statuses = String(status || 'published')
+    const assessmentList = String(assessmentStatus || 'completed')
       .split(',')
       .map(item => item.trim())
       .filter(Boolean);
-    const positionWhere = { tenantId };
-    if (statuses.length) {
-      positionWhere.status = { [Op.in]: statuses };
-    }
+    const positionWhere = {
+      tenantId,
+      status: { [Op.ne]: 'closed' },
+      assessmentStatus: { [Op.in]: assessmentList.length ? assessmentList : ['completed'] }
+    };
     const rows = await models.positionWorkforceStrategy.findAll({
       where: {
         tenantId,

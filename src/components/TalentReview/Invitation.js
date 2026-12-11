@@ -17,16 +17,22 @@ import { createEmployeeOrgApi, employeeIdFromSelectValue, selectValueFromEmploye
 import PageSpin from '../../commons/PageSpin';
 import style from './style.module.scss';
 
-/** 默认上级：沿组织链找负责人（跳过本人）；默认同级：同组织随机一位其他员工；HR 默认空 */
-const defaultEvaluators = (employee, { orgMap, employees, byTenantUser }) => {
+/** 默认上级：消费 orgSelectSource 的 leaderEmployeeIds（跳过本人）；多人则空并停；默认同级随机 */
+const defaultEvaluators = (employee, { orgMap, employees }) => {
   let superior;
   let org = employee.orgId ? orgMap.get(employee.orgId) : null;
   const seen = new Set();
   while (org && !seen.has(org.id)) {
     seen.add(org.id);
-    const leader = org.leaderUserId ? byTenantUser.get(org.leaderUserId) : null;
-    if (leader && leader.id !== employee.id) {
-      superior = leader.id;
+    const candidates = (Array.isArray(org.leaderEmployeeIds) ? org.leaderEmployeeIds : [])
+      .map(String)
+      .filter(id => id && id !== String(employee.id));
+    if (org.leaderResolveStatus === 'multiple' || candidates.length > 1) {
+      superior = undefined;
+      break;
+    }
+    if (candidates.length === 1) {
+      superior = candidates[0];
       break;
     }
     org = org.parentId ? orgMap.get(org.parentId) : null;
@@ -176,8 +182,7 @@ const InvitationInner = ({ FormInfo, TenantUserSelect, Table, project, source, e
   const context = useMemo(
     () => ({
       orgMap: new Map((source.orgs || []).map(item => [item.id, item])),
-      employees,
-      byTenantUser: new Map(employees.filter(item => item.tenantUserId).map(item => [item.tenantUserId, item]))
+      employees
     }),
     [source.orgs, employees]
   );

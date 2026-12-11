@@ -42,9 +42,40 @@ const departmentColumn = ({ formatMessage }) => ({
   }
 });
 
+const renderLeaderName = (item, onOpenLeaderEmployee) => {
+  const name = item?.leaderName;
+  const leaderId = item?.leaderEmployeeId;
+  if (!name) {
+    return '-';
+  }
+  if (!leaderId || typeof onOpenLeaderEmployee !== 'function') {
+    return name;
+  }
+  return (
+    <a
+      href={`#employee-${leaderId}`}
+      onClick={e => {
+        e.preventDefault();
+        e.stopPropagation();
+        onOpenLeaderEmployee({ id: String(leaderId), name });
+      }}
+    >
+      {name}
+    </a>
+  );
+};
+
 /** 内部人才市场：运营列，不含战略侧 AI 转型指标 */
-const getMarketColumns = ({ onDetail, formatMessage }) => [
+const leaderColumn = ({ formatMessage, onOpenLeaderEmployee, hidden }) => ({
+  name: 'leaderName',
+  title: formatMessage({ id: 'position.leader' }),
+  hidden: !!hidden,
+  getValueOf: item => renderLeaderName(item, onOpenLeaderEmployee)
+});
+
+const getMarketColumns = ({ onDetail, onOpenLeaderEmployee, formatMessage }) => [
   nameColumn({ onDetail, formatMessage }),
+  leaderColumn({ formatMessage, onOpenLeaderEmployee }),
   {
     name: 'status',
     title: formatMessage({ id: 'position.status' }),
@@ -98,12 +129,13 @@ const getMarketColumns = ({ onDetail, formatMessage }) => [
   }
 ];
 
-const getColumns = ({ onDetail, formatMessage, listMode }) => {
+const getColumns = ({ onDetail, onOpenLeaderEmployee, formatMessage, listMode }) => {
   if (listMode === 'market') {
-    return getMarketColumns({ onDetail, formatMessage });
+    return getMarketColumns({ onDetail, onOpenLeaderEmployee, formatMessage });
   }
   return [
     nameColumn({ onDetail, formatMessage }),
+    leaderColumn({ formatMessage, onOpenLeaderEmployee, hidden: true }),
     {
       name: 'changeMagnitude',
       title: formatMessage({ id: 'position.changeMagnitude' }),

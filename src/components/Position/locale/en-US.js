@@ -1,6 +1,8 @@
 const enUS = {
   'position.name': 'Role',
+  'position.leader': 'Leader',
   'position.department': 'Function',
+  'position.suggestedRoles': 'Suggested roles',
   'position.employeeCount': 'People in Role',
   'position.status': 'Job Status',
   'position.language': 'Language',
@@ -112,6 +114,7 @@ const enUS = {
   'position.listStatus.published': 'Published',
   'position.listStatus.complete': 'Complete',
   'position.listStatus.assessing': 'Assess',
+  'position.listStatus.unassessed': 'Unassessed',
   'position.filterDepartment': 'Department',
   'position.updatedAtShort': 'Updated',
   'position.aiMix.title': 'Task AI Mix',

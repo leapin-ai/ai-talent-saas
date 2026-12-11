@@ -79,6 +79,7 @@ const getApis = options => {
           reanswer: { url: `${prefix}/tenant/admin/readiness/manual/reanswer`, method: 'POST' },
           skipReassessConfirm: { url: `${prefix}/tenant/admin/readiness/manual/skip-reassess-confirm`, method: 'POST' },
           triggerReport: { url: `${prefix}/tenant/admin/readiness/trigger-report`, method: 'POST' },
+          publishPosition: { url: `${prefix}/tenant/admin/readiness/publish-position`, method: 'POST' },
           rollback: { url: `${prefix}/tenant/admin/readiness/rollback`, method: 'POST' },
           retry: { url: `${prefix}/tenant/admin/readiness/retry`, method: 'POST' },
           stageApply: { url: `${prefix}/tenant/admin/readiness/stage/apply`, method: 'POST' },
@@ -380,6 +381,20 @@ const getApis = options => {
           },
           unlinkTenantUser: {
             url: `${prefix}/tenant/employee/unlink-tenant-user`,
+            method: 'POST'
+          },
+          autoLinkByContact: {
+            url: `${prefix}/tenant/employee/auto-link-by-contact`,
+            method: 'POST'
+          },
+          reconcileFromUsers: {
+            url: `${prefix}/tenant/employee/reconcile-from-users`,
+            method: 'POST'
+          }
+        },
+        org: {
+          setLeaderPosition: {
+            url: `${prefix}/tenant/org/set-leader-position`,
             method: 'POST'
           }
         },
