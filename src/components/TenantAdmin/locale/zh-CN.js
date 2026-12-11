@@ -9,6 +9,12 @@ const zhCN = {
   'tenantAdmin.aiAssistantPlaceholder': 'AI 助手入口已打开。具体对话能力随后接入。',
   'tenantAdmin.home': '首页',
   'tenantAdmin.myEmployeeProfile': '个人档案',
+  'tenantAdmin.leaderSyncEmpty': '该岗位暂无任职员工（或未关联账号），未同步账号负责人',
+  'tenantAdmin.leaderSyncAmbiguous': '该岗位有多名任职员工，未同步账号负责人，请先整理任职后再保存',
+  'tenantAdmin.leaderSyncOk': '已同步账号负责人',
+  'tenantAdmin.syncEmployeesAll': '同步全部员工档案',
+  'tenantAdmin.syncEmployeesDone': '同步完成：新建 {created}，关联 {linked}，无联系方式跳过 {noContact}，冲突 {conflict}',
+  'tenantAdmin.syncEmployeesFailed': '同步员工档案失败',
 
   'tenantAdmin.completeStepUpload': '添加职业信息',
   'tenantAdmin.completeStepReview': '核对信息',

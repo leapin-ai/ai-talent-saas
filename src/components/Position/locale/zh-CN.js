@@ -1,6 +1,8 @@
 const zhCN = {
   'position.name': '岗位',
+  'position.leader': '负责人',
   'position.department': '组织部门',
+  'position.suggestedRoles': '建议角色',
   'position.employeeCount': '人数',
   'position.status': '职位状态',
   'position.language': '语言',

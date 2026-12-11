@@ -505,6 +505,28 @@ const createServer = () => {
     })
   );
 
+  // 租户成员/组织/托管 snapshot 变更后防抖 reconcile 员工档案（幂等）
+  fastify.register(
+    require('fastify-plugin')(async fastify => {
+      fastify.addHook('onReady', () => {
+        if (!fastify.tenant?.onChange || !fastify[options.name]?.services?.employee?.reconcileEmployeesForTenant) {
+          return;
+        }
+        const { createEmployeeReconcileScheduler } = require('./libs/utils/employee-reconcile-scheduler');
+        const scheduler = createEmployeeReconcileScheduler({
+          reconcile: tenantId => fastify[options.name].services.employee.reconcileEmployeesForTenant(tenantId),
+          log: fastify.log
+        });
+        fastify.tenant.onChange(event => {
+          if (!event || !['member', 'org', 'snapshot'].includes(event.type)) {
+            return;
+          }
+          scheduler.schedule(event.tenantId);
+        });
+      });
+    })
+  );
+
   // MCP：须在 sequelize.sync 前注册以纳入模型；菜单依赖 getAdminSetting.mcpEnabled ← !!fastify.mcp
   fastify.register(
     require('fastify-plugin')(async fastify => {

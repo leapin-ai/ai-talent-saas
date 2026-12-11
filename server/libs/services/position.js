@@ -4,10 +4,12 @@ const { repairDevelopmentPlanItems } = require('../utils/llm-runner');
 const { resolveEmployeeTargetTasks, alignSkillsToTargetTasks } = require('../utils/employee-tasks');
 const { normalizeKeySkillGaps } = require('../utils/key-skill-gaps');
 const { deriveAiMixPercents } = require('../utils/role-ai-mix');
+const { climbOrgLeaderEmployees, buildLeaderLookupMaps } = require('../utils/resolve-org-leader-employees');
 
 module.exports = fp(async (fastify, options) => {
   const { models, services } = fastify[options.name];
   const { Op } = fastify.sequelize.Sequelize;
+  const tenantModels = () => fastify.tenant?.models;
 
   // 组织已删除/关闭时按「未设置部门」处理，不抛错
   const resolveTenantOrgId = async (authenticatePayload, tenantOrgId) => {
@@ -166,12 +168,32 @@ module.exports = fp(async (fastify, options) => {
         }
       }
     }
+    const prevOrgId = position.tenantOrgId != null && position.tenantOrgId !== '' ? String(position.tenantOrgId) : null;
     await position.update(nextData);
+    const nextOrgId =
+      nextData.tenantOrgId !== undefined
+        ? nextData.tenantOrgId != null && nextData.tenantOrgId !== ''
+          ? String(nextData.tenantOrgId)
+          : null
+        : prevOrgId;
+    if (prevOrgId && nextOrgId !== prevOrgId && services.orgLeaderPosition?.clearLeaderPositionRefs) {
+      // 岗位迁出原组织树：清掉仍指向本岗的 org.options.leaderPositionId（精确按 positionId）
+      await services.orgLeaderPosition.clearLeaderPositionRefs({
+        tenantId: authenticatePayload.tenantId,
+        positionId: position.id
+      });
+    }
     return position;
   };
 
   const remove = async (authenticatePayload, { id }) => {
     const position = await detail(authenticatePayload, { id });
+    if (services.orgLeaderPosition?.clearLeaderPositionRefs) {
+      await services.orgLeaderPosition.clearLeaderPositionRefs({
+        tenantId: authenticatePayload.tenantId,
+        positionId: position.id
+      });
+    }
     await position.destroy();
   };
 
@@ -359,6 +381,29 @@ module.exports = fp(async (fastify, options) => {
       });
     }
 
+    const orgById = new Map();
+    const orgModel = tenantModels()?.org;
+    if (orgModel) {
+      const orgs = await orgModel.findAll({
+        where: { tenantId },
+        attributes: ['id', 'parentId', 'leaderUserId', 'options']
+      });
+      orgs.forEach(org => {
+        const plain = org.toJSON ? org.toJSON() : org;
+        orgById.set(String(plain.id), {
+          id: String(plain.id),
+          parentId: plain.parentId != null && plain.parentId !== '' ? String(plain.parentId) : null,
+          leaderUserId: plain.leaderUserId != null && plain.leaderUserId !== '' ? String(plain.leaderUserId) : null,
+          options: plain.options && typeof plain.options === 'object' ? plain.options : {}
+        });
+      });
+    }
+    const activeEmployees = await models.employee.findAll({
+      where: { tenantId, status: { [Op.notIn]: ['RESIGN', 'RETIRE'] } },
+      attributes: ['id', 'name', 'nameEn', 'tenantUserId', 'options']
+    });
+    const leaderLookup = buildLeaderLookupMaps(activeEmployees.map(item => (item.toJSON ? item.toJSON() : item)));
+
     const pageData = rows.map(row => {
       const plain = row.toJSON ? row.toJSON() : row;
       const tenantOrgId = plain.tenantOrgId != null && plain.tenantOrgId !== '' && validOrgIdSet.has(String(plain.tenantOrgId)) ? plain.tenantOrgId : null;
@@ -368,6 +413,24 @@ module.exports = fp(async (fastify, options) => {
       const impactScore = hasResults
         ? normalizeImpactScore(plain.outlook?.impactScore ?? plain.outlook?.impact_score ?? plain.verdict?.impactScore ?? plain.verdict?.impact_score)
         : null;
+      let leaderName = '';
+      let leaderEmployeeId = null;
+      if (tenantOrgId) {
+        const climbed = climbOrgLeaderEmployees({
+          orgId: String(tenantOrgId),
+          orgById,
+          ctx: leaderLookup,
+          skipEmployeeId: null
+        });
+        if (climbed.employee) {
+          leaderName = climbed.employee.name || climbed.employee.nameEn || '';
+          leaderEmployeeId = climbed.employee.id != null ? String(climbed.employee.id) : null;
+        }
+      }
+      if (!leaderName) {
+        const options = plain.options && typeof plain.options === 'object' ? plain.options : {};
+        leaderName = options.managerName || options.manager || '';
+      }
       return Object.assign({}, plain, {
         tenantOrgId,
         employeeCount: employeeCountMap.get(String(plain.id)) || 0,
@@ -375,7 +438,9 @@ module.exports = fp(async (fastify, options) => {
         aiMix: hasResults ? deriveAiMix(plain.skill) : null,
         timeReleased,
         readiness,
-        impactScore
+        impactScore,
+        leaderName: leaderName || '',
+        leaderEmployeeId
       });
     });
 

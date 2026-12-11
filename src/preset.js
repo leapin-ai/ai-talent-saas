@@ -11,6 +11,8 @@ import { getApis } from '@components/Apis';
 import { enums as talentEnums } from '@components/EnumLoader';
 import ensureSlash from '@kne/ensure-slash';
 import TenantUserPlugin, { personalCard, getUserListColumns, enhanceUserData, getUserListActions } from '@components/TenantUserPlugin';
+import { OrgFormInner, OrgLeaderFormInner } from '@components/TenantUserPlugin/OrgFormPlugins';
+import getUserListBatchActions from '@components/TenantUserPlugin/getUserListBatchActions';
 import reactBoxCardPreset from './commons/reactBoxCardThemes';
 import { normalizeOidcClientLogout, setOidcClient } from './commons/oidcClient';
 import PageSpin from './commons/PageSpin';
@@ -81,7 +83,8 @@ export const globalInit = async () => {
         //url: 'http://localhost:3016',
         //tpl: '{{url}}',
         remote: 'components-admin',
-        defaultVersion: '1.1.172'
+        // 1.1.175：UserList batchActions（企微消息 + 宿主 getUserListBatchActions）；1.1.174 含 Org 插件
+        defaultVersion: '1.1.175'
       },
       'components-thirdparty': {
         ...registry,
@@ -243,12 +246,16 @@ export const globalInit = async () => {
       },
       tenantAdmin: {
         UserFormInner: TenantUserPlugin,
+        OrgFormInner,
+        OrgLeaderFormInner,
         getUserListColumns,
+        getUserListBatchActions,
         personalCard,
         enhanceUserData,
         getUserApis: ({ tenantId, apis }) => {
           const positionList = apis.talentSaas?.tenantAdmin?.position?.list;
           const positionCreate = apis.talentSaas?.tenantAdmin?.position?.create;
+          const positionDetail = apis.talentSaas?.tenantAdmin?.position?.detail || apis.talentSaas?.tenant?.position?.detail;
           const userList = apis.talentSaas?.tenantAdmin?.userList;
           const result = {};
           if (userList) {
@@ -264,6 +271,11 @@ export const globalInit = async () => {
           if (positionCreate) {
             result.positionCreate = Object.assign({}, positionCreate, {
               data: Object.assign({ tenantId }, positionCreate.data || {})
+            });
+          }
+          if (positionDetail) {
+            result.positionDetail = Object.assign({}, positionDetail, {
+              params: Object.assign({ tenantId }, positionDetail.params || {})
             });
           }
           return result;

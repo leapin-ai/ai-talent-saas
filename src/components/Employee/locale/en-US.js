@@ -7,6 +7,7 @@ const enUS = {
   'employee.nameEn': 'Name (English)',
   'employee.position': 'Role',
   'employee.department': 'Department',
+  'employee.managerName': 'Reports to',
   'employee.status': 'Status',
   'employee.gender': 'Gender',
   'employee.marital': 'Marital Status',

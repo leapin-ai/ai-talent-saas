@@ -381,6 +381,20 @@ const getApis = options => {
           unlinkTenantUser: {
             url: `${prefix}/tenant/employee/unlink-tenant-user`,
             method: 'POST'
+          },
+          autoLinkByContact: {
+            url: `${prefix}/tenant/employee/auto-link-by-contact`,
+            method: 'POST'
+          },
+          reconcileFromUsers: {
+            url: `${prefix}/tenant/employee/reconcile-from-users`,
+            method: 'POST'
+          }
+        },
+        org: {
+          setLeaderPosition: {
+            url: `${prefix}/tenant/org/set-leader-position`,
+            method: 'POST'
           }
         },
         resume: {

@@ -1,8 +1,9 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { Button } from 'antd';
 import { UploadOutlined } from '@ant-design/icons';
 import { createWithRemoteLoader } from '@kne/remote-loader';
 import { useIntl } from '@kne/react-intl';
+import { useLocation, useNavigate } from 'react-router-dom';
 import withLocale from './withLocale';
 import getColumns from './getColumns';
 import BaseFormInner from './EmployeeForm/BaseFormInner';
@@ -17,6 +18,21 @@ import useTablePaginationSearchParams from '../../commons/useTablePaginationSear
 const mapFilterValue = (value, getFilterValue, { withTalentAnalysis } = {}) => ({
   filter: Object.assign({}, getFilterValue(value), withTalentAnalysis ? { withTalentAnalysis: true } : {})
 });
+
+/** URL ?id= → InputFilterItem 受控值（{ label, value }）；受控 filter 时 TablePage 只把 URL 合进请求、不回写 Tag */
+const seedIdFilterFromSearch = search => {
+  const id = new URLSearchParams(search || '').get('id');
+  if (!id) {
+    return [];
+  }
+  return [
+    {
+      name: 'id',
+      label: 'ID',
+      value: { label: id, value: id }
+    }
+  ];
+};
 
 /** SuperSelect 筛选项认 {value,label}；组织/岗位接口多为 {id,name} */
 const toFilterSelectApi = api => {
@@ -63,6 +79,8 @@ const Employee = createWithRemoteLoader({
     const { InputFilterItem, SuperSelectFilterItem } = Filter.fields;
     const singleSelectInterceptor = Filter.filterInterceptors?.singleSelect || Filter.singleSelectInterceptor;
     const { formatMessage } = useIntl();
+    const location = useLocation();
+    const navigate = useNavigate();
     const paginationSearchParams = useTablePaginationSearchParams();
     const isMarket = listMode === 'market';
     // listMode=market 仅表示市场风格 UI；权限走通用员工（兼容旧市场码）
@@ -83,9 +101,33 @@ const Employee = createWithRemoteLoader({
     const allowShareActions = !isMarket && canShare;
     const [pageList, setPageList] = useState([]);
     const [listKey, setListKey] = useState(0);
+    const [filterValue, setFilterValue] = useState(() => seedIdFilterFromSearch(location.search));
     const [importOpen, setImportOpen] = useState(false);
     const { selectedRows, getRowSelection } = Table.useSelectedRow({ rowKey: 'id' });
     const openShareReport = useShareReport({ kind: 'employee', useFormModal, usePreset, getName: item => item.name || item.nameEn || '' });
+
+    /** 点击汇报对象：把对方员工 id 写入 ID 筛选项（不是按汇报对象字段筛）并 remount */
+    const onFilterByManagerId = useCallback(
+      ({ id }) => {
+        if (id == null || id === '') {
+          return;
+        }
+        const nextId = String(id);
+        // InputFilterItem 的 value 须为 { label, value }，Tag 只渲染 value.label
+        setFilterValue([
+          {
+            name: 'id',
+            label: 'ID',
+            value: { label: nextId, value: nextId }
+          }
+        ]);
+        const params = new URLSearchParams(location.search);
+        params.set('id', nextId);
+        navigate(`${location.pathname}?${params.toString()}`, { replace: true });
+        setListKey(key => key + 1);
+      },
+      [location.pathname, location.search, navigate]
+    );
 
     const orgFilterApi = useMemo(() => toFilterSelectApi(apis.orgList), [apis.orgList]);
     const positionFilterApi = useMemo(() => toFilterSelectApi(apis.positionList), [apis.positionList]);
@@ -104,6 +146,7 @@ const Employee = createWithRemoteLoader({
     });
 
     const peopleReadinessFilterList = [
+      { type: InputFilterItem, props: { name: 'id', label: 'ID' } },
       {
         type: SuperSelectFilterItem,
         props: Object.assign(
@@ -223,6 +266,7 @@ const Employee = createWithRemoteLoader({
             getColumns({
               onDetail,
               onPositionDetail,
+              onFilterByManagerId,
               formatMessage,
               withPeopleReadiness,
               listMode,
@@ -233,8 +277,10 @@ const Employee = createWithRemoteLoader({
           getFormInner={({ apis: formApis, action }) => <BaseFormInner apis={formApis} action={action} />}
           getActionList={getActionList}
           name="employee"
-          searchParamsValue={withPeopleReadiness ? undefined : [{ name: 'id', label: 'ID' }]}
+          searchParamsValue={[{ name: 'id', label: 'ID' }]}
           filter={{
+            value: filterValue,
+            onChange: setFilterValue,
             list: withPeopleReadiness ? peopleReadinessFilterList : defaultFilterList
           }}
           options={{

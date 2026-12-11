@@ -43,7 +43,30 @@ const resolvePositionMeta = (item, data = {}) => {
   return { positionName, departmentName: resolveDepartmentName(item, data) };
 };
 
-const getPeopleReadinessColumns = ({ onDetail, formatMessage, Avatar }) => {
+const renderManagerName = (item, onFilterByManagerId) => {
+  const name = item?.managerName;
+  const managerId = item?.managerEmployeeId;
+  if (!name) {
+    return '-';
+  }
+  if (!managerId || typeof onFilterByManagerId !== 'function') {
+    return name;
+  }
+  return (
+    <a
+      href={`#employee-${managerId}`}
+      onClick={e => {
+        e.preventDefault();
+        e.stopPropagation();
+        onFilterByManagerId({ id: String(managerId), name });
+      }}
+    >
+      {name}
+    </a>
+  );
+};
+
+const getPeopleReadinessColumns = ({ onDetail, onFilterByManagerId, formatMessage, Avatar }) => {
   return [
     {
       name: 'person',
@@ -81,13 +104,20 @@ const getPeopleReadinessColumns = ({ onDetail, formatMessage, Avatar }) => {
       type: 'other',
       width: 120,
       getValueOf: item => <ProgressTag item={item} />
+    },
+    {
+      name: 'managerName',
+      title: formatMessage({ id: 'employee.managerName' }),
+      type: 'other',
+      width: 140,
+      getValueOf: item => renderManagerName(item, onFilterByManagerId)
     }
   ];
 };
 
-const getColumns = ({ onDetail, onPositionDetail, addressRender, formatMessage, withPeopleReadiness, listMode, Avatar }) => {
+const getColumns = ({ onDetail, onPositionDetail, onFilterByManagerId, addressRender, formatMessage, withPeopleReadiness, listMode, Avatar }) => {
   if (withPeopleReadiness) {
-    return getPeopleReadinessColumns({ onDetail, formatMessage, Avatar });
+    return getPeopleReadinessColumns({ onDetail, onFilterByManagerId, formatMessage, Avatar });
   }
 
   const isMarket = listMode === 'market';
@@ -124,6 +154,12 @@ const getColumns = ({ onDetail, onPositionDetail, addressRender, formatMessage, 
         const position = data.positionEnums?.find(target => String(target.value) === String(positionId));
         return position?.description || item.options?.position?.name || null;
       }
+    },
+    {
+      name: 'managerName',
+      title: formatMessage({ id: 'employee.managerName' }),
+      type: 'other',
+      getValueOf: item => renderManagerName(item, onFilterByManagerId)
     },
     {
       name: 'status',

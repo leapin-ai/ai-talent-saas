@@ -1,6 +1,8 @@
 const enUS = {
   'position.name': 'Role',
+  'position.leader': 'Leader',
   'position.department': 'Function',
+  'position.suggestedRoles': 'Suggested roles',
   'position.employeeCount': 'People in Role',
   'position.status': 'Job Status',
   'position.language': 'Language',

@@ -1,4 +1,5 @@
 import PayDetails from '@kne/pay-details';
+import SuggestedRolesField from './SuggestedRolesField';
 
 export const buildDetailsFields = ({ FormInfo, apis, formatMessage, mobile, required = true, orgInterceptor = true }) => {
   const { Select, AddressSelect, FunctionSelect, SuperSelectTree } = FormInfo.fields;
@@ -17,6 +18,7 @@ export const buildDetailsFields = ({ FormInfo, apis, formatMessage, mobile, requ
       {...(orgInterceptor ? { interceptor: 'object-output-value' } : {})}
       rule={orgRule}
     />,
+    <SuggestedRolesField key="suggestedRoles" />,
     <Select
       key="language"
       name="language"

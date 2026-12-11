@@ -8,6 +8,12 @@ const enUS = {
   'tenantAdmin.aiAssistant': 'AI Assistant',
   'tenantAdmin.aiAssistantPlaceholder': 'AI Assistant is available. Conversation will be connected later.',
   'tenantAdmin.home': 'Home',
+  'tenantAdmin.leaderSyncEmpty': 'No holder (or no linked account) on this position; account leader was not synced',
+  'tenantAdmin.leaderSyncAmbiguous': 'Multiple holders on this position; account leader was not synced',
+  'tenantAdmin.leaderSyncOk': 'Account leader synced',
+  'tenantAdmin.syncEmployeesAll': 'Sync all employee profiles',
+  'tenantAdmin.syncEmployeesDone': 'Sync done: created {created}, linked {linked}, skipped no-contact {noContact}, conflicts {conflict}',
+  'tenantAdmin.syncEmployeesFailed': 'Failed to sync employee profiles',
   'tenantAdmin.myEmployeeProfile': 'Personal Profile',
 
   'tenantAdmin.completeStepUpload': 'Add Career Information',
