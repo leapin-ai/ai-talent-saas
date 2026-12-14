@@ -62,6 +62,7 @@ module.exports = fp(async (fastify, options) => {
     {
       onRequest: [authenticate.user],
       schema: {
+        'x-mcp-deny': true,
         summary: '解析加入租户邀请（含岗位列表）',
         body: {
           type: 'object',
