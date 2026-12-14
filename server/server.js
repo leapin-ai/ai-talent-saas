@@ -549,11 +549,6 @@ const createServer = () => {
         })
         // 额外 OpenAPI（如 app-manager 联邦文档）在启动成功后：fastify.mcp.injectOpenApi(doc)
       });
-      require('./libs/utils/mcp-admin-keys').registerMcpAdminKeys(fastify, {
-        prefix: options.prefix,
-        authenticate: [fastify.account.authenticate.user, fastify.account.authenticate.admin],
-        getUserModel: () => fastify.account.models.user
-      });
     })
   );
 
