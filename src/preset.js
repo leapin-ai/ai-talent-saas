@@ -9,6 +9,7 @@ import loadable from '@loadable/component';
 import { getApis } from '@components/Apis';
 import { enums as talentEnums } from '@components/EnumLoader';
 import ensureSlash from '@kne/ensure-slash';
+import cloudUpload from '@kne/cloud-upload';
 import TenantUserPlugin, { personalCard, getUserListColumns, enhanceUserData, getUserListActions } from '@components/TenantUserPlugin';
 import { OrgFormInner, OrgLeaderFormInner } from '@components/TenantUserPlugin/OrgFormPlugins';
 import getUserListBatchActions from '@components/TenantUserPlugin/getUserListBatchActions';
@@ -191,6 +192,43 @@ export const globalInit = async () => {
   const resolvedApiOrigin = String(baseApiUrl || (typeof window !== 'undefined' ? window.location.origin : '')).replace(/\/+$/, '');
   const apiUrl = resolvedApiOrigin ? `${resolvedApiOrigin}/api/v1` : '/api/v1';
 
+  const uploadByForm = ({ file, path }) =>
+    ajax.postForm({
+      url: '/api/v1/static/upload',
+      params: path ? { path } : undefined,
+      data: { file }
+    });
+
+  const uploadByCloud = ({ file, path, type, namespace, language, onProgress }) =>
+    cloudUpload({
+      file,
+      path,
+      type,
+      namespace,
+      language,
+      onProgress,
+      prepare: async payload => {
+        const response = await ajax({
+          url: '/api/v1/static/upload-direct/prepare',
+          method: 'POST',
+          data: payload
+        });
+        const body = response && response.data;
+        if (!body || body.code !== 0) {
+          throw new Error((body && body.msg) || '签发上传失败');
+        }
+        return body.data;
+      },
+      complete: payload =>
+        ajax({
+          url: '/api/v1/static/upload-direct/complete',
+          method: 'POST',
+          data: payload
+        })
+    });
+
+  const uploadFile = process.env.NODE_ENV === 'development' ? uploadByForm : uploadByCloud;
+
   return {
     ajax,
     apiUrl,
@@ -290,27 +328,15 @@ export const globalInit = async () => {
           paramsType: 'urlParams',
           ignoreSuccessState: true
         },
-        uploadForEditor: ({ file, path }) => {
-          return ajax
-            .postForm({
-              url: `/api/v1/static/upload`,
-              params: path ? { path } : undefined,
-              data: { file }
-            })
-            .then(response => {
-              if (response.data.code === 0) {
-                response.data.data = `${ensureSlash(baseApiUrl)}/api/v1/static/file-id/${response.data.data.id}`;
-              }
-              return response;
-            });
-        },
-        upload: ({ file, path }) => {
-          return ajax.postForm({
-            url: `/api/v1/static/upload`,
-            params: path ? { path } : undefined,
-            data: { file }
+        uploadForEditor: options => {
+          return uploadFile(options).then(response => {
+            if (response.data.code === 0) {
+              response.data.data = `${ensureSlash(baseApiUrl)}/api/v1/static/file-id/${response.data.data.id}`;
+            }
+            return response;
           });
-        }
+        },
+        upload: options => uploadFile(options)
       }
     }),
     themeToken: {
