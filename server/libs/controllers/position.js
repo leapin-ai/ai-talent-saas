@@ -802,6 +802,7 @@ module.exports = fp(async (fastify, options) => {
     {
       onRequest: [authenticate.user, tenantAuthenticate.tenantUser],
       schema: {
+        'x-mcp-scenarios': ['岗位管理'],
         summary: '总览优先行动：按 workforce_strategy.score 降序取最高 N 条',
         query: {
           type: 'object',
@@ -1100,6 +1101,7 @@ module.exports = fp(async (fastify, options) => {
     {
       onRequest: [authenticate.user, tenantAuthenticate.tenantUser],
       schema: {
+        'x-mcp-scenarios': ['岗位管理'],
         summary: '岗位相似度边列表（组织重设计）',
         query: {
           type: 'object',
@@ -1148,6 +1150,7 @@ module.exports = fp(async (fastify, options) => {
     {
       onRequest: [authenticate.user, authenticate.admin],
       schema: {
+        'x-mcp-scenarios': ['平台超管'],
         summary: '注入岗位 readiness：任务、岗位展望、行动组合、技能变化、差距建议、个人就绪度与行动计划',
         body: {
           type: 'object',

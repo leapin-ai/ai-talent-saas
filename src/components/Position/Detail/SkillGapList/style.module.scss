@@ -1,0 +1,118 @@
+.title {
+  margin: 0 0 8px;
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 600;
+  color: #0f172a;
+}
+
+/* 最大技能缺口：名称 + 档位标签；0–5 分段条（实心=当前，浅色=距要求的差距）+ 分数；说明一行 */
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.item {
+  --band: #{#64748b};
+  min-width: 0;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--border-color, #e2e8f0) 28%, #fff);
+
+  &.band-not_yet {
+    --band: #c2571c;
+  }
+  &.band-emerging {
+    --band: #9a7300;
+  }
+  &.band-developing {
+    --band: var(--primary-color, #4183f0);
+  }
+  &.band-ready {
+    --band: #23805a;
+  }
+}
+
+.top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.name {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 600;
+  color: #0f172a;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.band {
+  flex: none;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--band) 12%, #fff);
+  color: color-mix(in srgb, var(--band) 85%, #000);
+  font-size: 12px;
+  line-height: 20px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.meter {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.segs {
+  flex: 1 1 auto;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 3px;
+}
+
+.seg {
+  height: 6px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--border-color, #e2e8f0) 80%, #fff);
+
+  &.is-on {
+    background: var(--band);
+  }
+
+  &.is-gap {
+    background: color-mix(in srgb, var(--band) 22%, #fff);
+  }
+}
+
+.score {
+  flex: none;
+  min-width: 40px;
+  text-align: right;
+  font-size: 12px;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+  color: #64748b;
+}
+
+.desc {
+  margin: 6px 0 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: #64748b;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}

@@ -1,0 +1,64 @@
+@use '~@kne/responsive-utils/scss' as resp;
+
+.section {
+  padding: 12px 16px 16px;
+  border: 1px solid var(--border-color, #e5e7eb);
+  border-radius: 8px;
+  background: var(--bg-color-light, #fafafa);
+}
+
+.sectionHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border-color, #e5e7eb);
+}
+
+.sectionTitle {
+  color: var(--font-color, #111827);
+  font-weight: 600;
+  font-size: 14px;
+  line-height: 22px;
+}
+
+.sectionHint {
+  margin-top: 2px;
+  color: var(--font-color-secondary, rgba(17, 24, 39, 0.6));
+  font-size: 12px;
+  line-height: 20px;
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px 16px;
+}
+
+.fieldLabel {
+  margin-bottom: 4px;
+  color: var(--font-color, #111827);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.previewHead {
+  margin-bottom: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border-color, #e5e7eb);
+  color: var(--font-color, #111827);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+@include resp.mobile-container {
+  .sectionHead {
+    flex-direction: column;
+  }
+
+  .fields {
+    grid-template-columns: 1fr;
+  }
+}

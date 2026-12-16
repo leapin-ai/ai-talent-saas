@@ -143,6 +143,7 @@ module.exports = fp(async (fastify, options) => {
     {
       onRequest,
       schema: {
+        'x-mcp-scenarios': ['人才盘点'],
         summary: '人才盘点-项目报告页引导（项目详情 + AI 面试远程组件地址）',
         query: idQuery
       }
@@ -157,6 +158,7 @@ module.exports = fp(async (fastify, options) => {
     url: `${base}/ai-interview/proxy/*`,
     onRequest,
     schema: {
+      'x-mcp-scenarios': ['人才盘点'],
       summary: '人才盘点-AI 面试嵌入组件请求签名转发（仅限 open-api/client）'
     },
     handler: async (request, reply) => {
@@ -215,7 +217,7 @@ module.exports = fp(async (fastify, options) => {
     }
   );
 
-  fastify.get(`${base}/digital/list`, { onRequest, schema: { summary: '人才盘点-可选数字人列表' } }, async request => {
+  fastify.get(`${base}/digital/list`, { onRequest, schema: { 'x-mcp-scenarios': ['人才盘点'], summary: '人才盘点-可选数字人列表' } }, async request => {
     return services.talentReview.digitalList({ tenantId: tenantIdOf(request) });
   });
 
@@ -318,6 +320,7 @@ module.exports = fp(async (fastify, options) => {
     {
       onRequest,
       schema: {
+        'x-mcp-scenarios': ['人才盘点'],
         summary: '人才盘点-删除参与人（仅未开始项目；支持批量 memberIds）',
         body: {
           type: 'object',
@@ -369,6 +372,7 @@ module.exports = fp(async (fastify, options) => {
     {
       onRequest,
       schema: {
+        'x-mcp-scenarios': ['人才盘点'],
         summary: '人才盘点-预览绩效 Excel（不落库）',
         body: performancePreviewBody
       }
@@ -383,6 +387,7 @@ module.exports = fp(async (fastify, options) => {
     {
       onRequest,
       schema: {
+        'x-mcp-scenarios': ['人才盘点'],
         summary: '人才盘点-导入绩效 Excel',
         body: performanceFileBody
       }
@@ -418,6 +423,7 @@ module.exports = fp(async (fastify, options) => {
     {
       onRequest,
       schema: {
+        'x-mcp-scenarios': ['人才盘点'],
         summary: '人才盘点-项目已导入绩效列表',
         query: idQuery
       }
@@ -432,6 +438,7 @@ module.exports = fp(async (fastify, options) => {
     {
       onRequest,
       schema: {
+        'x-mcp-scenarios': ['人才盘点'],
         summary: '人才盘点-单人修改绩效',
         body: {
           type: 'object',

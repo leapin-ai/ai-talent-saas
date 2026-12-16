@@ -526,6 +526,42 @@ const getApis = options => {
             method: 'GET'
           }
         }
+      },
+      platformAdmin: {
+        trainingPlanRef: {
+          list: {
+            url: `${prefix}/admin/training-plan-ref/list`,
+            method: 'GET'
+          },
+          tags: {
+            url: `${prefix}/admin/training-plan-ref/tags`,
+            method: 'GET'
+          },
+          detail: {
+            url: `${prefix}/admin/training-plan-ref/detail`,
+            method: 'GET'
+          },
+          create: {
+            url: `${prefix}/admin/training-plan-ref/create`,
+            method: 'POST'
+          },
+          save: {
+            url: `${prefix}/admin/training-plan-ref/save`,
+            method: 'POST'
+          },
+          remove: {
+            url: `${prefix}/admin/training-plan-ref/remove`,
+            method: 'POST'
+          },
+          importPreview: {
+            url: `${prefix}/admin/training-plan-ref/import-preview`,
+            method: 'POST'
+          },
+          importBatch: {
+            url: `${prefix}/admin/training-plan-ref/import-batch`,
+            method: 'POST'
+          }
+        }
       }
     }
   };

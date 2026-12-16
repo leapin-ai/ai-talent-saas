@@ -3,13 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import { Card, CARD_THEME } from '@kne/system-layout';
 import { useIntl } from '@kne/react-intl';
 import withLocale from '../withLocale';
-import {
-  assignTalentActionBucket,
-  buildTalentActionMixBuckets,
-  displayPersonName,
-  personInitials,
-  TALENT_ACTION_MIX_KEYS
-} from './talentActionMix';
+import { assignTalentActionBucket, buildTalentActionMixBuckets, displayPersonName, personInitials, TALENT_ACTION_MIX_KEYS } from './talentActionMix';
+import SkillGapList from './SkillGapList';
 import style from './RoleTalentActions.module.scss';
 
 /** Action Mix 策略卡顺序 */
@@ -78,32 +73,6 @@ const avatarGlyph = name => {
   return /[A-Za-z]/.test(ch) ? ch.toUpperCase() : ch;
 };
 
-const SEG_LEVELS = [1, 2, 3, 4];
-
-/** 与员工页 TalentSkillAnalysis HaloMaxGaps 同口径 */
-const toSegLevel = value => {
-  const n = Number(value);
-  if (!Number.isFinite(n) || n <= 0) {
-    return 0;
-  }
-  return Math.min(4, Math.max(0, Math.round(n)));
-};
-
-const gapBandOf = (current, required) => {
-  const cur = Number(current) || 0;
-  const req = Number(required) || 0;
-  if (cur <= 0) {
-    return 'not_yet';
-  }
-  if (req - cur >= 2) {
-    return 'emerging';
-  }
-  if (req > cur) {
-    return 'developing';
-  }
-  return 'ready';
-};
-
 /**
  * 岗位报告 Talent Actions：对照 draft rolehub talent tab 还原
  * Action Mix + 结果与行动（名单 / 推荐摘要 / 行动计划三列）
@@ -165,9 +134,7 @@ const RoleTalentActions = withLocale(({ people = [], actionMix = null, baseUrl =
           key: type,
           count,
           empty,
-          title: empty
-            ? formatMessage({ id: 'position.actionMix.strategyEmptyTitle' })
-            : traitsTitle || formatMessage({ id: `position.actionMix.${type}Desc` }),
+          title: empty ? formatMessage({ id: 'position.actionMix.strategyEmptyTitle' }) : traitsTitle || formatMessage({ id: `position.actionMix.${type}Desc` }),
           detail: empty ? formatMessage({ id: 'position.actionMix.strategyEmptyDetail' }) : traitsDetail,
           cta: formatMessage({ id: `position.actionMix.cta.${type}` })
         };
@@ -204,13 +171,7 @@ const RoleTalentActions = withLocale(({ people = [], actionMix = null, baseUrl =
   const selected = rows.find(item => item.id === selectedId) || rows[0] || null;
   const selectedBucket = selected ? assignTalentActionBucket(selected) : null;
   // 与员工页能力现状卡一致：优先 priorityGaps（含 current/required），否则 keySkillGaps
-  const selectedGaps = (
-    Array.isArray(selected?.priorityGaps) && selected.priorityGaps.length
-      ? selected.priorityGaps
-      : Array.isArray(selected?.keySkillGaps)
-        ? selected.keySkillGaps
-        : []
-  ).slice(0, 3);
+  const selectedGaps = (Array.isArray(selected?.priorityGaps) && selected.priorityGaps.length ? selected.priorityGaps : Array.isArray(selected?.keySkillGaps) ? selected.keySkillGaps : []).slice(0, 3);
 
   const toggleFilter = next => {
     setFilter(prev => (prev === next ? 'all' : next));
@@ -247,65 +208,53 @@ const RoleTalentActions = withLocale(({ people = [], actionMix = null, baseUrl =
             return <span key={bucket.key} className={`${style['mix-seg']} ${style[`is-${bucket.key}`]}`} style={{ width: `${Math.max(widthPct, bucket.count ? 8 : 0)}%` }} />;
           })}
         </div>
-        <div className={style['mix-tiles']}>
+        <div className={style['mix-cards']}>
           {buckets.map(bucket => {
-            const shown = bucket.people.slice(0, 3);
-            const hasMore = bucket.people.length > 3;
-            const isFilterable = MIX_FILTER_KEYS.includes(bucket.key);
+            const card = strategyCards.find(item => item.key === bucket.key);
+            const isFilterable = !!card;
             const isActive = isFilterable && filter === bucket.key;
+            const shown = bucket.people.slice(0, 3);
+            const moreCount = bucket.people.length - shown.length;
+            const interactive = isFilterable
+              ? {
+                  role: 'button',
+                  tabIndex: 0,
+                  'aria-pressed': isActive,
+                  onClick: () => toggleFilter(bucket.key),
+                  onKeyDown: event => {
+                    if (event.key !== 'Enter' && event.key !== ' ') {
+                      return;
+                    }
+                    event.preventDefault();
+                    toggleFilter(bucket.key);
+                  }
+                }
+              : {};
             return (
-              <button
-                key={bucket.key}
-                type="button"
-                className={`${style['mix-tile']} ${style[`is-${bucket.key}`]}${isActive ? ` ${style['is-active']}` : ''}${isFilterable ? ` ${style['is-filterable']}` : ''}`}
-                onClick={isFilterable ? () => toggleFilter(bucket.key) : undefined}
-                aria-pressed={isFilterable ? isActive : undefined}
-              >
-                {shown.length ? (
-                  <div className={style['mix-avatars']} aria-hidden="true">
-                    {hasMore ? <span className={`${style['mix-avatar']} ${style['is-more']}`}>…</span> : null}
-                    {[...shown].reverse().map(person => (
-                      <span key={person.id || person.name} className={style['mix-avatar']}>
-                        {personInitials(person.name)}
-                      </span>
-                    ))}
-                  </div>
-                ) : null}
-                <div className={style['mix-count']}>{bucket.count}</div>
+              <div key={bucket.key} className={`${style['mix-card']} ${style[`is-${bucket.key}`]}${isFilterable ? ` ${style['is-filterable']}` : ''}${isActive ? ` ${style['is-active']}` : ''}`} {...interactive}>
+                <div className={style['mix-head']}>
+                  <span className={style['mix-count']}>{bucket.count}</span>
+                  {shown.length ? (
+                    <span className={style['mix-avatars']} aria-hidden="true">
+                      {shown.map(person => (
+                        <span key={person.id || person.name} className={style['mix-avatar']}>
+                          {personInitials(person.name)}
+                        </span>
+                      ))}
+                      {moreCount > 0 ? <span className={`${style['mix-avatar']} ${style['is-more']}`}>+{moreCount}</span> : null}
+                    </span>
+                  ) : null}
+                </div>
                 <div className={style['mix-label']}>{formatMessage({ id: `position.actionMix.${bucket.key}` })}</div>
                 <p className={style['mix-desc']}>{formatMessage({ id: `position.actionMix.${bucket.key}Desc` })}</p>
-              </button>
-            );
-          })}
-        </div>
-        <div className={style.strategies}>
-          {strategyCards.map(card => {
-            const isActive = filter === card.key;
-            return (
-              <article
-                key={card.key}
-                className={`${style.strategy}${isActive ? ` ${style['is-active']}` : ''}${card.empty ? ` ${style['is-empty']}` : ''}`}
-                role="button"
-                tabIndex={0}
-                aria-pressed={isActive}
-                aria-disabled={card.empty || undefined}
-                onClick={() => toggleFilter(card.key)}
-                onKeyDown={event => {
-                  if (event.key !== 'Enter' && event.key !== ' ') {
-                    return;
-                  }
-                  event.preventDefault();
-                  toggleFilter(card.key);
-                }}
-              >
-                <div className={style['strategy-top']}>
-                  <div className={style['strategy-action']}>{formatMessage({ id: `position.actionMix.${card.key}` })}</div>
-                  <span className={style['strategy-count']}>{formatMessage({ id: 'position.actionMix.peopleCount' }, { count: card.count })}</span>
-                </div>
-                <div className={style['strategy-title']}>{card.title}</div>
-                {card.detail ? <p className={style['strategy-detail']}>{card.detail}</p> : null}
-                {card.empty ? null : <span className={style['strategy-cta']}>{card.cta}</span>}
-              </article>
+                {card ? (
+                  <div className={`${style['mix-strategy']}${card.empty ? ` ${style['is-empty']}` : ''}`}>
+                    <div className={style['mix-strategy-title']}>{card.title}</div>
+                    {card.detail ? <p className={style['mix-strategy-detail']}>{card.detail}</p> : null}
+                    {card.empty ? null : <span className={style['mix-cta']}>{card.cta}</span>}
+                  </div>
+                ) : null}
+              </div>
             );
           })}
         </div>
@@ -317,13 +266,7 @@ const RoleTalentActions = withLocale(({ people = [], actionMix = null, baseUrl =
             <div className={style.toolbar}>
               <div className={style.filters} role="group" aria-label={formatMessage({ id: 'position.talentActions.actionMixTitle' })}>
                 {RESULT_FILTER_KEYS.map(key => (
-                  <button
-                    key={key}
-                    type="button"
-                    className={`${style.filter} ${style[`is-${key}`]}${filter === key ? ` ${style['is-active']}` : ''}`}
-                    aria-pressed={filter === key}
-                    onClick={() => toggleFilter(key)}
-                  >
+                  <button key={key} type="button" className={`${style.filter} ${style[`is-${key}`]}${filter === key ? ` ${style['is-active']}` : ''}`} aria-pressed={filter === key} onClick={() => toggleFilter(key)}>
                     {formatMessage({ id: `position.actionMix.${key}` })}
                     <span className={style['filter-count']}>{filterCounts[key]}</span>
                   </button>
@@ -341,76 +284,87 @@ const RoleTalentActions = withLocale(({ people = [], actionMix = null, baseUrl =
                 aria-label={formatMessage({ id: 'position.talentActions.searchPlaceholder' })}
               />
             </div>
-            <div className={style['table-wrap']}>
-              <table className={style.table}>
-                <thead>
-                  <tr>
-                    <th>{formatMessage({ id: 'position.talentActions.colPerson' })}</th>
-                    <th title={formatMessage({ id: 'position.talentActions.colAlignment' })}>{formatMessage({ id: 'position.talentActions.colAlignmentShort' })}</th>
-                    <th title={formatMessage({ id: 'position.talentActions.colProfile' })}>{formatMessage({ id: 'position.talentActions.colProfileShort' })}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.length ? (
-                    rows.map(person => {
-                      const bucket = assignTalentActionBucket(person);
-                      const isSelected = selected?.id === person.id;
-                      return (
-                        <tr
-                          key={person.id}
-                          className={isSelected ? style['is-selected'] : undefined}
-                          tabIndex={0}
-                          aria-selected={isSelected}
-                          onClick={() => setSelectedId(person.id)}
-                          onKeyDown={event => {
-                            if (event.key !== 'Enter' && event.key !== ' ') {
-                              return;
-                            }
-                            event.preventDefault();
-                            setSelectedId(person.id);
-                          }}
-                        >
-                          <td>
-                            <div className={style.person}>
-                              <span className={style.avatar}>{avatarGlyph(person.name)}</span>
-                              <span className={style['person-meta']}>
-                                <span className={style['person-name']}>{person.name || '—'}</span>
-                                <span className={`${style.chip} ${style[`is-${bucket}`]}`}>{formatMessage({ id: `position.actionMix.${bucket}` })}</span>
-                              </span>
-                            </div>
-                          </td>
-                          <td className={style.metric}>{person.readiness == null ? '—' : `${person.readiness}%`}</td>
-                          <td className={style.metric}>{person.profileCompletion == null ? '—' : `${Math.round(Number(person.profileCompletion))}%`}</td>
-                        </tr>
-                      );
-                    })
-                  ) : (
-                    <tr className={style['is-empty']}>
-                      <td colSpan={3}>
-                        <div className={style['list-empty']}>
-                          {formatMessage({
-                            id: list.length && (filter !== 'all' || query.trim()) ? 'position.talentActions.emptyFilter' : 'position.talentActions.emptyPerson'
-                          })}
-                        </div>
-                      </td>
+            <div className={style.list}>
+              <div className={style['table-head']}>
+                <table className={style.table}>
+                  <thead>
+                    <tr>
+                      <th>{formatMessage({ id: 'position.talentActions.colPerson' })}</th>
+                      <th title={formatMessage({ id: 'position.talentActions.colAlignment' })}>{formatMessage({ id: 'position.talentActions.colAlignmentShort' })}</th>
+                      <th title={formatMessage({ id: 'position.talentActions.colProfile' })}>{formatMessage({ id: 'position.talentActions.colProfileShort' })}</th>
                     </tr>
-                  )}
-                </tbody>
-              </table>
+                  </thead>
+                </table>
+              </div>
+              <div className={style['table-wrap']}>
+                <table className={style.table}>
+                  <tbody>
+                    {rows.length ? (
+                      rows.map(person => {
+                        const bucket = assignTalentActionBucket(person);
+                        const isSelected = selected?.id === person.id;
+                        return (
+                          <tr
+                            key={person.id}
+                            className={isSelected ? style['is-selected'] : undefined}
+                            tabIndex={0}
+                            aria-selected={isSelected}
+                            onClick={() => setSelectedId(person.id)}
+                            onKeyDown={event => {
+                              if (event.key !== 'Enter' && event.key !== ' ') {
+                                return;
+                              }
+                              event.preventDefault();
+                              setSelectedId(person.id);
+                            }}
+                          >
+                            <td>
+                              <div className={style.person}>
+                                <span className={style.avatar}>{avatarGlyph(person.name)}</span>
+                                <span className={style['person-meta']}>
+                                  <span className={style['person-name']}>{person.name || '—'}</span>
+                                  <span className={`${style.chip} ${style[`is-${bucket}`]}`}>{formatMessage({ id: `position.actionMix.${bucket}` })}</span>
+                                </span>
+                              </div>
+                            </td>
+                            <td className={style.metric}>{person.readiness == null ? '—' : `${person.readiness}%`}</td>
+                            <td className={style.metric}>{person.profileCompletion == null ? '—' : `${Math.round(Number(person.profileCompletion))}%`}</td>
+                          </tr>
+                        );
+                      })
+                    ) : (
+                      <tr className={style['is-empty']}>
+                        <td colSpan={3}>
+                          <div className={style['list-empty']}>
+                            {formatMessage({
+                              id: list.length && (filter !== 'all' || query.trim()) ? 'position.talentActions.emptyFilter' : 'position.talentActions.emptyPerson'
+                            })}
+                          </div>
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
             </div>
           </div>
 
-          <aside className={style.profile}>
+          <div className={style.detail}>
             {!selected ? (
               <div className={style['detail-empty']}>{formatMessage({ id: 'position.talentActions.emptyPerson' })}</div>
             ) : (
-              <div className={style.card}>
-                <div className={style['profile-head']}>
-                  <div className={style['profile-identity']}>
-                    <span className={style['profile-avatar']} aria-hidden="true">
-                      {avatarGlyph(selected.name)}
-                    </span>
-                    <div className={style['profile-name']}>{selected.name || '—'}</div>
+              <>
+                <div className={style['detail-head']}>
+                  <span className={style['detail-avatar']} aria-hidden="true">
+                    {avatarGlyph(selected.name)}
+                  </span>
+                  <div className={style['detail-id']}>
+                    <div className={style['detail-name']}>{selected.name || '—'}</div>
+                    <div className={style.rec}>
+                      <span>{formatMessage({ id: 'position.talentActions.recommended' })}</span>
+                      <span className={`${style.chip} ${style[`is-${selectedBucket}`]}`}>{formatMessage({ id: `position.actionMix.${selectedBucket}` })}</span>
+                      {selectedBucket !== 'assess_further' ? <span>{formatMessage({ id: `position.actionMix.${selectedBucket}Desc` })}</span> : null}
+                    </div>
                   </div>
                   <button
                     type="button"
@@ -429,84 +383,45 @@ const RoleTalentActions = withLocale(({ people = [], actionMix = null, baseUrl =
                     </span>
                   </button>
                 </div>
-                <div className={style['card-stack']}>
-                  <div className={`${style.block} ${style.rec} ${style[`is-${selectedBucket}`]}`}>
-                    <span className={style['rec-kicker']}>{formatMessage({ id: 'position.talentActions.recommended' })}</span>
-                    <strong className={style['rec-title']}>{formatMessage({ id: `position.actionMix.${selectedBucket}` })}</strong>
-                    {selectedBucket !== 'assess_further' ? <span className={style['rec-desc']}>{formatMessage({ id: `position.actionMix.${selectedBucket}Desc` })}</span> : null}
+                <div className={style['detail-body']}>
+                  <div className={style.profile}>
+                    <div>
+                      <h3 className={style['block-title']}>{formatMessage({ id: 'position.talentActions.summaryTitle' })}</h3>
+                      <p className={`${style['summary-body']}${selected.summary ? '' : ` ${style['is-empty']}`}`}>{selected.summary || formatMessage({ id: 'position.talentActions.emptySummary' })}</p>
+                    </div>
+                    <SkillGapList gaps={selectedGaps} />
                   </div>
-                  <div className={`${style.block} ${style['summary-block']}`}>
-                    <h4 className={style['block-title']}>{formatMessage({ id: 'position.talentActions.summaryTitle' })}</h4>
-                    <p className={`${style['summary-body']}${selected.summary ? '' : ` ${style['is-empty']}`}`}>
-                      {selected.summary || formatMessage({ id: 'position.talentActions.emptySummary' })}
-                    </p>
-                  </div>
-                  {selectedGaps.length ? (
-                    <div className={style.gaps}>
-                      <h3 className={style['gaps-title']}>{formatMessage({ id: 'position.talentSkillMaxGaps' })}</h3>
-                      <ul className={style['gaps-list']}>
-                        {selectedGaps.map((gap, index) => {
-                          const title = gap.name || gap.title || '';
-                          const current = toSegLevel(gap.current);
-                          const target = Math.max(current, toSegLevel(gap.required) || 4);
-                          const band = gapBandOf(gap.current, gap.required);
+                  <div className={style.plan}>
+                    <h3 className={style['block-title']}>{formatMessage({ id: 'position.talentActions.planTitle' })}</h3>
+                    {selected.recommendedActions?.length ? (
+                      <ol className={style['plan-list']}>
+                        {selected.recommendedActions.map((step, index) => {
+                          const stepType = normalizeChip(step.type);
                           return (
-                            <li key={`${gap.rank}-${title}-${index}`} className={`${style['gap-item']} ${style[`band-${band}`] || ''}`}>
-                              <div className={style['gap-top']}>
-                                <span className={style['gap-name']} title={title}>
-                                  {title}
-                                </span>
-                                <span className={style['gap-band']}>{formatMessage({ id: `position.talentSkillGapBand.${band}` })}</span>
-                              </div>
-                              <div className={style['gap-segs']} aria-label={`${current} / ${target}`}>
-                                {SEG_LEVELS.map(level => {
-                                  const on = level <= current;
-                                  const isTarget = level === target;
-                                  return <span key={level} className={`${style['gap-seg']} ${on ? style['is-on'] : ''} ${isTarget ? style['is-target'] : ''}`} />;
-                                })}
+                            <li key={`${step.type}-${step.rank || index}`} className={style['plan-step']}>
+                              <span className={style['plan-index']} aria-hidden="true">
+                                {index + 1}
+                              </span>
+                              <div className={style['plan-step-body']}>
+                                <div className={`${style['plan-step-type']} ${style[`is-${stepType}`] || ''}`}>
+                                  {TALENT_ACTION_MIX_KEYS.includes(stepType) ? formatMessage({ id: `position.actionMix.${stepType}` }) : step.type || stepType}
+                                </div>
+                                <div className={style['plan-step-title']}>{step.title || '—'}</div>
+                                {step.summary ? <p className={style['plan-step-text']}>{step.summary}</p> : null}
+                                {step.cta ? <span className={style['plan-step-cta']}>{step.cta}</span> : null}
                               </div>
                             </li>
                           );
                         })}
-                      </ul>
-                    </div>
-                  ) : null}
+                      </ol>
+                    ) : (
+                      <p className={style['summary-body']}>{formatMessage({ id: 'position.talentActions.emptyPlan' })}</p>
+                    )}
+                  </div>
                 </div>
-              </div>
-            )}
-          </aside>
-
-          <aside className={style.plan}>
-            {!selected ? null : (
-              <>
-                <div className={style['plan-head']}>
-                  <h3 className={style['plan-title']}>{formatMessage({ id: 'position.talentActions.planTitle' })}</h3>
-                </div>
-                {selected.recommendedActions?.length ? (
-                  <ol className={style['plan-list']}>
-                    {selected.recommendedActions.map((step, index) => {
-                      const stepType = normalizeChip(step.type);
-                      return (
-                        <li key={`${step.type}-${step.rank || index}`} className={`${style['plan-step']} ${style[`is-${stepType}`]}`}>
-                          <span className={style['plan-index']} aria-hidden="true">
-                            {index + 1}
-                          </span>
-                          <div className={style['plan-step-body']}>
-                            <div className={style['plan-step-type']}>{String(step.type || stepType).toUpperCase()}</div>
-                            <div className={style['plan-step-title']}>{step.title || '—'}</div>
-                            {step.summary ? <p className={style['plan-step-text']}>{step.summary}</p> : null}
-                            {step.cta ? <span className={style['plan-step-cta']}>{step.cta}</span> : null}
-                          </div>
-                        </li>
-                      );
-                    })}
-                  </ol>
-                ) : (
-                  <p className={style['detail-empty']}>{formatMessage({ id: 'position.talentActions.emptyPlan' })}</p>
-                )}
               </>
             )}
-          </aside>
+          </div>
         </div>
       </Card>
     </div>
