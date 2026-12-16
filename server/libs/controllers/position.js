@@ -16,9 +16,9 @@ const positionListSortSchema = {
 const positionEvidenceItemSchema = {
   type: 'object',
   properties: {
-    title: { type: 'string', description: '证据标题，如「业务数字化规划（当前）」' },
-    description: { type: 'string', description: '证据正文说明' },
-    source: { type: 'string', description: '来源，如岗位描述 / 任职要求 / 发展目标' }
+    title: { type: 'string', description: '证据标题' },
+    description: { type: 'string', description: '证据正文' },
+    source: { type: 'string', description: '证据来源' }
   }
 };
 
@@ -26,50 +26,69 @@ const positionSkillItemSchema = {
   type: 'object',
   required: ['id', 'name', 'origin', 'importanceNow', 'importanceYear', 'change'],
   properties: {
-    id: { type: 'string' },
-    name: { type: 'string' },
-    origin: { type: 'string', enum: ['existing', 'new'] },
-    importanceNow: { type: 'number', minimum: 1, maximum: 5 },
-    importanceYear: { type: 'number', minimum: 1, maximum: 5 },
+    id: { type: 'string', description: '任务 id。forecast.task_id' },
+    name: { type: 'string', description: '任务。forecast.task' },
+    origin: { type: 'string', enum: ['existing', 'new'], description: '来源。existing 现有 / new 新增' },
+    importanceNow: {
+      type: 'number',
+      minimum: 1,
+      maximum: 5,
+      description: '重要度：现在。forecast.importance_now，1–5（5 关键核心，4 重要常规，3 标准职责，2 辅助支撑，1 边缘可裁）'
+    },
+    importanceYear: {
+      type: 'number',
+      minimum: 1,
+      maximum: 5,
+      description: '重要度：未来。forecast.importance_year，1–5'
+    },
     value: {
       type: 'number',
       minimum: 0,
       maximum: 100,
-      description: '任务价值（0–100），供「任务价值与投入」散点图 X 轴；缺省不画点'
+      description: '任务价值。forecast.value，0–100'
     },
     investment: {
       type: 'number',
       minimum: 0,
       maximum: 100,
-      description: '任务投入（0–100），供「任务价值与投入」散点图 Y 轴；缺省不画点'
+      description: '任务投入。forecast.investment，0–100'
     },
     change: {
       type: 'string',
-      enum: ['must_build', 'ai_emerging', 'new', 'enhanced', 'stable', 'declining']
+      enum: ['must_build', 'ai_emerging', 'new', 'enhanced', 'stable', 'declining'],
+      description: '变化。must_build 必须建设的关键任务 / ai_emerging AI 新兴任务 / new 新增 / enhanced 增强 / stable 稳定 / declining 下降'
     },
-    aiExposure: { type: 'string', enum: ['high', 'medium', 'low'] },
-    confidence: { type: 'string', enum: ['high', 'medium', 'low'] },
+    aiExposure: {
+      type: 'string',
+      enum: ['high', 'medium', 'low'],
+      description: 'AI 构成。high 可自动化 / medium AI 增强 / low 人主导'
+    },
+    confidence: {
+      type: 'string',
+      enum: ['high', 'medium', 'low'],
+      description: '置信度。high 高 / medium 中 / low 低'
+    },
     activityGroup: {
       type: 'string',
-      description: '活动分组，推导 tasks 时写入 activityGroup，如 A01 · 战略与规划'
+      description: '活动'
     },
     jd: {
       type: 'array',
       default: [],
       items: positionEvidenceItemSchema,
-      description: '旧版 JD 证据（会与 contentItems 合并展示）'
+      description: '任职要求证据'
     },
     shockReport: {
       type: 'array',
       default: [],
       items: positionEvidenceItemSchema,
-      description: '旧版冲击报告证据（会与 contentItems 合并展示）'
+      description: '冲击报告证据'
     },
     contentItems: {
       type: 'array',
       default: [],
       items: positionEvidenceItemSchema,
-      description: '技能证据列表（洞察 Task 展开区）；注入时建议至少 2 条（当前/未来）'
+      description: '任务证据'
     }
   }
 };
@@ -90,22 +109,22 @@ const positionVerdictSchema = {
   type: 'object',
   default: {},
   properties: {
-    summary: { type: 'string' },
-    today: { type: 'string' },
-    future: { type: 'string' },
-    futureLabel: { type: 'string' },
-    aiEfficiencyGain: { type: ['number', 'string', 'null'] }
+    summary: { type: 'string', description: '岗位展望。role_report.headline' },
+    today: { type: 'string', description: '当前成功关键驱动。role_report.what_drives_success_now' },
+    future: { type: 'string', description: '岗位如何变化。role_report.how_the_role_is_changing' },
+    futureLabel: { type: 'string', description: '未来影响标签' },
+    aiEfficiencyGain: { type: ['number', 'string', 'null'], description: '节省时间。role_report.ai_efficiency_gain' }
   }
 };
 
 const positionVerdictSchemaNoDefault = {
   type: 'object',
   properties: {
-    summary: { type: 'string' },
-    today: { type: 'string' },
-    future: { type: 'string' },
-    futureLabel: { type: 'string' },
-    aiEfficiencyGain: { type: ['number', 'string', 'null'] }
+    summary: { type: 'string', description: '岗位展望。role_report.headline' },
+    today: { type: 'string', description: '当前成功关键驱动。role_report.what_drives_success_now' },
+    future: { type: 'string', description: '岗位如何变化。role_report.how_the_role_is_changing' },
+    futureLabel: { type: 'string', description: '未来影响标签' },
+    aiEfficiencyGain: { type: ['number', 'string', 'null'], description: '节省时间。role_report.ai_efficiency_gain' }
   }
 };
 
@@ -113,36 +132,41 @@ const positionVerdictSchemaNoDefault = {
 const positionInjectTaskDetailSchema = {
   type: 'object',
   additionalProperties: true,
+  description: '任务明细。价值、投入、AI 构成、证据',
   properties: {
     value: {
       type: 'number',
       minimum: 0,
       maximum: 100,
-      description: '任务价值 0–100（散点图 X）；与顶层 value 二选一，detail 优先'
+      description: '任务价值，0–100'
     },
     investment: {
       type: 'number',
       minimum: 0,
       maximum: 100,
-      description: '任务投入 0–100（散点图 Y）；与顶层 investment 二选一，detail 优先'
+      description: '任务投入，0–100'
     },
-    aiExposure: { type: 'string', enum: ['high', 'medium', 'low'] },
+    aiExposure: {
+      type: 'string',
+      enum: ['high', 'medium', 'low'],
+      description: 'AI 构成。high 可自动化 / medium AI 增强 / low 人主导'
+    },
     contentItems: {
       type: 'array',
       items: positionEvidenceItemSchema,
-      description: '任务证据（洞察列表展开）；也可用顶层 contentItems'
+      description: '任务证据'
     },
-    whyToday: { type: 'string', description: '为何今天重要（可与 contentItems[0] 对应）' },
-    whyFuture: { type: 'string', description: '未来如何变化（可与 contentItems[1] 对应）' },
+    whyToday: { type: 'string', description: '当前原因' },
+    whyFuture: { type: 'string', description: '未来原因' },
     citations: {
       type: 'array',
       items: {
         type: 'object',
         properties: {
-          label: { type: 'string' }
+          label: { type: 'string', description: '引用来源' }
         }
       },
-      description: '引用来源标签列表'
+      description: '引用来源'
     }
   }
 };
@@ -152,42 +176,142 @@ const positionInjectTaskItemSchema = {
   type: 'object',
   required: ['title'],
   properties: {
-    activityGroup: { type: 'string', description: '活动分组，如 A01 · 战略与规划' },
-    sortOrder: { type: 'number' },
-    title: { type: 'string' },
-    description: { type: 'string' },
-    importanceNow: { type: 'number', minimum: 1, maximum: 5 },
-    importanceFuture: { type: 'number', minimum: 1, maximum: 5 },
+    activityGroup: { type: 'string', description: '活动' },
+    sortOrder: { type: 'number', description: '排序' },
+    title: { type: 'string', description: '任务。forecast.task' },
+    description: { type: 'string', description: '任务说明' },
+    importanceNow: {
+      type: 'number',
+      minimum: 1,
+      maximum: 5,
+      description: '重要度：现在。forecast.importance_now，1–5（5 关键核心，4 重要常规，3 标准职责，2 辅助支撑，1 边缘可裁）'
+    },
+    importanceFuture: {
+      type: 'number',
+      minimum: 1,
+      maximum: 5,
+      description: '重要度：未来。forecast.importance_year，1–5'
+    },
     value: {
       type: 'number',
       minimum: 0,
       maximum: 100,
-      description: '任务价值 0–100；会写入 detail.value（若 detail 未带）'
+      description: '任务价值。forecast.value，0–100'
     },
     investment: {
       type: 'number',
       minimum: 0,
       maximum: 100,
-      description: '任务投入 0–100；会写入 detail.investment（若 detail 未带）'
+      description: '任务投入。forecast.investment，0–100'
     },
     changeTag: {
       type: 'string',
-      enum: ['critical_to_build', 'ai_emerging', 'new', 'increasing', 'stable', 'decreasing']
+      enum: ['critical_to_build', 'ai_emerging', 'new', 'increasing', 'stable', 'decreasing'],
+      description: '变化。critical_to_build 必须建设的关键任务 / ai_emerging AI 新兴任务 / new 新增 / increasing 增强 / stable 稳定 / decreasing 下降'
     },
     change: {
       type: 'string',
       enum: ['must_build', 'ai_emerging', 'new', 'enhanced', 'stable', 'declining'],
-      description: '技能侧 change；未传 changeTag 时可由服务端映射'
+      description: '变化。must_build 必须建设的关键任务 / ai_emerging AI 新兴任务 / new 新增 / enhanced 增强 / stable 稳定 / declining 下降'
     },
-    confidence: { type: 'string', enum: ['high', 'medium', 'low'] },
-    workforceAction: { type: 'string', enum: ['BUILD', 'MOVE', 'BUY', 'AUGMENT'] },
-    aiExposure: { type: 'string', enum: ['high', 'medium', 'low'] },
+    confidence: {
+      type: 'string',
+      enum: ['high', 'medium', 'low'],
+      description: '置信度。high 高 / medium 中 / low 低'
+    },
+    workforceAction: {
+      type: 'string',
+      enum: ['BUILD', 'MOVE', 'BUY', 'AUGMENT'],
+      description: '人才动作。BUILD 内部培养 / MOVE 内部调动 / BUY 外部招聘 / AUGMENT 技术增强'
+    },
+    aiExposure: {
+      type: 'string',
+      enum: ['high', 'medium', 'low'],
+      description: 'AI 构成。high 可自动化 / medium AI 增强 / low 人主导'
+    },
     contentItems: {
       type: 'array',
       items: positionEvidenceItemSchema,
-      description: '任务证据；会合并进 detail.contentItems'
+      description: '任务证据'
     },
     detail: positionInjectTaskDetailSchema
+  }
+};
+
+/** 行动组合：写入 outlook.actionMix，岗位「分析人才」读这里 */
+const positionInjectActionMixItemSchema = {
+  type: 'object',
+  required: ['type'],
+  properties: {
+    id: { type: 'string', description: '编号' },
+    type: {
+      type: 'string',
+      enum: ['upskill', 'reskill', 'move'],
+      description: '行动类型。upskill 技能提升 / reskill 技能转换 / move 人才流动'
+    },
+    primaryCount: {
+      type: 'number',
+      minimum: 0,
+      description: '人数。action_mix.primary_count'
+    },
+    commonTraits: {
+      type: ['string', 'array'],
+      items: { type: 'string', description: '共同特征' },
+      description: '共同特征。action_mix.common_traits'
+    },
+    score: { type: ['number', 'null'], description: '优先分。action_mix.score' }
+  }
+};
+
+/** 技能变化流图的一条边：今日技能 → 未来技能 */
+const positionInjectSkillChangeEdgeSchema = {
+  type: 'object',
+  properties: {
+    shift: {
+      type: 'string',
+      description: '演变。skill_change.edges.shift：new 新增 / persist 延续 / change 变化 / merge 合并 / replace 替换'
+    },
+    coachingNote: {
+      type: 'string',
+      description: '辅导建议。skill_change.edges.coaching_note'
+    },
+    skillToday: {
+      type: ['object', 'null'],
+      description: '今日技能。skill_change.edges.skill_today',
+      properties: {
+        name: { type: 'string', description: '今日技能' },
+        category: {
+          type: 'string',
+          description: '类别。technical 技术 / soft 软技能 / domain 领域 / leadership 领导力 / tooling 工具'
+        }
+      }
+    },
+    skillFuture: {
+      type: 'object',
+      description: '未来技能。skill_change.edges.skill_future',
+      properties: {
+        name: { type: 'string', description: '未来技能' },
+        category: {
+          type: 'string',
+          description: '类别。technical 技术 / soft 软技能 / domain 领域 / leadership 领导力 / tooling 工具'
+        }
+      }
+    }
+  }
+};
+
+/** 技能变化流图：写入 outlook.skillChange */
+const positionInjectSkillChangeItemSchema = {
+  type: 'object',
+  properties: {
+    taskId: { type: 'string', description: '任务 id。skill_change.task_id' },
+    task: { type: 'string', description: '任务。skill_change.task' },
+    expectedAiLevel: { type: 'string', description: '期望 AI 等级。skill_change.expected_ai_level' },
+    edges: {
+      type: 'array',
+      items: positionInjectSkillChangeEdgeSchema,
+      description: '今日技能 → 未来技能。skill_change.edges'
+    }
   }
 };
 
@@ -195,12 +319,36 @@ const positionInjectTaskItemSchema = {
 const positionInjectOutlookSchema = {
   type: 'object',
   properties: {
-    summary: { type: 'string' },
-    drivesSuccessNow: { type: 'array', items: { type: 'string' } },
-    howRoleChanging: { type: 'array', items: { type: 'string' } },
-    aiImpact: { type: 'string' },
-    aiEfficiencyGain: { type: ['number', 'string', 'null'] },
-    impactScore: { type: ['number', 'null'] }
+    summary: { type: 'string', description: '岗位展望。role_report.headline' },
+    drivesSuccessNow: {
+      type: 'array',
+      items: { type: 'string', description: '当前成功关键驱动' },
+      description: '当前成功关键驱动。role_report.what_drives_success_now'
+    },
+    howRoleChanging: {
+      type: 'array',
+      items: { type: 'string', description: '岗位如何变化' },
+      description: '岗位如何变化。role_report.how_the_role_is_changing'
+    },
+    aiImpact: {
+      type: 'string',
+      description: '未来影响标签'
+    },
+    aiEfficiencyGain: {
+      type: ['number', 'string', 'null'],
+      description: '节省时间。role_report.ai_efficiency_gain'
+    },
+    impactScore: { type: ['number', 'null'], description: '影响分。role_report.impact_score' },
+    actionMix: {
+      type: 'array',
+      items: positionInjectActionMixItemSchema,
+      description: '行动组合。role_report.action_mix'
+    },
+    skillChange: {
+      type: 'array',
+      items: positionInjectSkillChangeItemSchema,
+      description: '技能变化。role_report.skill_change'
+    }
   }
 };
 
@@ -209,13 +357,300 @@ const positionInjectStrategyItemSchema = {
   type: 'object',
   required: ['action'],
   properties: {
-    action: { type: 'string', enum: ['BUILD', 'MOVE', 'BUY', 'AUGMENT'] },
-    title: { type: 'string' },
-    detail: { type: 'string' },
-    peopleCount: { type: ['number', 'null'] },
-    score: { type: ['number', 'null'] },
-    sortOrder: { type: 'number' }
+    action: {
+      type: 'string',
+      enum: ['BUILD', 'MOVE', 'BUY', 'AUGMENT'],
+      description: '差距建议。BUILD 内部培养 / MOVE 内部调动 / BUY 外部招聘 / AUGMENT 技术增强。workforce_strategy.action'
+    },
+    title: { type: 'string', description: '标题。workforce_strategy.title' },
+    detail: { type: 'string', description: '说明。workforce_strategy.detail' },
+    peopleCount: { type: ['number', 'null'], description: '人数' },
+    score: { type: ['number', 'null'], description: '优先分。workforce_strategy.score' },
+    sortOrder: { type: 'number', description: '排序' }
   }
+};
+
+/** 个人技能证据。evidence 也可直接传字符串 */
+const positionPersonEvidenceItemSchema = {
+  type: 'object',
+  properties: {
+    source: { type: 'string', description: '证据来源' },
+    title: { type: 'string', description: '证据标题' },
+    summary: { type: 'string', description: '证据摘要' },
+    description: { type: 'string', description: '证据正文' }
+  }
+};
+
+const positionPersonMetricsSchema = {
+  type: 'object',
+  default: {},
+  description: '关键差距、达标或以上、按当前节奏关闭差距',
+  properties: {
+    criticalGaps: { type: 'number', description: '关键差距。critical_gaps' },
+    atOrAbove: { type: 'number', description: '达标或以上。at_or_above' },
+    monthsToClose: { type: ['number', 'null'], description: '按当前节奏关闭差距（月）。months_to_close' }
+  }
+};
+
+const positionPersonSkillSchema = {
+  type: 'array',
+  default: [],
+  description: '个人技能',
+  items: {
+    type: 'object',
+    properties: {
+      id: { type: 'string', description: '技能 id' },
+      name: { type: 'string', description: '技能' },
+      current: { type: 'number', minimum: 0, maximum: 5, description: '当前水平，0–5' },
+      required: { type: 'number', minimum: 0, maximum: 5, description: '要求水平，0–5' },
+      status: {
+        type: 'string',
+        enum: ['critical', 'gap', 'onTarget', 'above', 'unknown'],
+        description: '缺口状态。critical 严重 / gap 缺口 / onTarget 达标 / above 超出 / unknown 未知'
+      },
+      confidence: { type: 'string', enum: ['high', 'medium', 'low'], description: '置信度。high 高 / medium 中 / low 低' },
+      evidence: {
+        description: '证据',
+        type: ['string', 'array', 'object'],
+        items: positionPersonEvidenceItemSchema
+      }
+    }
+  }
+};
+
+const positionPriorityGapSchema = {
+  type: 'array',
+  default: [],
+  description: '最大技能缺口 / 重点方向。person_report.priority_gaps',
+  items: {
+    type: 'object',
+    properties: {
+      rank: { type: 'number', description: '排序。priority_gaps.rank' },
+      title: { type: 'string', description: '标题。priority_gaps.title' },
+      description: { type: 'string', description: '说明。priority_gaps.description' },
+      current: { type: 'number', minimum: 0, maximum: 5, description: '当前水平，0–5' },
+      required: { type: 'number', minimum: 0, maximum: 5, description: '要求水平，0–5' }
+    }
+  }
+};
+
+const positionKeySkillGapSchema = {
+  type: 'array',
+  description: '关键技能变化。person_report.key_skill_gaps',
+  items: {
+    type: 'object',
+    properties: {
+      rank: { type: 'number', description: '排序。key_skill_gaps.rank' },
+      category: { type: 'string', enum: ['tool', 'action', 'knowledge'], description: '类别。knowledge 知识 / tool 工具 / action 动作' },
+      name: { type: 'string', description: '技能。key_skill_gaps.name' },
+      skillNow: { type: 'array', items: { type: 'string', description: '当前技能' }, description: '当前技能。key_skill_gaps.skill_now' },
+      skillFuture: { type: 'string', description: '未来技能。key_skill_gaps.skill_future' },
+      evolution: { type: 'array', items: { type: 'string', description: '演变' }, description: '演变。key_skill_gaps.evolution' },
+      score: { type: 'number', description: '优先分。key_skill_gaps.score' },
+      primaryTask: { type: 'string', description: '主要任务。key_skill_gaps.primary_task' },
+      alsoOnTasks: { type: 'array', items: { type: 'string', description: '相关任务' }, description: '其他任务' },
+      description: { type: 'string', description: '说明。key_skill_gaps.description' }
+    }
+  }
+};
+
+/** 档案页证据区清单。画面只渲染 label + done */
+const positionProfileChecklistItemSchema = {
+  type: 'object',
+  properties: {
+    key: { type: 'string', description: '清单键。basic 基础信息 / cv 简历 / submitted 填写信息 / ai_interview AI 面试 / readiness 就绪度' },
+    label: { type: 'string', description: '档案完成度条目' },
+    done: { type: 'boolean', description: '是否完成' }
+  }
+};
+
+const positionDevelopmentPlanItemSchema = {
+  type: 'object',
+  properties: {
+    tag: { type: 'string', description: '标签' },
+    title: { type: 'string', description: '行动标题' },
+    meta: { type: 'string', description: '说明' }
+  }
+};
+
+const positionDevelopmentPlanSchema = {
+  type: ['object', 'null'],
+  default: null,
+  description: '发展计划与行动计划。行动计划是 recommendedActions（person_report.recommended_actions），阶段是 horizons',
+  properties: {
+    subtitle: { type: 'string', description: '发展计划副标题' },
+    horizons: {
+      type: 'array',
+      description: '发展计划阶段',
+      items: {
+        type: 'object',
+        properties: {
+          key: { type: 'string', description: '阶段。short 短期 / mid 中期 / long 长期' },
+          label: { type: 'string', description: '阶段名' },
+          period: { type: 'string', description: '时间' },
+          title: { type: 'string', description: '阶段标题' },
+          tone: { type: 'string', description: '配色。primary / cyan / rose' },
+          target: { type: 'string', description: '目标' },
+          items: { type: 'array', items: positionDevelopmentPlanItemSchema, description: '阶段行动' }
+        }
+      }
+    },
+    recommendedActions: {
+      type: 'array',
+      description: '行动计划。person_report.recommended_actions',
+      items: {
+        type: 'object',
+        properties: {
+          rank: { type: 'number', description: '排序。recommended_actions.rank' },
+          type: {
+            type: 'string',
+            description: '行动类型。upskill 技能提升 / reskill 技能转换 / move 人才流动 / coach'
+          },
+          title: { type: 'string', description: '标题。recommended_actions.title' },
+          summary: { type: 'string', description: '正文。recommended_actions.summary' },
+          cta: { type: 'string', description: '下一步。recommended_actions.cta' }
+        }
+      }
+    }
+  }
+};
+
+/** OpenAPI example：改掉 tenantId / positionId / employeeId 即可调用。persons 可整段删除 */
+const positionInjectReadinessExample = {
+  tenantId: 'tenant-id',
+  positionId: 'position-id',
+  skill: [
+    {
+      id: 'skill-digital-plan',
+      name: '业务数字化规划',
+      origin: 'existing',
+      importanceNow: 4,
+      importanceYear: 5,
+      value: 80,
+      investment: 35,
+      change: 'must_build',
+      aiExposure: 'high',
+      confidence: 'high',
+      activityGroup: 'A01 · 战略与规划',
+      contentItems: [
+        { title: '业务数字化规划（当前）', description: '现有职责是年度规划与项目优先级', source: '岗位描述' },
+        { title: '业务数字化规划（未来）', description: '需要把 AI 场景选型和投入产出写进规划', source: '发展目标' }
+      ]
+    }
+  ],
+  tasks: [
+    {
+      activityGroup: 'A01 · 战略与规划',
+      sortOrder: 0,
+      title: '业务数字化规划',
+      description: '制定业务数字化与 AI 投入规划',
+      importanceNow: 4,
+      importanceFuture: 5,
+      value: 80,
+      investment: 35,
+      changeTag: 'critical_to_build',
+      confidence: 'high',
+      workforceAction: 'BUILD',
+      aiExposure: 'high',
+      contentItems: [
+        { title: '业务数字化规划（当前）', description: '现有职责是年度规划与项目优先级', source: '岗位描述' },
+        { title: '业务数字化规划（未来）', description: '需要把 AI 场景选型和投入产出写进规划', source: '发展目标' }
+      ]
+    }
+  ],
+  outlook: {
+    summary: '该岗位将从执行规划转为 AI 场景选型与产能设计。',
+    drivesSuccessNow: ['年度业务规划', '跨部门项目优先级'],
+    howRoleChanging: ['用 AI 工具压缩方案周期', '对自动化结果负责'],
+    aiEfficiencyGain: 25,
+    impactScore: 78,
+    actionMix: [
+      { type: 'upskill', primaryCount: 2, commonTraits: '工具判断较强。能把现有规划方法迁到 AI 场景。' },
+      { type: 'reskill', primaryCount: 1, commonTraits: '需要改做另一类工作。' },
+      { type: 'move', primaryCount: 0, commonTraits: '' }
+    ],
+    skillChange: [
+      {
+        taskId: 'skill-digital-plan',
+        task: '业务数字化规划',
+        edges: [
+          {
+            shift: 'replace',
+            coachingNote: '用真实任务练习场景取舍',
+            skillToday: { name: '业务数字化规划', category: 'domain' },
+            skillFuture: { name: 'AI 场景选型', category: 'domain' }
+          }
+        ]
+      }
+    ]
+  },
+  workforceStrategy: [{ action: 'BUILD', title: '培养现有负责人', detail: '补齐 AI 场景选型', peopleCount: 2, score: 90, sortOrder: 0 }],
+  verdict: {
+    summary: '岗位影响偏高，优先培养。',
+    today: '负责年度规划与优先级',
+    future: '负责 AI 场景选型与投入产出',
+    futureLabel: '高影响',
+    aiEfficiencyGain: 25
+  },
+  manager: { name: '王敏', email: 'wangmin@example.com', employeeId: 'emp-manager-1' },
+  persons: [
+    {
+      employeeId: 'emp-1',
+      readiness: 62,
+      summary: '规划能力达标，AI 场景选型是主要缺口。',
+      profileCompletionPercent: 95,
+      profileCompletionChecklist: [
+        { key: 'basic', label: '基础信息', done: true },
+        { key: 'cv', label: '简历', done: true },
+        { key: 'submitted', label: '填写信息', done: true },
+        { key: 'ai_interview', label: 'AI 面试', done: true },
+        { key: 'readiness', label: '就绪度', done: true }
+      ],
+      metrics: { criticalGaps: 1, atOrAbove: 3, monthsToClose: 6 },
+      skills: [
+        {
+          id: 'skill-digital-plan',
+          name: '业务数字化规划',
+          current: 3,
+          required: 5,
+          status: 'gap',
+          confidence: 'medium',
+          evidence: [{ source: '简历', title: '主导过年度规划', summary: '近两年负责部门年度数字化规划' }]
+        }
+      ],
+      priorityGaps: [{ rank: 1, title: 'AI 场景选型', description: '还不能独立判断该自动化哪类任务', current: 2, required: 4 }],
+      keySkillGaps: [
+        {
+          rank: 1,
+          category: 'knowledge',
+          name: 'AI 场景选型',
+          skillNow: ['业务数字化规划'],
+          skillFuture: 'AI 场景选型',
+          evolution: ['业务数字化规划 → AI 场景选型'],
+          score: 90,
+          primaryTask: '业务数字化规划',
+          alsoOnTasks: []
+        }
+      ],
+      developmentPlan: {
+        subtitle: '半年内补齐选型能力',
+        horizons: [
+          {
+            key: 'short',
+            label: '短期',
+            period: '0-3 个月',
+            title: '建立选型标准',
+            target: '能独立完成一次场景评估',
+            items: [
+              { tag: 'focus', title: '梳理可自动化任务', meta: '对照岗位任务打分' },
+              { tag: 'practice', title: '完成一次场景试点复盘', meta: '记录节省时间与风险' }
+            ]
+          }
+        ],
+        recommendedActions: [{ rank: 1, type: 'training', title: 'AI 场景选型工作坊', summary: '用真实任务练习取舍', cta: '本月参加' }]
+      }
+    }
+  ]
 };
 
 module.exports = fp(async (fastify, options) => {
@@ -691,90 +1126,13 @@ module.exports = fp(async (fastify, options) => {
           properties: {
             positionId: { type: 'string' },
             employeeId: { type: 'string' },
-            readiness: { type: ['number', 'null'] },
+            readiness: { type: ['number', 'null'], description: '就绪度。person_report.readiness_score' },
             summary: { type: 'string', default: '' },
-            metrics: {
-              type: 'object',
-              default: {},
-              properties: {
-                criticalGaps: { type: 'number' },
-                atOrAbove: { type: 'number' },
-                monthsToClose: { type: ['number', 'null'] }
-              }
-            },
-            skills: {
-              type: 'array',
-              default: [],
-              description: '个人技能行；evidence 为个人证据（字符串或多条 {source,title,summary}）',
-              items: {
-                type: 'object',
-                properties: {
-                  id: { type: 'string' },
-                  name: { type: 'string' },
-                  current: { type: 'number', minimum: 0, maximum: 5 },
-                  required: { type: 'number', minimum: 0, maximum: 5 },
-                  status: {
-                    type: 'string',
-                    enum: ['critical', 'gap', 'onTarget', 'above', 'unknown'],
-                    description: '缺口状态'
-                  },
-                  confidence: { type: 'string', enum: ['high', 'medium', 'low'] },
-                  evidence: {
-                    description:
-                      '个人证据。推荐 string；也支持对象数组（服务端会规范为 [{ source, title, summary }]）',
-                    type: ['string', 'array', 'object'],
-                    items: {
-                      type: 'object',
-                      properties: {
-                        source: { type: 'string' },
-                        title: { type: 'string' },
-                        summary: { type: 'string' },
-                        description: { type: 'string' }
-                      }
-                    }
-                  }
-                }
-              }
-            },
-            priorityGaps: {
-              type: 'array',
-              default: [],
-              description: '优先差距列表',
-              items: {
-                type: 'object',
-                properties: {
-                  rank: { type: 'number' },
-                  title: { type: 'string' },
-                  description: { type: 'string' },
-                  current: { type: 'number' },
-                  required: { type: 'number' }
-                }
-              }
-            },
-            keySkillGaps: {
-              type: 'array',
-              description:
-                '关键技能变化：[{ rank, category: tool|action|knowledge, name, skillNow[], skillFuture, evolution[], score, primaryTask, alsoOnTasks[] }]',
-              items: {
-                type: 'object',
-                properties: {
-                  rank: { type: 'number' },
-                  category: { type: 'string', enum: ['tool', 'action', 'knowledge'] },
-                  name: { type: 'string', description: '与 skillFuture 同义' },
-                  skillNow: { type: 'array', items: { type: 'string' }, description: '当前技能；新增技能传 []' },
-                  skillFuture: { type: 'string' },
-                  evolution: { type: 'array', items: { type: 'string' }, description: '如「A → B」或「（新增）→ B」' },
-                  score: { type: 'number', description: '优先分，越高越关键' },
-                  primaryTask: { type: 'string' },
-                  alsoOnTasks: { type: 'array', items: { type: 'string' } }
-                }
-              }
-            },
-            developmentPlan: {
-              type: ['object', 'null'],
-              default: null,
-              description: '发展计划，如 { horizons: [{ label, actions: string[] }] }'
-            }
+            metrics: positionPersonMetricsSchema,
+            skills: positionPersonSkillSchema,
+            priorityGaps: positionPriorityGapSchema,
+            keySkillGaps: positionKeySkillGapSchema,
+            developmentPlan: positionDevelopmentPlanSchema
           },
           required: ['positionId', 'employeeId']
         }
@@ -790,69 +1148,87 @@ module.exports = fp(async (fastify, options) => {
     {
       onRequest: [authenticate.user, authenticate.admin],
       schema: {
-        summary:
-          '平台管理-一次性注入岗位 readiness 写回数据。与 ReadinessRoleApply 同源：workforce.replaceTasks(skill/tasks/outlook/workforceStrategy) + 可选 position.skillAnalysisSave(persons) + markAnalysisCompleted。注入后 assessmentStatus=completed，若原为已发布则收回草稿，不计算岗位相似度；用户在列表点击发布后才计算。参数即写回字段，不做本地合成。',
+        summary: '注入岗位 readiness：任务、岗位展望、行动组合、技能变化、差距建议、个人就绪度与行动计划',
         body: {
           type: 'object',
           additionalProperties: false,
+          description: '岗位与人员的 readiness 写回。字段对应 forecast、role_report、person_report',
+          examples: [positionInjectReadinessExample],
           properties: {
             tenantId: {
               type: 'string',
-              description: '目标租户 ID（平台管理员必填）'
+              description: '租户'
             },
             positionId: {
               type: 'string',
-              description: '目标岗位 ID；写回后标记 assessmentStatus=completed'
+              description: '岗位'
             },
             skill: {
               ...positionSkillSchemaNoDefault,
-              description: '同 replaceTasks.skill（就绪度 forecast→buildRoleSkills）'
+              minItems: 1,
+              description: '任务。forecast.tasks'
             },
             tasks: {
               type: 'array',
               minItems: 1,
               items: positionInjectTaskItemSchema,
-              description: '同 replaceTasks.tasks（就绪度 forecast→buildPositionTasks）；detail.value/investment 供散点图'
+              description: '任务。forecast.tasks'
             },
             outlook: {
               ...positionInjectOutlookSchema,
-              description: '同 replaceTasks.outlook（就绪度 role_report→buildPositionOutlook）；impactScore 供岗位影响总览'
+              description: '岗位展望、节省时间、影响分、行动组合、技能变化。role_report'
             },
             workforceStrategy: {
               type: 'array',
               items: positionInjectStrategyItemSchema,
-              description: '同 replaceTasks.workforceStrategy（buildRoleStrategies）'
+              description: '差距建议。role_report.workforce_strategy'
             },
             verdict: {
               ...positionVerdictSchemaNoDefault,
-              description: '可选，额外写入 position.verdict（replaceTasks 不写此字段）'
+              description: '岗位展望。role_report.headline / what_drives_success_now / how_the_role_is_changing / ai_efficiency_gain'
             },
             manager: {
               type: 'object',
               additionalProperties: false,
               properties: {
-                name: { type: 'string' },
-                email: { type: 'string' },
-                employeeId: { type: 'string' }
+                name: { type: 'string', description: '经理' },
+                email: { type: 'string', description: '经理邮箱' },
+                employeeId: { type: 'string', description: '经理员工' }
               },
-              description: '可选，写 position.options 经理信息（与 ReadinessRoleApply 一致）'
+              description: '经理'
             },
             persons: {
               type: 'array',
-              description: '可选，挂岗员工个人就绪度；逐条调用 position.skillAnalysisSave（replaceReadiness=true）',
+              description: '人员。person_report',
               items: {
                 type: 'object',
                 additionalProperties: false,
                 required: ['employeeId'],
                 properties: {
-                  employeeId: { type: 'string' },
-                  readiness: { type: 'number' },
-                  summary: { type: 'string' },
-                  metrics: { type: 'object', additionalProperties: true },
-                  skills: { type: 'array', items: { type: 'object', additionalProperties: true } },
-                  priorityGaps: { type: 'array', items: { type: 'object', additionalProperties: true } },
-                  keySkillGaps: { type: 'array', items: { type: 'object', additionalProperties: true } },
-                  developmentPlan: { type: ['object', 'null'], additionalProperties: true }
+                  employeeId: { type: 'string', description: '员工' },
+                  readiness: {
+                    type: 'number',
+                    minimum: 0,
+                    maximum: 100,
+                    description: '就绪度。person_report.readiness_score'
+                  },
+                  summary: { type: 'string', description: '摘要。person_report.where_they_stand' },
+                  profileCompletionPercent: {
+                    type: 'number',
+                    minimum: 0,
+                    maximum: 100,
+                    description: '档案完成度。profile_completion_pct'
+                  },
+                  profileCompletionChecklist: {
+                    type: 'array',
+                    items: positionProfileChecklistItemSchema,
+                    description: '档案完成度清单'
+                  },
+                  metrics: positionPersonMetricsSchema,
+                  skills: positionPersonSkillSchema,
+                  priorityGaps: positionPriorityGapSchema,
+                  keySkillGaps: positionKeySkillGapSchema,
+                  developmentPlan: positionDevelopmentPlanSchema
                 }
               }
             }

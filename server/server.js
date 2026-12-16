@@ -58,6 +58,7 @@ const createServer = () => {
         OSS_BUCKET: { type: 'string' },
         OSS_ACCESS_KEY_ID: { type: 'string' },
         OSS_ACCESS_KEY_SECRET: { type: 'string' },
+        OSS_ROLE_ARN: { type: 'string' },
 
         AWS_SES_ACCESS_KEY_ID: { type: 'string' },
         AWS_SES_SECRET_ACCESS_KEY: { type: 'string' },
@@ -69,6 +70,7 @@ const createServer = () => {
         AWS_S3_ENDPOINT: { type: 'string' },
         AWS_S3_ACCESS_KEY_ID: { type: 'string' },
         AWS_S3_SECRET_ACCESS_KEY: { type: 'string' },
+        AWS_S3_ROLE_ARN: { type: 'string' },
 
         ALISMTP_USER: { type: 'string' },
         ALISMTP_PASSWORD: { type: 'string' },
@@ -161,15 +163,49 @@ const createServer = () => {
         getTenantModels: options.getTenantModels
       });
 
+      // 先于 file-manager 挂上，直传票据复用这张 shorten 表。晚于 file-manager 时它会再注册一份，模型名都叫 shorten，表 t_file_manager_upload_shorten_shorten 不会被建出来。
+      fastify.register(require('@kne/fastify-shorten'));
+
+      const useS3 = !!fastify.config.AWS_S3_ACCESS_KEY_ID;
+      const roleArn = useS3 ? fastify.config.AWS_S3_ROLE_ARN : fastify.config.OSS_ROLE_ARN;
+      const directUpload = useS3
+        ? {
+            provider: 's3',
+            s3: {
+              region: fastify.config.AWS_S3_REGION,
+              accessKeyId: fastify.config.AWS_S3_ACCESS_KEY_ID,
+              accessKeySecret: fastify.config.AWS_S3_SECRET_ACCESS_KEY,
+              bucket: fastify.config.AWS_S3_BUCKET,
+              endpoint: fastify.config.AWS_S3_ENDPOINT || undefined,
+              roleArn: roleArn || undefined
+            }
+          }
+        : {
+            provider: 'oss',
+            oss: {
+              region: fastify.config.OSS_REGION,
+              accessKeyId: fastify.config.OSS_ACCESS_KEY_ID,
+              accessKeySecret: fastify.config.OSS_ACCESS_KEY_SECRET,
+              bucket: fastify.config.OSS_BUCKET,
+              baseDir: 'on-boarding',
+              roleArn: roleArn || undefined
+            }
+          };
+      // 没有角色 ARN 时无法换分片临时凭证，全部走表单直传
+      if (!roleArn) {
+        directUpload.multipartThreshold = Number.MAX_SAFE_INTEGER;
+      }
       fastify.register(require('@kne/fastify-file-manager'), {
         prefix: `${options.prefix}/static`,
         root: path.resolve('./static'),
         ossAdapter: () => {
-          if (fastify.config.AWS_S3_ACCESS_KEY_ID) {
+          if (useS3) {
             return fastify.aws.services.oss;
           }
           return fastify.aliyun.services.oss;
-        }
+        },
+        // OSS 对象键带 on-boarding 前缀，与 fastify-aliyun 一致。S3 适配器按文件名读取，不拼 baseDir。
+        directUpload
       });
 
       fastify.register(require('@kne/fastify-aliyun'), {
@@ -488,8 +524,6 @@ const createServer = () => {
       }
     })
   );
-
-  fastify.register(require('@kne/fastify-shorten'));
 
   fastify.register(
     require('fastify-plugin')(async fastify => {

@@ -1,4 +1,20 @@
 /** 平台注入：与 ReadinessRoleApply 同源写回 */
+const { normalizeProfileCompletionPercent } = require('../../utils/profile-completion');
+
+const normalizeProfileChecklist = list => {
+  if (!Array.isArray(list)) {
+    return null;
+  }
+  return list
+    .filter(item => item && typeof item === 'object')
+    .map(item => ({
+      key: typeof item.key === 'string' ? item.key.trim().slice(0, 40) : '',
+      label: typeof item.label === 'string' ? item.label.trim().slice(0, 40) : '',
+      done: item.done === true
+    }))
+    .filter(item => item.key || item.label);
+};
+
 module.exports = ({ models, services, replaceTasks, listTasks, listStrategies, markAnalysisCompleted }) => {
   const injectReadiness = async (
     authenticatePayload,
@@ -81,9 +97,25 @@ module.exports = ({ models, services, replaceTasks, listTasks, listStrategies, m
             developmentPlan: person.developmentPlan,
             replaceReadiness: true
           });
+          const profileCompletionPercent = normalizeProfileCompletionPercent(person.profileCompletionPercent);
+          const profileCompletionChecklist = normalizeProfileChecklist(person.profileCompletionChecklist);
+          if ((profileCompletionPercent != null || profileCompletionChecklist) && models.employee) {
+            const employee = await models.employee.findOne({ where: { id: employeeId, tenantId } });
+            if (employee) {
+              if (profileCompletionPercent != null) {
+                employee.profileCompletionPercent = profileCompletionPercent;
+              }
+              if (profileCompletionChecklist) {
+                employee.profileCompletionChecklist = profileCompletionChecklist;
+                employee.changed('profileCompletionChecklist', true);
+              }
+              await employee.save();
+            }
+          }
           employeeResults.push({
             employeeId,
             readiness: saved?.readiness ?? person.readiness ?? null,
+            profileCompletionPercent: profileCompletionPercent ?? null,
             ok: true
           });
         } catch (error) {

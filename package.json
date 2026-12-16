@@ -1,6 +1,6 @@
 {
   "name": "@kne/ai-talent-saas",
-  "version": "0.1.205",
+  "version": "0.1.207",
   "description": "",
   "scripts": {
     "init": "npm run init-server && husky",
@@ -96,6 +96,7 @@
     "@ant-design/icons": "^6.3.4",
     "@kne/app-children-router": "^0.1.10",
     "@kne/axios-fetch": "^1.2.4",
+    "@kne/cloud-upload": "^0.1.0",
     "@kne/ensure-slash": "^0.1.0",
     "@kne/fastify-aliyun": "^1.1.8",
     "@kne/json-view": "^0.1.3",
