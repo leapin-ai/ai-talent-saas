@@ -75,7 +75,6 @@ const RoleInsights = createWithRemoteLoader({
 
     const skills = useMemo(() => skillsFromPositionTasks(tasks, position?.skill), [tasks, position?.skill]);
 
-    const strategies = Array.isArray(position?.workforceStrategy) ? position.workforceStrategy : [];
     const magnitude = position?.changeMagnitude || 'low';
     const assessed = talentMetrics?.assessed || 0;
     const total = talentMetrics?.total || 0;
@@ -137,9 +136,7 @@ const RoleInsights = createWithRemoteLoader({
         skill={skills}
         verdict={outlookToVerdict(position?.outlook)}
         impact={impact}
-        strategies={strategies}
         skillChange={position?.outlook?.skillChange || position?.outlook?.skill_change || []}
-        locale={position?.language || undefined}
         onOpenTalent={onOpenTalent}
       />
     );

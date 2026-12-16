@@ -211,6 +211,7 @@ const zhCN = {
   'talentProfile.actionPlanRecommended': '推荐',
   'talentProfile.actionPlanEmpty': '暂无行动计划',
   'talentProfile.rec.upskill': '技能提升',
+  'talentProfile.skillFlow.notInRole': '当前岗位尚未具备',
   'talentProfile.skillFlow.todayCol': '今日 · {count} 项技能',
   'talentProfile.skillFlow.futureCol': '未来岗位 · {count} 项技能',
   'talentProfile.skillFlow.kind.evolves': '演进',

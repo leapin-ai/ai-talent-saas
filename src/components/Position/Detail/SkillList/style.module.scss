@@ -221,19 +221,20 @@
 }
 
 .change-board {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
   flex: 999 1 520px;
   min-width: min(100%, 360px);
   min-height: 0;
-  height: var(--skill-preview-height);
-  max-height: var(--skill-preview-height);
-  overflow: hidden;
 }
 
 .change-board-grid {
   display: flex;
   align-items: stretch;
   gap: 12px;
-  height: 100%;
+  height: var(--skill-preview-height);
+  max-height: var(--skill-preview-height);
   min-height: 0;
   overflow-x: auto;
   overflow-y: hidden;

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import classnames from 'classnames';
 import style from './RoleSimilarityMap.module.scss';
 
@@ -55,7 +55,7 @@ const actionLabelOf = (tr, action) => {
 };
 
 /**
- * 画布坐标（与 SCSS 同步）：
+ * 画布坐标（设计稿尺寸，窄屏按容器宽度等比缩小，字号不缩）：
  * - 外环直径 400 → r=200；中 250；内 160
  * - 顶部/底部各留 LABEL_PAD，外置标签不会被裁切
  * - 节点避开正上方，避免压住 band 文案
@@ -64,8 +64,13 @@ const LABEL_PAD = 52;
 const OUTER_R = 200;
 const MID_R = 125;
 const INNER_R = 80;
-const CY = LABEL_PAD + OUTER_R;
-const ARTBOARD_H = LABEL_PAD * 2 + OUTER_R * 2;
+const ARTBOARD_W = 440;
+const HUB_SIZE = 84;
+const HUB_MIN_SIZE = 60;
+/** 节点标签最大宽度的一半（与 SCSS .nodeLabel max-width 同步） */
+const LABEL_HALF = 60;
+/** 标签可以超出画布的距离（卡片左右内边距） */
+const LABEL_OVERHANG = 16;
 
 /** 环带中段半径（高更靠圆心） */
 const radiusForBand = band => {
@@ -83,7 +88,7 @@ const dotSizeForPct = pct => {
   return Math.round(12 + (n / 100) * 14);
 };
 
-const placeNodes = edges => {
+const placeNodes = (edges, scale, cy) => {
   const list = asArray(edges);
   const n = list.length || 1;
   return list.map((edge, index) => {
@@ -91,9 +96,9 @@ const placeNodes = edges => {
     const band = overlapBandOf(edge.overlap_rate ?? edge.overlapRate);
     // 从「正上方偏半格」起均匀分布，避免节点顶死在 12 点方向
     const angle = (-Math.PI / 2 + (2 * Math.PI * (index + 0.5)) / n) % (2 * Math.PI);
-    const r = radiusForBand(band);
+    const r = radiusForBand(band) * scale;
     const x = Math.cos(angle) * r;
-    const y = CY + Math.sin(angle) * r;
+    const y = cy + Math.sin(angle) * r;
     return {
       edge,
       band,
@@ -119,7 +124,41 @@ const BANDS = [
  * 岗位相似度 Role map：对齐 draft OrgRedesign / pd-org-grid
  */
 const RoleSimilarityMap = ({ sourceName, edges = [], tr }) => {
-  const nodes = useMemo(() => placeNodes(edges), [edges]);
+  const chartRef = useRef(null);
+  // 画布可用宽度；小于设计稿宽度时整张图等比缩小
+  const [chartWidth, setChartWidth] = useState(ARTBOARD_W);
+  useLayoutEffect(() => {
+    const el = chartRef.current;
+    if (!el) {
+      return undefined;
+    }
+    const sync = () => {
+      if (el.clientWidth > 0) {
+        setChartWidth(Math.min(ARTBOARD_W, el.clientWidth));
+      }
+    };
+    sync();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(sync) : null;
+    ro?.observe(el);
+    return () => ro?.disconnect();
+  }, []);
+  const scale = chartWidth / ARTBOARD_W;
+  const cy = LABEL_PAD + OUTER_R * scale;
+  const artboardHeight = LABEL_PAD * 2 + OUTER_R * 2 * scale;
+  const hubSize = Math.round(Math.max(HUB_MIN_SIZE, HUB_SIZE * scale));
+  const labelLimit = chartWidth / 2 + LABEL_OVERHANG;
+  // 靠近左右边缘的节点，标签往里收，不被屏幕裁掉
+  const labelShiftOf = x => {
+    if (x - LABEL_HALF < -labelLimit) {
+      return -labelLimit - (x - LABEL_HALF);
+    }
+    if (x + LABEL_HALF > labelLimit) {
+      return labelLimit - (x + LABEL_HALF);
+    }
+    return 0;
+  };
+
+  const nodes = useMemo(() => placeNodes(edges, scale, cy), [edges, scale, cy]);
   const [selectedId, setSelectedId] = useState(null);
   const selectedNode = nodes.find(item => item.id === selectedId) || nodes[0] || null;
   const selected = selectedNode?.edge || null;
@@ -137,39 +176,48 @@ const RoleSimilarityMap = ({ sourceName, edges = [], tr }) => {
           <h3 className={style.mapLabel}>{tr('similarityMapTitle')}</h3>
         </header>
 
-        <div className={style.mapChart}>
+        <div className={style.mapChart} ref={chartRef}>
           <div
             className={style.artboard}
-            style={{ height: ARTBOARD_H }}
+            style={{ height: artboardHeight }}
             role="img"
             aria-label={tr('similarityMapTitle')}
           >
             {BANDS.map(item => (
-              <div key={item.key} className={classnames(style.ring, style[item.cls])} style={{ top: CY }} />
+              <div
+                key={item.key}
+                className={classnames(style.ring, style[item.cls])}
+                style={{ top: cy, width: item.r * 2 * scale, height: item.r * 2 * scale }}
+              />
             ))}
-            <div className={style.sweep} style={{ top: CY }} aria-hidden="true" />
+            <div className={style.sweep} style={{ top: cy, width: OUTER_R * 2 * scale, height: OUTER_R * 2 * scale }} aria-hidden="true" />
 
-            {BANDS.map(item => (
-              <span
-                key={`band-${item.key}`}
-                className={style.band}
-                style={{
-                  // 落在环带左侧内侧，避免顶边与节点抢位、避免画布左右裁切
-                  top: CY,
-                  left: `calc(50% - ${item.r * 0.72}px)`,
-                  transform: 'translate(-50%, -50%)'
-                }}
-              >
-                {tr(`similarityBand.${item.band}`)}
-              </span>
-            ))}
+            {BANDS.map((item, index) => {
+              // 文案落在所在环带的正中：外沿是本环，内沿是里面一环（最里面是中心圆）
+              const outerEdge = item.r * scale;
+              const innerEdge = BANDS[index + 1] ? BANDS[index + 1].r * scale : hubSize / 2;
+              return (
+                <span
+                  key={`band-${item.key}`}
+                  className={style.band}
+                  style={{
+                    // 放在水平轴左侧，避免顶边与节点抢位
+                    top: cy,
+                    left: `calc(50% - ${(outerEdge + innerEdge) / 2}px)`,
+                    transform: 'translate(-50%, -50%)'
+                  }}
+                >
+                  {tr(`similarityBand.${item.band}`)}
+                </span>
+              );
+            })}
 
             {nodes.map(node => (
               <span
                 key={`spoke-${node.id}`}
                 className={classnames(style.spoke, { [style.isSelected]: selectedNode?.id === node.id })}
                 style={{
-                  top: CY,
+                  top: cy,
                   left: '50%',
                   width: node.r,
                   transform: `translateY(-50%) rotate(${node.angle}rad)`
@@ -177,7 +225,7 @@ const RoleSimilarityMap = ({ sourceName, edges = [], tr }) => {
               />
             ))}
 
-            <div className={style.hub} style={{ top: CY }}>
+            <div className={style.hub} style={{ top: cy, width: hubSize, height: hubSize }}>
               {sourceName || tr('unknown')}
             </div>
 
@@ -198,7 +246,7 @@ const RoleSimilarityMap = ({ sourceName, edges = [], tr }) => {
                   onClick={() => setSelectedId(node.id)}
                 >
                   <span className={style.dot} style={{ width: node.dotSize, height: node.dotSize }} />
-                  <span className={style.nodeLabel}>
+                  <span className={style.nodeLabel} style={{ marginLeft: labelShiftOf(node.x) }}>
                     <span className={style.nodeName}>{name}</span>
                     <span className={style.nodePct}>{pctLabel}</span>
                   </span>

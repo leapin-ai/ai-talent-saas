@@ -67,21 +67,16 @@ $border: var(--border-color, #e2e8f0);
   box-sizing: border-box;
 }
 
+// 三个环与扫描扇形的直径由 JS 按画布缩放比例写入
 .isOuter {
-  width: 400px;
-  height: 400px;
   background: color-mix(in srgb, #{$primary-soft} 32%, #fff);
 }
 
 .isMid {
-  width: 250px;
-  height: 250px;
   background: color-mix(in srgb, #{$primary-soft} 58%, #fff);
 }
 
 .isInner {
-  width: 160px;
-  height: 160px;
   background: color-mix(in srgb, #{$primary-soft} 82%, #fff);
   border-color: color-mix(in srgb, #{$primary} 36%, #{$border});
 }
@@ -90,8 +85,6 @@ $border: var(--border-color, #e2e8f0);
 .sweep {
   position: absolute;
   left: 50%;
-  width: 400px;
-  height: 400px;
   border-radius: 50%;
   background: conic-gradient(
     from 0deg,
@@ -532,13 +525,19 @@ $border: var(--border-color, #e2e8f0);
     grid-template-columns: 1fr;
   }
 
-  .artboard {
-    max-width: 100%;
+  .mapPane,
+  .detailPane {
+    min-height: 0;
+    height: auto;
+    padding: 14px 12px;
   }
 
-  .isOuter {
-    width: min(400px, 92vw);
-    height: min(400px, 92vw);
+  .list {
+    margin-top: 4px;
+  }
+
+  .row {
+    padding: 10px 8px;
   }
 
   .row {

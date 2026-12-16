@@ -7,6 +7,7 @@ import { useIntl } from '@kne/react-intl';
 import { useFetch } from '@kne/react-fetch';
 import { useLocation, useMatch, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Page } from '@kne/system-layout';
+import { useIsMobile } from '@kne/responsive-utils';
 import { TENANT_ADMIN_PERMISSIONS } from '@components/TenantAdmin/constants';
 import ReportGuideLink from '../../../commons/ReportGuideLink';
 import openMarketPositionForm from '../openMarketPositionForm';
@@ -58,6 +59,7 @@ const Detail = createWithRemoteLoader({
     const { ajax } = usePreset();
     const formModal = useFormModal();
     const isMarket = listMode === 'market';
+    const isMobile = useIsMobile();
     const resolvedListPath = String(listPath || (isMarket ? '/general/position' : '/strategy/position')).replace(/\/$/, '');
     const canEdit = usePermissionsPass({
       request: isMarket ? [...TENANT_ADMIN_PERMISSIONS.positionEdit, ...TENANT_ADMIN_PERMISSIONS.marketPositionEdit] : TENANT_ADMIN_PERMISSIONS.positionManagement
@@ -196,7 +198,7 @@ const Detail = createWithRemoteLoader({
       });
     }
 
-    const content = (
+    const tabs = (
       <Tabs
         activeKey={activeTab}
         onChange={onTabChange}
@@ -228,9 +230,9 @@ const Detail = createWithRemoteLoader({
       />
     );
 
-    const pageTitle = (
-      <span className={style['title-with-badge']}>
-        <span className={style['title-text']}>{data.name}</span>
+    // 徽标与经理：桌面跟在标题后面；移动端标题栏放不下，挪到内容第一行
+    const titleMeta = (
+      <>
         <span className={style.badge}>{formatMessage({ id: 'position.futureRoleBadge' })}</span>
         {roleManager !== undefined ? (
           <span className={style['title-manager']} aria-label={formatMessage({ id: 'position.talentLineManager' })}>
@@ -253,12 +255,26 @@ const Detail = createWithRemoteLoader({
             )}
           </span>
         ) : null}
+      </>
+    );
+
+    const pageTitle = (
+      <span className={style['title-with-badge']}>
+        <span className={style['title-text']}>{data.name}</span>
+        {isMobile ? null : titleMeta}
       </span>
     );
 
     return renderShell({
       title: pageTitle,
-      content
+      content: isMobile ? (
+        <>
+          <div className={style['title-meta-row']}>{titleMeta}</div>
+          {tabs}
+        </>
+      ) : (
+        tabs
+      )
     });
   })
 );

@@ -211,6 +211,7 @@ const enUS = {
   'talentProfile.actionPlanRecommended': 'Recommended',
   'talentProfile.actionPlanEmpty': 'No action plan yet',
   'talentProfile.rec.upskill': 'Upskill',
+  'talentProfile.skillFlow.notInRole': 'Not in the role today',
   'talentProfile.skillFlow.todayCol': 'Today · {count} skills',
   'talentProfile.skillFlow.futureCol': 'Future role · {count} skills',
   'talentProfile.skillFlow.kind.evolves': 'Evolves',

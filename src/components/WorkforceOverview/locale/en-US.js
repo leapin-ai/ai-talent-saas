@@ -33,18 +33,15 @@ const enUS = {
   'workforceOverview.impact.level.medium': 'Medium',
   'workforceOverview.impact.level.high': 'High',
   'workforceOverview.impact.detail.open': 'Role Insights',
-  'workforceOverview.actions.title': 'Priority actions',
-  'workforceOverview.actions.empty': 'No priority actions right now',
+  'workforceOverview.actions.title': 'Talent Action Portfolio',
+  'workforceOverview.actions.tip': 'Suggested actions for people in the role, grouped by type.',
+  'workforceOverview.actions.empty': 'No suggested actions yet',
   'workforceOverview.actions.loading': 'Loading…',
-  'workforceOverview.actions.subtitle': 'Where to invest next across Build / Move / Buy / Augment, sorted by AI impact',
-  'workforceOverview.actions.build': 'Build',
-  'workforceOverview.actions.move': 'Move',
-  'workforceOverview.actions.hire': 'Buy',
-  'workforceOverview.actions.tech': 'Augment',
-  'workforceOverview.actions.buildDetail': 'Close critical skill gaps with the current team',
-  'workforceOverview.actions.moveDetail': 'Redeploy talent toward better-fit opportunities (marketplace)',
-  'workforceOverview.actions.hireDetail': 'Buy external talent when internal coverage is insufficient',
-  'workforceOverview.actions.techDetail': 'Unlock capacity with tools and automation'
+  'workforceOverview.actions.subtitle': 'Every suggested action, listed by role.',
+  'workforceOverview.actions.column.role': 'Role',
+  'workforceOverview.actions.column.upskill': 'UPSKILL',
+  'workforceOverview.actions.column.reskill': 'RESKILL',
+  'workforceOverview.actions.column.move': 'MOVE'
 };
 
 export default enUS;

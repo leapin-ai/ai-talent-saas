@@ -803,11 +803,11 @@ module.exports = fp(async (fastify, options) => {
       onRequest: [authenticate.user, tenantAuthenticate.tenantUser],
       schema: {
         'x-mcp-scenarios': ['岗位管理'],
-        summary: '总览优先行动：按 workforce_strategy.score 降序取最高 N 条',
+        summary: '总览人才行动组合：按岗位汇总人员建议行动的 UPSKILL / RESKILL / MOVE',
         query: {
           type: 'object',
           properties: {
-            limit: { type: 'integer', description: '条数，默认 6' },
+            limit: { type: 'integer', description: '岗位数上限，默认 50' },
             assessmentStatus: { type: 'string', description: 'readiness 评估状态，逗号分隔，默认 completed（不看职位 status）' }
           }
         }

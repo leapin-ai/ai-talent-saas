@@ -177,12 +177,34 @@ module.exports = ({ models, services, Op, fastify }) => {
     return rows.map(row => (row.toJSON ? row.toJSON() : row));
   };
 
-  const ACTION_REASON = { BUILD: 'build', MOVE: 'move', BUY: 'hire', AUGMENT: 'tech' };
+  const PORTFOLIO_TYPES = ['upskill', 'reskill', 'move'];
 
-  /** 总览「优先行动」：按 workforce_strategy.score 降序取最高 N 条；按 readiness 评估完成，不看职位 status */
-  const priorityActions = async (authenticatePayload, { limit = 6, assessmentStatus = 'completed' } = {}) => {
+  const recommendedTitles = plan => {
+    const list = plan && typeof plan === 'object' ? plan.recommendedActions || plan.recommended_actions : null;
+    if (!Array.isArray(list)) {
+      return [];
+    }
+    return list
+      .map(item => {
+        if (!item || typeof item !== 'object') {
+          return null;
+        }
+        const type = String(item.type || '')
+          .trim()
+          .toLowerCase();
+        const title = typeof item.title === 'string' ? item.title.trim() : '';
+        if (!PORTFOLIO_TYPES.includes(type) || !title) {
+          return null;
+        }
+        return { type, title };
+      })
+      .filter(Boolean);
+  };
+
+  /** 总览「人才行动组合」：已完成评估的岗位，按人员建议行动汇总 UPSKILL / RESKILL / MOVE */
+  const priorityActions = async (authenticatePayload, { limit = 50, assessmentStatus = 'completed' } = {}) => {
     const { tenantId } = authenticatePayload;
-    const take = Math.min(Math.max(Number(limit) || 6, 1), 50);
+    const take = Math.min(Math.max(Number(limit) || 50, 1), 100);
     const assessmentList = String(assessmentStatus || 'completed')
       .split(',')
       .map(item => item.trim())
@@ -192,28 +214,59 @@ module.exports = ({ models, services, Op, fastify }) => {
       status: { [Op.ne]: 'closed' },
       assessmentStatus: { [Op.in]: assessmentList.length ? assessmentList : ['completed'] }
     };
-    const rows = await models.positionWorkforceStrategy.findAll({
-      where: {
-        tenantId,
-        score: { [Op.ne]: null }
-      },
-      include: [
-        {
-          model: models.position,
-          required: true,
-          where: positionWhere,
-          attributes: ['id', 'name', 'tenantOrgId', 'status']
+    if (!models.positionEmployeeSkillAnalysis) {
+      return { pageData: [] };
+    }
+    // 不 include position：分析表 position_id 与岗位 id 类型不一致时，JOIN 会报 varchar = bigint
+    const rows = await models.positionEmployeeSkillAnalysis.findAll({
+      where: { tenantId },
+      attributes: ['positionId', 'developmentPlan'],
+      raw: true
+    });
+    const positionIds = [...new Set(rows.map(row => row.positionId).filter(id => id != null && id !== ''))];
+    const positions = positionIds.length
+      ? await models.position.findAll({
+          where: Object.assign({ id: { [Op.in]: positionIds } }, positionWhere),
+          attributes: ['id', 'name', 'tenantOrgId'],
+          raw: true
+        })
+      : [];
+    const positionById = new Map(positions.map(item => [String(item.id), item]));
+
+    const byRole = new Map();
+    rows.forEach(row => {
+      const position = positionById.get(String(row.positionId));
+      if (!position) {
+        return;
+      }
+      const roleId = String(position.id);
+      if (!byRole.has(roleId)) {
+        byRole.set(roleId, {
+          id: roleId,
+          roleId,
+          roleTitle: position.name || '—',
+          tenantOrgId: position.tenantOrgId != null && position.tenantOrgId !== '' ? String(position.tenantOrgId) : null,
+          upskill: [],
+          reskill: [],
+          move: [],
+          seen: { upskill: new Set(), reskill: new Set(), move: new Set() }
+        });
+      }
+      const bucket = byRole.get(roleId);
+      recommendedTitles(row.developmentPlan).forEach(item => {
+        if (bucket.seen[item.type].has(item.title)) {
+          return;
         }
-      ],
-      order: [
-        ['score', 'DESC'],
-        ['sortOrder', 'ASC'],
-        ['id', 'ASC']
-      ],
-      limit: take
+        bucket.seen[item.type].add(item.title);
+        bucket[item.type].push(item.title);
+      });
     });
 
-    const orgIds = [...new Set(rows.map(row => row.position?.tenantOrgId).filter(id => id != null && id !== '').map(String))];
+    const roles = [...byRole.values()].filter(item => item.upskill.length || item.reskill.length || item.move.length);
+    roles.sort((a, b) => String(a.roleTitle).localeCompare(String(b.roleTitle), 'zh'));
+    const page = roles.slice(0, take);
+
+    const orgIds = [...new Set(page.map(item => item.tenantOrgId).filter(Boolean))];
     const orgNameById = new Map();
     if (orgIds.length && typeof fastify.tenant?.services?.org?.enums === 'function') {
       const orgEnums = await fastify.tenant.services.org.enums(authenticatePayload, { ids: orgIds });
@@ -223,22 +276,15 @@ module.exports = ({ models, services, Op, fastify }) => {
     }
 
     return {
-      pageData: rows.map(row => {
-        const plain = row.toJSON ? row.toJSON() : row;
-        const position = plain.position || {};
-        const orgId = position.tenantOrgId != null && position.tenantOrgId !== '' ? String(position.tenantOrgId) : null;
-        return {
-          id: String(plain.id),
-          roleId: position.id != null ? String(position.id) : null,
-          roleTitle: position.name || '-',
-          department: (orgId && orgNameById.get(orgId)) || '-',
-          action: plain.action,
-          reason: ACTION_REASON[plain.action] || 'build',
-          title: plain.title || plain.action,
-          detail: plain.detail || '',
-          score: plain.score == null ? null : Number(plain.score)
-        };
-      })
+      pageData: page.map(item => ({
+        id: item.id,
+        roleId: item.roleId,
+        roleTitle: item.roleTitle,
+        department: (item.tenantOrgId && orgNameById.get(item.tenantOrgId)) || '—',
+        upskill: item.upskill,
+        reskill: item.reskill,
+        move: item.move
+      }))
     };
   };
 
