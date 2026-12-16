@@ -217,29 +217,33 @@ module.exports = fp(async (fastify, options) => {
       };
     });
 
-  const assembleRoleSimilarity = async run => {
-    const language = resolveRunLanguages(run).report || run.language || 'zh-CN';
-    const positionId = run.positionId ? String(run.positionId) : null;
-    if (!positionId) {
+  /**
+   * 组装岗位相似度请求。对比目标只含同租户已发布且带任务的其它岗位。
+   * 当前岗自身不必已发布（注入后仍是草稿，点发布时再算）。
+   */
+  const assemblePositionSimilarity = async ({ tenantId, positionId, roleName, language } = {}) => {
+    const lang = language || 'zh-CN';
+    const id = positionId ? String(positionId) : '';
+    if (!id) {
       return {
         skip: true,
-        output: { language, source_role_id: null, edges: [], skipped: true, skipReason: 'no_position' }
+        output: { language: lang, source_role_id: null, edges: [], skipped: true, skipReason: 'no_position' }
       };
     }
-    const position = await models.position.findByPk(positionId);
-    const sourceTasks = plainTasks(await loadPositionTasks(run.tenantId, positionId));
-    const others = (await loadPublishedRolesWithTasks(run.tenantId, positionId)).map(item => ({
+    const position = await models.position.findByPk(id);
+    const sourceTasks = plainTasks(await loadPositionTasks(tenantId, id));
+    const others = (await loadPublishedRolesWithTasks(tenantId, id)).map(item => ({
       roleId: item.roleId,
       roleName: item.roleName,
       tasks: plainTasks(item.tasks)
     }));
     const currentRole = {
-      roleId: positionId,
-      roleName: position?.name || run.roleName || '',
+      roleId: id,
+      roleName: position?.name || roleName || '',
       tasks: sourceTasks
     };
     const built = buildPrimaryRequest({
-      language,
+      language: lang,
       source: currentRole,
       targets: others
     });
@@ -254,13 +258,48 @@ module.exports = fp(async (fastify, options) => {
       skip: false,
       params: built.params,
       followupMeta: {
-        language,
+        language: lang,
         currentRole,
         remainingTargets: built.remainingTargets,
         reverseSources: built.reverseSources,
         targetNames
       }
     };
+  };
+
+  const assembleRoleSimilarity = async run =>
+    assemblePositionSimilarity({
+      tenantId: run.tenantId,
+      positionId: run.positionId,
+      roleName: run.roleName,
+      language: resolveRunLanguages(run).report || run.language || 'zh-CN'
+    });
+
+  /**
+   * 不依赖就绪度流程：创建 /role/similarity 任务并异步执行。
+   * 回调走 similarityFollowup，落库后继续余批与反向对比。
+   */
+  const enqueuePositionSimilarity = async ({ tenantId, positionId, language } = {}) => {
+    const assembled = await assemblePositionSimilarity({ tenantId, positionId, language });
+    if (assembled.skip) {
+      return { skipped: true, skipReason: assembled.output?.skipReason || 'skipped' };
+    }
+    const task = await fastify.task.services.create({
+      type: TASK_TYPE,
+      targetId: String(positionId),
+      targetType: 'position-similarity',
+      runnerType: 'system',
+      input: {
+        name: `Role similarity：${assembled.followupMeta.currentRole.roleName || positionId}`,
+        path: '/role/similarity',
+        params: assembled.params,
+        tenantId: String(tenantId),
+        similarityFollowup: true,
+        followupMeta: assembled.followupMeta
+      }
+    });
+    kick(task);
+    return { skipped: false, taskId: String(task.id) };
   };
 
   /**
@@ -658,7 +697,7 @@ module.exports = fp(async (fastify, options) => {
         await persistAndEnqueueSimilarity({
           tenantId: task.input.tenantId,
           result: raw == null ? {} : raw,
-          followupMeta: null
+          followupMeta: task.input.followupMeta || null
         });
       } catch (e) {
         fastify.log.error(`role similarity followup ${task.id} persist failed: ${e.message}`);
@@ -1915,7 +1954,8 @@ module.exports = fp(async (fastify, options) => {
     if (!run.positionId) {
       throw new Error('流程未关联岗位，无法发布');
     }
-    await services.position.setStatus({ tenantId }, { id: String(run.positionId), status: 'published' });
+    // 流程内发布后会进入 role_similarity，这里不要再从 setStatus 打一发
+    await services.position.setStatus({ tenantId }, { id: String(run.positionId), status: 'published' }, { skipSimilarity: true });
     await createManualData({
       run,
       stage: 'role_publish',
@@ -2187,6 +2227,7 @@ module.exports = fp(async (fastify, options) => {
       completeSend,
       triggerReports,
       publishPosition,
+      enqueuePositionSimilarity,
       rollback,
       applyStageVersion,
       retry,

@@ -94,12 +94,19 @@ module.exports = ({ models, services, replaceTasks, listTasks, listStrategies, m
 
     await position.reload();
     await markAnalysisCompleted(position);
+    await position.reload();
+    // 注入只落到「完成」，不发布。已发布的岗收回草稿，等用户自己点发布后再算相似度
+    if (position.status === 'published') {
+      await position.update({ status: 'draft' });
+      await position.reload();
+    }
 
     const listedTasks = await listTasks(authenticatePayload, { positionId: targetId });
     const strategies = await listStrategies(authenticatePayload, { positionId: targetId });
     await position.reload();
     return {
       positionId: targetId,
+      status: position.status,
       assessmentStatus: position.assessmentStatus,
       changeMagnitude: position.changeMagnitude,
       skillCount: Array.isArray(position.skill) ? position.skill.length : 0,

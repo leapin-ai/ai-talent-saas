@@ -197,7 +197,7 @@ module.exports = fp(async (fastify, options) => {
     await position.destroy();
   };
 
-  const setStatus = async (authenticatePayload, { id, status }) => {
+  const setStatus = async (authenticatePayload, { id, status }, { skipSimilarity = false } = {}) => {
     const position = await detail(authenticatePayload, { id });
     const validStatuses = ['draft', 'published', 'closed'];
     if (!validStatuses.includes(status)) {
@@ -206,6 +206,18 @@ module.exports = fp(async (fastify, options) => {
 
     if (status === 'published') {
       await position.update({ status, publishAt: new Date() });
+      // 列表「发布」才算相似度。就绪度流程的任务发布会自己进入 role_similarity，传入 skipSimilarity
+      if (!skipSimilarity && services.readiness?.enqueuePositionSimilarity) {
+        try {
+          await services.readiness.enqueuePositionSimilarity({
+            tenantId: authenticatePayload.tenantId,
+            positionId: String(position.id),
+            language: position.language
+          });
+        } catch (error) {
+          fastify.log.warn({ err: error, positionId: position.id }, 'publish enqueue role similarity failed');
+        }
+      }
     } else {
       await position.update({ status });
     }
