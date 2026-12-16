@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { Empty } from 'antd';
 import VirtualList from 'rc-virtual-list';
 import { useNavigate } from 'react-router-dom';
 import { Card, CARD_THEME } from '@kne/system-layout';
@@ -8,6 +9,7 @@ import withLocale from '../withLocale';
 import { assignTalentActionBucket, buildTalentActionMixBuckets, displayPersonName, personInitials, TALENT_ACTION_MIX_KEYS } from './talentActionMix';
 import SkillGapList from './SkillGapList';
 import style from './RoleTalentActions.module.scss';
+import detailStyle from './style.module.scss';
 
 /** Action Mix 策略卡顺序 */
 const MIX_FILTER_KEYS = ['upskill', 'reskill', 'move'];
@@ -297,7 +299,11 @@ const RoleTalentActions = withLocale(({ people = [], actionMix = null, baseUrl =
   };
 
   if (!list.length && !(Array.isArray(actionMix) && actionMix.length)) {
-    return null;
+    return (
+      <div className={detailStyle['tab-empty']}>
+        <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={formatMessage({ id: 'position.talentActions.emptyPerson' })} />
+      </div>
+    );
   }
 
   return (
@@ -388,18 +394,14 @@ const RoleTalentActions = withLocale(({ people = [], actionMix = null, baseUrl =
               />
             </div>
             {noRows ? (
-              <div className={style['empty-state']}>
-                <p className={style['empty-title']}>
-                  {formatMessage({ id: filteredEmpty ? 'position.talentActions.emptyFilter' : 'position.talentActions.emptyPerson' })}
-                </p>
-                <p className={style['empty-hint']}>
-                  {formatMessage({ id: filteredEmpty ? 'position.talentActions.emptyFilterHint' : 'position.talentActions.emptyPersonHint' })}
-                </p>
-                {filteredEmpty ? (
-                  <button type="button" className={style['empty-clear']} onClick={clearListFilter}>
-                    {formatMessage({ id: 'position.talentActions.clearFilter' })}
-                  </button>
-                ) : null}
+              <div className={style['card-empty']}>
+                <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={formatMessage({ id: filteredEmpty ? 'position.talentActions.emptyFilter' : 'position.talentActions.emptyPerson' })}>
+                  {filteredEmpty ? (
+                    <button type="button" className={style['empty-clear']} onClick={clearListFilter}>
+                      {formatMessage({ id: 'position.talentActions.clearFilter' })}
+                    </button>
+                  ) : null}
+                </Empty>
               </div>
             ) : (
             <div className={style.list}>

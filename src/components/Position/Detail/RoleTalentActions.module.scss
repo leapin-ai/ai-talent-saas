@@ -488,31 +488,12 @@ $soft-2: color-mix(in srgb, var(--border-color, #e2e8f0) 60%, #fff);
   }
 }
 
-.empty-state {
+.card-empty {
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  min-height: 168px;
-  padding: 28px 24px 32px;
-  text-align: center;
-}
-
-.empty-title {
-  margin: 0;
-  font-size: 14px;
-  font-weight: 600;
-  line-height: 22px;
-  color: $ink;
-}
-
-.empty-hint {
-  margin: 0;
-  max-width: 360px;
-  font-size: 13px;
-  line-height: 20px;
-  color: $ink-3;
+  min-height: 220px;
+  padding: 40px 24px;
 }
 
 .empty-clear {

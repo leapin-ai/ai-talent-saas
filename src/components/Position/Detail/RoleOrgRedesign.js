@@ -4,6 +4,7 @@ import { createWithRemoteLoader } from '@kne/remote-loader';
 import { useIntl } from '@kne/react-intl';
 import withTenantLocale from '@components/TenantAdmin/withLocale';
 import RoleSimilarityMap from '@components/TenantAdmin/ReadinessFlow/RoleSimilarityMap';
+import detailStyle from './style.module.scss';
 
 /**
  * 组织重设计：岗位相似度分析结果（与后台任务 role_similarity 同图）
@@ -69,7 +70,11 @@ const RoleOrgRedesign = createWithRemoteLoader({
 
     const edges = Array.isArray(payload?.edges) ? payload.edges : [];
     if (!edges.length) {
-      return <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={tr('similarityEmpty')} />;
+      return (
+        <div className={detailStyle['tab-empty']}>
+          <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={tr('similarityEmpty')} />
+        </div>
+      );
     }
 
     return <RoleSimilarityMap sourceName={payload?.sourceName || positionName || ''} edges={edges} tr={tr} />;
