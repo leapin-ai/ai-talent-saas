@@ -1,6 +1,6 @@
 {
   "name": "ai-talent-saas",
-  "version": "1.0.47",
+  "version": "1.0.48",
   "description": "",
   "main": "index.js",
   "scripts": {
@@ -40,7 +40,7 @@
     "@kne/fastify-aliyun": "^1.1.9",
     "@kne/fastify-app-manager": "^0.1.48",
     "@kne/fastify-aws": "^0.1.0",
-    "@kne/fastify-file-manager": "^3.3.5",
+    "@kne/fastify-file-manager": "^3.3.6",
     "@kne/fastify-group": "^0.2.9",
     "@kne/fastify-intl": "^0.1.7",
     "@kne/fastify-kv-cache": "^0.1.1",
