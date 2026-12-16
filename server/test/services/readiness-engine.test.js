@@ -1202,7 +1202,8 @@ test('删除问卷邀请：员工邀请删除时同时删除参与人；已提�
     assert.deepEqual(deleted.deleted, [String(invite.id)]);
     assert.equal(await h.models.readinessRunPerson.count({ where: { id: String(invite.personId) } }), 0, '参与人同时删除');
 
-    // 已提交答卷（阶段越过 answers）的参与人：邀请与参与人都保留
+    // 同一岗位不能并行两条进行中的评估，先取消再覆盖「已提交答卷不可删」
+    await h.readiness.cancelByPosition(h.auth, { positionId: String(h.position.id) });
     const again = await toStaffSend(h);
     await h.sendService().send(h.auth, { kind: 'staff', runIds: [String(again.id)], language: 'zh-CN' });
     const answered = await h.models.readinessInvite.findOne({ where: { runId: String(again.id), isCurrent: true } });
@@ -1269,17 +1270,32 @@ test('经理问卷发送：支持添加员工 / 手填姓名邮箱作为收件�
     const id = await runToManagerConfirm(h);
     await h.readiness.confirm(h.auth, { runId: id, kind: 'manager', deadline: h.deadline, digitalId: h.digitalId });
     await h.settle();
+    await assert.rejects(
+      () =>
+        h.sendService().send(h.auth, {
+          kind: 'manager',
+          runIds: [String(id)],
+          recipients: [
+            { name: '李四', email: 'ls@x.com' },
+            { name: '王五', email: 'ww@x.com' }
+          ],
+          language: 'zh-CN'
+        }),
+      /经理问卷最多只能发送给一位收件人/
+    );
     const result = await h.sendService().send(h.auth, {
       kind: 'manager',
       runIds: [String(id)],
       recipients: [
         { name: '李四', email: 'ls@x.com', employeeId: '9' },
-        { name: '王五', email: 'ww@x.com' },
         { name: '重复', email: 'LS@x.com' }
       ],
       language: 'zh-CN'
     });
-    assert.deepEqual(result.sent.map(item => item.email).sort(), ['ls@x.com', 'ww@x.com']);
+    assert.deepEqual(
+      result.sent.map(item => item.email),
+      ['ls@x.com']
+    );
   } finally {
     await h.close();
   }
@@ -1500,7 +1516,8 @@ test('回收答卷：先保存到当前阶段，确认后才进入下一阶段',
     await h.readiness.advanceAnswers(h.auth, { runId: id, kind: 'manager' });
     await h.settle();
     const revise = h.received.find(item => item.path === '/role/revise');
-    assert.deepEqual(revise.body.answers, { Q01: 'A' });
+    // 上游 answers 含问卷答，以及按题号/题目 ID 合并的访谈转写
+    assert.deepEqual(revise.body.answers, { Q01: 'A', v1: '我主导过一次迁移' });
     assert.equal((await h.reload(id)).stage, 'await_persons');
   } finally {
     await h.close();
@@ -1525,7 +1542,7 @@ test('回收答卷：已回收的答卷之后补充视频题作答，且只补�
     assert.equal(invite.status, 'sent');
     const [partial] = await h.models.readinessStageData.findAll({ where: { runId: String(id), stage: 'manager_answers', isCurrent: true } });
     assert.equal(partial.output.answersReady, false);
-    await assert.rejects(() => h.readiness.advanceAnswers(h.auth, { runId: id, kind: 'manager' }), /访谈题未完成 AI 数据采集/);
+    await assert.rejects(() => h.readiness.advanceAnswers(h.auth, { runId: id, kind: 'manager' }), /尚缺 1 道访谈题录像/);
     // 之后视频题作答完成，再次获取：补充到已保存的答卷上并标记 answered
     h.interviewDetails.c2 = {
       options: { questionnaire: { submittedAt: new Date().toISOString(), answers: { Q01: 'B' } } },
@@ -1867,7 +1884,16 @@ test('发布任务：访谈题建题 → 转数字人（轮询到 existed）→ 
 
     const [question] = h.publishCalls.questions;
     assert.equal(h.publishCalls.questions.length, 1);
-    assert.deepEqual(question, { title: '访谈题', type: 'main', language: 'zh-CN', answerType: 'video', enableDataCollection: true, determinant: '了解岗位\n\n追问方向：\n追问一' });
+    assert.deepEqual(question, {
+      title: '访谈题',
+      type: 'main',
+      language: 'zh-CN',
+      answerType: 'video',
+      enableDataCollection: true,
+      preparationTime: 0,
+      answerMaxTime: 240,
+      determinant: '了解岗位\n\n追问方向：\n追问一'
+    });
     // 第一次 created，第二次 existed：说明轮询了转数字人
     assert.equal(h.publishCalls.generate.length, 2);
     assert.deepEqual(h.publishCalls.generate[0], { digitalIds: ['d-zh'], questionIds: ['q1'], forceRetry: true });

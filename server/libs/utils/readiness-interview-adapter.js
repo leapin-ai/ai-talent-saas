@@ -5,7 +5,7 @@
  * 「回收答卷」通过 open-api 的面试记录列表 + 面试详情取得问卷答案（options.questionnaire.answers，键为题号）。
  *
  * 契约：
- *   collectAnswers({ tenantId, projectId, invites }) -> [{ inviteId, shorten, answers }]
+ *   collectAnswers({ tenantId, projectId, invites }) -> [{ inviteId, shorten, email, answers, videoAnswers }]
  *     invites: [{ inviteId, shorten, email }]，shorten 即邀请的免登录码（面试记录的 code），找不到时按邮箱对应
  *     只返回已提交问卷或已作答视频题的邀请；answers 为 题号 -> 答（可直接作为上游 answers 入参）；videoAnswers 为视频题作答 [{ questionId, title, transcript, submitted, fileIds }]
  */
