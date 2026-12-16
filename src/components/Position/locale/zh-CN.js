@@ -117,7 +117,7 @@ const zhCN = {
   'position.listStatus.assessing': '评估',
   'position.listStatus.unassessed': '未评估',
   'position.filterDepartment': '部门',
-  'position.updatedAtShort': '更新',
+  'position.updatedAtShort': '更新时间',
   'position.aiMix.title': '任务 AI 构成',
   'position.aiMix.subtitle': '基于 {count} 个岗位的 AI 岗位分析结果',
   'position.aiMix.orgPlaceholder': '全部组织部门',

@@ -109,6 +109,18 @@ const Position = createWithRemoteLoader({
     const allowInviteActions = !isMarket && canInvite;
     const allowShareActions = !isMarket && canShare;
     const [pageList, setPageList] = useState([]);
+    const listTableRef = useRef(null);
+    const { sortRender, mobileSortToolbar } = Table.useSort({
+      onSortChange: nextSort => {
+        // BizUnit 列表是 GET，pagination.paramsType 为 params；写到 data 不会进入查询
+        listTableRef.current?.current?.reload?.({
+          params: {
+            currentPage: 1,
+            sort: nextSort && nextSort.length ? nextSort : null
+          }
+        });
+      }
+    });
     const { selectedRows, getRowSelection } = Table.useSelectedRow({ rowKey: 'id' });
     const openShareReport = useShareReport({ kind: 'position', useFormModal, usePreset, getName: item => item.name || '' });
     const openStartReadiness = useStartReadiness({
@@ -445,6 +457,8 @@ const Position = createWithRemoteLoader({
               searchParams: paginationSearchParams.searchParams,
               setSearchParams: paginationSearchParams.setSearchParams
             },
+            sortRender,
+            mobileSortToolbar,
             buttonGroup: {
               list: canCreate
                 ? [
@@ -474,7 +488,12 @@ const Position = createWithRemoteLoader({
           }
         }}
       >
-        {typeof children === 'function' ? renderProps => children({ ...renderProps, insightBanner, workforceKpi, workforceAiMix, listKey }) : children}
+        {typeof children === 'function'
+          ? renderProps => {
+              listTableRef.current = renderProps.tableOptions?.ref || null;
+              return children({ ...renderProps, insightBanner, workforceKpi, workforceAiMix, listKey });
+            }
+          : children}
       </BizUnit>
     );
   })

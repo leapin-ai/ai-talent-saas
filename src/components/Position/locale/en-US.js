@@ -117,7 +117,7 @@ const enUS = {
   'position.listStatus.assessing': 'Assess',
   'position.listStatus.unassessed': 'Unassessed',
   'position.filterDepartment': 'Department',
-  'position.updatedAtShort': 'Updated',
+  'position.updatedAtShort': 'Updated at',
   'position.aiMix.title': 'Task AI Mix',
   'position.aiMix.subtitle': 'Based on AI role analysis of {count} roles',
   'position.aiMix.orgPlaceholder': 'All departments',

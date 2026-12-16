@@ -1,5 +1,17 @@
 const fp = require('fastify-plugin');
 
+/** 岗位列表表头排序：节省时间 / AI 影响 / 更新时间 */
+const positionListSortSchema = {
+  type: 'array',
+  items: {
+    type: 'object',
+    properties: {
+      name: { type: 'string', enum: ['changeMagnitude', 'timeReleased', 'updatedAt'] },
+      sort: { type: 'string', enum: ['ASC', 'DESC'] }
+    }
+  }
+};
+
 /** 技能/任务证据条目（洞察列表 contentItems；写入 task.detail.contentItems） */
 const positionEvidenceItemSchema = {
   type: 'object',
@@ -234,15 +246,16 @@ module.exports = fp(async (fastify, options) => {
             currentPage: {
               type: 'number',
               default: 1
-            }
+            },
+            sort: positionListSortSchema
           },
           required: ['tenantId']
         }
       }
     },
     async request => {
-      const { tenantId, filter, perPage, currentPage } = request.query;
-      return services.position.list({ tenantId }, { filter, perPage, currentPage });
+      const { tenantId, filter, perPage, currentPage, sort } = request.query;
+      return services.position.list({ tenantId }, { filter, perPage, currentPage, sort });
     }
   );
 
@@ -305,7 +318,8 @@ module.exports = fp(async (fastify, options) => {
             currentPage: {
               type: 'number',
               default: 1
-            }
+            },
+            sort: positionListSortSchema
           }
         }
       }

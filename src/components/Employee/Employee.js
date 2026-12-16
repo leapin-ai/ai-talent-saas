@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { Button } from 'antd';
 import { UploadOutlined } from '@ant-design/icons';
 import { createWithRemoteLoader } from '@kne/remote-loader';
@@ -100,6 +100,21 @@ const Employee = createWithRemoteLoader({
     const canShare = usePermissionsPass({ request: TENANT_ADMIN_PERMISSIONS.employeeShare });
     const allowShareActions = !isMarket && canShare;
     const [pageList, setPageList] = useState([]);
+    const listTableRef = useRef(null);
+    const { sortRender, mobileSortToolbar } = Table.useSort({
+      onSortChange: nextSort => {
+        if (!withPeopleReadiness) {
+          return;
+        }
+        // BizUnit 列表是 GET，pagination.paramsType 为 params；写到 data 不会进入查询
+        listTableRef.current?.current?.reload?.({
+          params: {
+            currentPage: 1,
+            sort: nextSort && nextSort.length ? nextSort : null
+          }
+        });
+      }
+    });
     const [listKey, setListKey] = useState(0);
     const [filterValue, setFilterValue] = useState(() => seedIdFilterFromSearch(location.search));
     const [importOpen, setImportOpen] = useState(false);
@@ -293,6 +308,7 @@ const Employee = createWithRemoteLoader({
                 searchParams: paginationSearchParams.searchParams,
                 setSearchParams: paginationSearchParams.setSearchParams
               },
+              ...(withPeopleReadiness ? { sortRender, mobileSortToolbar } : {}),
               ...(allowShareActions
                 ? {
                     rowKey: 'id',
@@ -329,11 +345,13 @@ const Employee = createWithRemoteLoader({
           }}
         >
           {typeof children === 'function'
-            ? renderProps =>
-                children({
+            ? renderProps => {
+                listTableRef.current = renderProps.tableOptions?.ref || null;
+                return children({
                   ...renderProps,
                   peopleReadinessPortfolio: withPeopleReadiness ? <PeopleReadinessPortfolio apis={apis} /> : null
-                })
+                });
+              }
             : children}
         </BizUnit>
         {importOpen ? (

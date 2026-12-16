@@ -100,6 +100,7 @@ const enUS = {
   'employee.peopleReadiness.col.readiness': 'AI Alignment Rate',
   'employee.peopleReadiness.col.profile': 'Profile completion',
   'employee.peopleReadiness.col.progress': 'Progress',
+  'employee.peopleReadiness.col.updatedAt': 'Updated at',
   'employee.peopleReadiness.listProgress.ready': 'Ready',
   'employee.peopleReadiness.listProgress.updating': 'Updating',
   'employee.peopleReadiness.listProgress.in_progress': 'In progress',
