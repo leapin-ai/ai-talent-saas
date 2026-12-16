@@ -7,6 +7,7 @@ import withLocale from '../../withLocale';
 import RoleTalentActions from '../RoleTalentActions';
 import { peopleFromTalentEmployees } from '../talentActionMix';
 import { buildRoleActionMix } from '@components/TenantAdmin/ReadinessFlow/readinessPreviewMap';
+import detailStyle from '../style.module.scss';
 
 const AnalyzeTalent = createWithRemoteLoader({
   modules: ['components-core:Global@usePreset']
@@ -82,7 +83,11 @@ const AnalyzeTalent = createWithRemoteLoader({
     };
 
     if (!employeeListApi || !positionId) {
-      return <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={formatMessage({ id: 'position.tabAnalyzeTalentPlaceholder' })} />;
+      return (
+        <div className={detailStyle['tab-empty']}>
+          <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={formatMessage({ id: 'position.tabAnalyzeTalentPlaceholder' })} />
+        </div>
+      );
     }
 
     if (loading) {
