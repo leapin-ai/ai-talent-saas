@@ -5,6 +5,7 @@ const { resolveEmployeeTargetTasks, alignSkillsToTargetTasks } = require('../uti
 const { normalizeKeySkillGaps } = require('../utils/key-skill-gaps');
 const { deriveAiMixPercents } = require('../utils/role-ai-mix');
 const { climbOrgLeaderEmployees, buildLeaderLookupMaps } = require('../utils/resolve-org-leader-employees');
+const { buildPositionListOrder } = require('../utils/position-list-sort');
 
 module.exports = fp(async (fastify, options) => {
   const { models, services } = fastify[options.name];
@@ -224,7 +225,7 @@ module.exports = fp(async (fastify, options) => {
     return position;
   };
 
-  const list = async (authenticatePayload, { filter = {}, perPage = 20, currentPage = 1 }) => {
+  const list = async (authenticatePayload, { filter = {}, perPage = 20, currentPage = 1, sort } = {}) => {
     const { tenantId } = authenticatePayload;
     const whereQuery = {};
 
@@ -309,17 +310,22 @@ module.exports = fp(async (fastify, options) => {
       WHEN assessment_status = 'error' THEN 3
       ELSE 4
     END`);
+    const requestedOrder = buildPositionListOrder(sort, sql => Sequelize.literal(sql));
+    const order =
+      requestedOrder.kind === 'default'
+        ? [
+            [listStatusOrder, 'ASC'],
+            ['updatedAt', 'DESC'],
+            ['id', 'DESC']
+          ]
+        : requestedOrder.order;
     const { count, rows } = await models.position.findAndCountAll({
       where: Object.assign({}, whereQuery, {
         tenantId
       }),
       offset: perPage * (currentPage - 1),
       limit: perPage,
-      order: [
-        [listStatusOrder, 'ASC'],
-        ['updatedAt', 'DESC'],
-        ['id', 'DESC']
-      ]
+      order
     });
 
     const allOrgIds = [...new Set(rows.map(item => item.tenantOrgId).filter(id => id != null && id !== ''))];

@@ -83,6 +83,7 @@ const getPeopleReadinessColumns = ({ onDetail, onFilterByManagerId, formatMessag
       name: 'readiness',
       title: formatMessage({ id: 'employee.peopleReadiness.col.readiness' }),
       type: 'other',
+      sort: true,
       getValueOf: item => {
         const show = (item.lastAssessment === 'assessed' || item.lastAssessment === 'outdated') && item.positionPublished !== false && item.readiness != null && item.readiness !== '';
         return <ReadinessBar value={item.readiness} show={show} />;
@@ -93,6 +94,7 @@ const getPeopleReadinessColumns = ({ onDetail, onFilterByManagerId, formatMessag
       title: formatMessage({ id: 'employee.peopleReadiness.col.profile' }),
       type: 'other',
       width: 140,
+      sort: true,
       getValueOf: item => {
         const show = item.lastAssessment !== 'never' && item.lastAssessment !== 'inProgress';
         return <CompletionRing value={item.profileCompletionPercent} show={show} />;
@@ -104,6 +106,13 @@ const getPeopleReadinessColumns = ({ onDetail, onFilterByManagerId, formatMessag
       type: 'other',
       width: 120,
       getValueOf: item => <ProgressTag item={item} />
+    },
+    {
+      name: 'readinessUpdatedAt',
+      title: formatMessage({ id: 'employee.peopleReadiness.col.updatedAt' }),
+      format: 'datetime',
+      width: 180,
+      sort: true
     },
     {
       name: 'managerName',

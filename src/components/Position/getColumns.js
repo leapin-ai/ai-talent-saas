@@ -140,6 +140,7 @@ const getColumns = ({ onDetail, onOpenLeaderEmployee, formatMessage, listMode })
       name: 'changeMagnitude',
       title: formatMessage({ id: 'position.changeMagnitude' }),
       type: 'other',
+      sort: true,
       getValueOf: item => (hasAiResults(item) ? <ChangeMagnitude value={item.changeMagnitude} /> : '—')
     },
     {
@@ -155,6 +156,7 @@ const getColumns = ({ onDetail, onOpenLeaderEmployee, formatMessage, listMode })
       name: 'timeReleased',
       title: formatMessage({ id: 'position.timeReleased' }),
       type: 'otherSmall',
+      sort: true,
       getValueOf: item => (item.timeReleased == null ? '—' : `${item.timeReleased}%`)
     },
     {
@@ -166,7 +168,8 @@ const getColumns = ({ onDetail, onOpenLeaderEmployee, formatMessage, listMode })
     {
       name: 'updatedAt',
       title: formatMessage({ id: 'position.updatedAtShort' }),
-      format: 'date'
+      format: 'date',
+      sort: true
     },
     departmentColumn({ formatMessage }),
     {

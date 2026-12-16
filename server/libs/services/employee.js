@@ -13,6 +13,7 @@ const {
 } = require('../utils/employee-user-match');
 const { resolveEnsureOutcome } = require('../utils/employee-ensure-outcome');
 const { resolveOrgLeaderEmployees, climbOrgLeaderEmployees, buildLeaderLookupMaps } = require('../utils/resolve-org-leader-employees');
+const { latestTimestamp, sortPeopleReadinessList } = require('../utils/people-readiness-list-sort');
 
 /**
  * 获取员工所属组织 ID 列表
@@ -383,6 +384,7 @@ module.exports = fp(async (fastify, options) => {
 
     // withTalentAnalysis + positionId 时带上完整分析，供岗位详情「人才行动」与列表对齐率同源
     const analysisMap = new Map();
+    const analysisTouchedAt = new Map();
     if (employeeIds.length && models.positionEmployeeSkillAnalysis) {
       const analysisWhere = {
         tenantId,
@@ -402,6 +404,7 @@ module.exports = fp(async (fastify, options) => {
       analyses.forEach(row => {
         const key = String(row.employeeId);
         if (!analysisMap.has(key)) {
+          analysisTouchedAt.set(key, row.updatedAt);
           analysisMap.set(key, {
             readiness: row.readiness,
             summary: row.summary || '',
@@ -459,6 +462,7 @@ module.exports = fp(async (fastify, options) => {
         lastAssessment,
         readiness,
         positionPublished,
+        readinessSortAt: latestTimestamp(plain.updatedAt, assessment && assessment.updatedAt, analysisTouchedAt.get(String(plain.id))),
         ...(skillAnalysis && positionId ? { skillAnalysis } : {})
       });
     });
@@ -768,7 +772,7 @@ module.exports = fp(async (fastify, options) => {
     return rows;
   };
 
-  const list = async (authenticatePayload, { filter = {}, perPage = 20, currentPage = 1, positionId: positionIdParam } = {}) => {
+  const list = async (authenticatePayload, { filter = {}, perPage = 20, currentPage = 1, positionId: positionIdParam, sort } = {}) => {
     const { tenantId } = authenticatePayload;
     const andConditions = [{ tenantId }];
 
@@ -904,7 +908,8 @@ module.exports = fp(async (fastify, options) => {
     }
 
     const whereQuery = { [Op.and]: andConditions };
-    const withTalentAnalysis = filter.withTalentAnalysis === true || filter.withTalentAnalysis === 'true' || !!positionId;
+    const peopleReadinessList = filter.withTalentAnalysis === true || filter.withTalentAnalysis === 'true';
+    const withTalentAnalysis = peopleReadinessList || !!positionId;
     const order = [
       ['createdAt', 'DESC'],
       ['id', 'DESC']
@@ -916,8 +921,8 @@ module.exports = fp(async (fastify, options) => {
     let pageData;
     let count;
     let talentMetrics;
-    if (needsEnrichedFilter) {
-      // lastAssessment / listProgress 为计算字段，需全量计算后在内存中筛选分页
+    // 人员就绪度列表要按「是否完成 + 更新时间」排默认页，完成态是计算字段，需先全量再分页
+    if (needsEnrichedFilter || peopleReadinessList) {
       const allRows = await models.employee.findAll({ where: whereQuery, order });
       const enrichedAll = await enrichTalentRows(authenticatePayload, allRows, { positionId });
       if (positionId) {
@@ -929,6 +934,9 @@ module.exports = fp(async (fastify, options) => {
       }
       if (matchListProgress) {
         matched = matched.filter(item => matchListProgress(item));
+      }
+      if (peopleReadinessList) {
+        matched = sortPeopleReadinessList(matched, sort);
       }
       count = matched.length;
       pageData = matched.slice(perPage * (currentPage - 1), perPage * currentPage);
@@ -945,6 +953,16 @@ module.exports = fp(async (fastify, options) => {
 
     await attachResolvedDepartment(tenantId, pageData);
     pageData = await attachOrgLeaderManagers(tenantId, pageData);
+    if (peopleReadinessList && Array.isArray(pageData)) {
+      pageData.forEach(row => {
+        if (!row) {
+          return;
+        }
+        const touchedAt = Number(row.readinessSortAt) || 0;
+        row.readinessUpdatedAt = touchedAt ? new Date(touchedAt).toISOString() : null;
+        delete row.readinessSortAt;
+      });
+    }
 
     const positionEnums = await services.position.enums(authenticatePayload, {
       ids: pageData.map(item => get(item, 'options.position')).filter(item => !!item)

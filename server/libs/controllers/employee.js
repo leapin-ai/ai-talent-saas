@@ -28,6 +28,16 @@ module.exports = fp(async (fastify, options) => {
             currentPage: {
               type: 'number',
               default: 1
+            },
+            sort: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: {
+                  name: { type: 'string', enum: ['readiness', 'profileCompletion', 'readinessUpdatedAt'] },
+                  sort: { type: 'string', enum: ['ASC', 'DESC'] }
+                }
+              }
             }
           }
         }

@@ -100,6 +100,7 @@ const zhCN = {
   'employee.peopleReadiness.col.readiness': 'AI 对齐率',
   'employee.peopleReadiness.col.profile': '档案完成度',
   'employee.peopleReadiness.col.progress': '进度',
+  'employee.peopleReadiness.col.updatedAt': '更新时间',
   'employee.peopleReadiness.listProgress.ready': '已就绪',
   'employee.peopleReadiness.listProgress.updating': '更新中',
   'employee.peopleReadiness.listProgress.in_progress': '进行中',
