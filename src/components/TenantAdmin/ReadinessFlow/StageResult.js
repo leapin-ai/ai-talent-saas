@@ -7,16 +7,19 @@ import { useIntl } from '@kne/react-intl';
 import dayjs from 'dayjs';
 import ActivityTaskTable from '@components/ActivityTaskTable';
 import RoleInsightsContent from '@components/Position/Detail/RoleInsightsContent';
+import RoleTalentActions from '@components/Position/Detail/RoleTalentActions';
+import RoleOrgRedesign from '@components/Position/Detail/RoleOrgRedesign';
 import PositionInfoPanel from '@components/Position/Detail/PositionInfoPanel';
 import { outlookToVerdict, skillsFromPositionTasks } from '@components/Position/Detail/roleInsightsModel';
+import { peopleFromPersonAnalyses, peopleFromRoleReportParams } from '@components/Position/Detail/talentActionMix';
 import ProfileReadiness from '@components/TalentProfile/ProfileReadiness';
 import confirmLocale from '@components/ReadinessConfirm/withLocale';
 import QuestionnaireSchemaView from '@components/ReadinessConfirm/QuestionnaireSchemaView';
 import { countSchemaFields, isFormCreatorSchema } from '@components/ReadinessConfirm/schemaUtils';
 import { formatProjectPeriod, isBlankProject } from '@components/TenantAdmin/CompleteProfile/ProjectsStep';
 import { hasSavedProfileData, splitAssessmentProfileData } from '@components/TenantAdmin/CompleteProfile/profileDataUtils';
-import { buildPersonAnalysis, buildRolePreview } from './readinessPreviewMap';
-import RoleApplyTalent from './RoleApplyTalent';
+import { buildPersonAnalysis, buildRoleActionMix, buildRolePreview, unwrap } from './readinessPreviewMap';
+import RoleSimilarityMap from './RoleSimilarityMap';
 import { notifyError } from './common';
 import insightsStyle from '@components/Position/Detail/RoleInsights.module.scss';
 import style from './result.module.scss';
@@ -328,7 +331,7 @@ const AnswersBody = ({ output, questionnaire, tr }) => {
     const extraVideos = videos.filter(video => !matched.has(video));
     const answeredStat = fieldCount > 0 ? [tr('answeredOf', { total: questionTotal }), answeredCount] : answeredCount ? [tr('answers'), answeredCount] : null;
     return (
-      <>
+      <div className={style.answersBody}>
         <Stats
           items={[answeredStat, interview.length || videos.length ? [tr('videoAnsweredOf', { total: interview.length || videos.length }), videos.filter(video => asArray(video.files).length || asArray(video.fileIds).length).length] : null]}
         />
@@ -350,12 +353,12 @@ const AnswersBody = ({ output, questionnaire, tr }) => {
             <VideoAnswer video={video} tr={tr} />
           </div>
         ))}
-      </>
+      </div>
     );
   }
 
   return (
-    <>
+    <div className={style.answersBody}>
       <Stats
         items={[
           [tr('answers'), answeredCount],
@@ -376,7 +379,7 @@ const AnswersBody = ({ output, questionnaire, tr }) => {
           <VideoAnswer video={video} tr={tr} />
         </div>
       ))}
-    </>
+    </div>
   );
 };
 
@@ -722,10 +725,38 @@ const PersonReportsResult = ({ people, load, cacheRef, onCached }) => {
   );
 };
 
-/** 岗位报告：映射为 Role Insights 只读预览（技能来自 forecast.tasks） */
-const RoleReportResult = ({ output, input }) => {
+/** 岗位报告：洞察 / 人才行动 两个 Tab（与写回结果、岗位详情一致） */
+const RoleReportResult = ({ output, input, personDirectory }) => {
+  const { formatMessage } = useIntl();
+  const [tab, setTab] = useState('insights');
   const role = useMemo(() => buildRolePreview({ report: output, forecast: forecastFromParams(input?.params) }), [output, input]);
-  return <RoleInsightsContent skill={role?.skills || []} verdict={role?.verdict || {}} strategies={role?.strategies || []} />;
+  const talentPeople = useMemo(() => peopleFromRoleReportParams(input?.params, personDirectory), [input?.params, personDirectory]);
+  return (
+    <Tabs
+      activeKey={tab}
+      onChange={setTab}
+      items={[
+        {
+          key: 'insights',
+          label: formatMessage({ id: 'position.tabRoleInsights' }),
+          children: (
+            <RoleInsightsContent
+              skill={role?.skills || []}
+              verdict={role?.verdict || {}}
+              strategies={role?.strategies || []}
+              skillChange={role?.skillChange || []}
+              onOpenTalent={() => setTab('analyze')}
+            />
+          )
+        },
+        {
+          key: 'analyze',
+          label: formatMessage({ id: 'position.tabAnalyzeTalent' }),
+          children: <RoleTalentActions people={talentPeople} actionMix={role?.actionMix || []} detailDisabled />
+        }
+      ]}
+    />
+  );
 };
 
 /** 与租户岗位详情 RoleInsights 底栏指标同源（写回产出里的 talentMetrics / position） */
@@ -766,24 +797,25 @@ const buildApplyImpact = ({ formatMessage, position, talentMetrics }) => {
  * 写回岗位：Tab / 洞察数据与租户岗位详情一致。
  * AI 构成：落库 tasks + position.skill 回填（同 RoleInsights），不用 forecast 另映射。
  */
-const RoleApplyResult = ({ output, input, tr }) => {
+const RoleApplyResult = ({ output, input, tr, personDirectory = [] }) => {
   const { formatMessage } = useIntl();
   const [tab, setTab] = useState('insights');
   const params = input?.params || {};
-  const positionId = String(output?.positionId || params.positionId || '');
   const fallbackRole = useMemo(() => output?.role || buildRolePreview({ report: params.role_report, forecast: params.forecast }), [output?.role, params.role_report, params.forecast]);
   const position = output?.position && typeof output.position === 'object' ? output.position : null;
+  // 人员预览始终按报告原文现算，不用写回时缓存的 personAnalyses（避免旧反推指标）
   const personAnalyses = useMemo(() => {
-    if (Array.isArray(output?.personAnalyses) && output.personAnalyses.length) {
-      return output.personAnalyses;
-    }
-    return asArray(params.persons)
+    const fromParams = asArray(params.persons)
       .filter(item => item?.employeeId)
       .map(item => ({
         person: { id: item.personId, employeeId: String(item.employeeId), name: item.name || '' },
         analysis: buildPersonAnalysis({ report: item.report, assess: item.assess, forecast: params.forecast })
       }));
-  }, [output, params.forecast, params.persons]);
+    if (fromParams.length) {
+      return fromParams;
+    }
+    return Array.isArray(output?.personAnalyses) ? output.personAnalyses : [];
+  }, [output?.personAnalyses, params.forecast, params.persons]);
 
   const skills = useMemo(() => {
     const fromTasks = skillsFromPositionTasks(output?.tasks, position?.skill || fallbackRole?.skills);
@@ -807,36 +839,56 @@ const RoleApplyResult = ({ output, input, tr }) => {
     return fallbackRole?.strategies || [];
   }, [position?.workforceStrategy, fallbackRole]);
 
-  const impact = useMemo(() => buildApplyImpact({ formatMessage, position, talentMetrics: output?.talentMetrics }), [formatMessage, position, output?.talentMetrics]);
+  const skillChange = useMemo(() => {
+    const fromOutlook = position?.outlook?.skillChange || position?.outlook?.skill_change;
+    if (Array.isArray(fromOutlook) && fromOutlook.length) {
+      return fromOutlook;
+    }
+    return fallbackRole?.skillChange || [];
+  }, [position?.outlook, fallbackRole]);
 
-  // 与 AnalyzeTalent 同源：优先 talentMetrics.roleManager；写回参数 / options.managerName 兜底
-  const roleManager = useMemo(() => {
-    const metrics = output?.talentMetrics;
-    if (metrics && Object.prototype.hasOwnProperty.call(metrics, 'roleManager')) {
-      return metrics.roleManager || null;
+  const actionMix = useMemo(() => {
+    const fromOutlook = position?.outlook?.actionMix || position?.outlook?.action_mix;
+    if (Array.isArray(fromOutlook) && fromOutlook.length) {
+      // 归一化 snake_case / 数组 common_traits，避免策略卡丢正文后回退成类型名
+      return buildRoleActionMix({ action_mix: fromOutlook });
     }
-    if (output?.roleManager && typeof output.roleManager === 'object') {
-      return output.roleManager;
-    }
-    const fromParams = params.manager;
-    if (fromParams?.name) {
+    return fallbackRole?.actionMix || [];
+  }, [position?.outlook, fallbackRole]);
+
+  // 与岗位报告同源：persons 报告拼 people_actions；目录补缺口 / 档案完成度（流程参与人）
+  const talentPeople = useMemo(() => {
+    const people_actions = asArray(params.persons).map(item => {
+      const report = unwrap(item.report);
+      const readinessRaw = report.readiness_score ?? report.readiness;
+      const readinessNum = readinessRaw == null || readinessRaw === '' ? null : Number(readinessRaw);
       return {
-        name: String(fromParams.name).trim(),
-        status: fromParams.status || 'pending',
-        employeeId: fromParams.employeeId != null ? String(fromParams.employeeId) : null
+        person_id: String(item.personId || item.employeeId || ''),
+        person_name: item.name || '',
+        readiness: Number.isFinite(readinessNum) ? Math.min(100, Math.max(0, Math.round(readinessNum <= 1 ? readinessNum * 100 : readinessNum))) : null,
+        summary: report.where_they_stand || report.summary || '',
+        key_skill_gaps: asArray(report.key_skill_gaps || report.keySkillGaps),
+        recommended_actions: asArray(report.recommended_actions || report.recommendedActions)
       };
-    }
-    const options = position?.options && typeof position.options === 'object' ? position.options : {};
-    const name = String(options.managerName || options.manager || '').trim();
-    if (!name) {
-      return null;
-    }
-    return {
-      name,
-      status: 'pending',
-      employeeId: options.managerEmployeeId != null ? String(options.managerEmployeeId) : null
-    };
-  }, [output?.talentMetrics, output?.roleManager, params.manager, position?.options]);
+    });
+    const fromPanel = new Map(asArray(personDirectory).map(item => [String(item.id || item.personId || ''), item]));
+    const directory = personAnalyses.map(item => {
+      const id = String(item.person?.id || item.person?.employeeId || '');
+      const panel = fromPanel.get(id) || {};
+      return {
+        id,
+        name: item.person?.name || panel.name || '',
+        summary: String(item.analysis?.summary || panel.summary || '').trim(),
+        readiness: panel.readiness,
+        profileCompletion: panel.profileCompletion ?? panel.profileCompletionPct ?? null,
+        priorityGaps: Array.isArray(item.analysis?.priorityGaps) && item.analysis.priorityGaps.length ? item.analysis.priorityGaps : Array.isArray(panel.priorityGaps) ? panel.priorityGaps : []
+      };
+    });
+    const fromActions = peopleFromRoleReportParams({ people_actions }, directory);
+    return fromActions.length ? fromActions : peopleFromPersonAnalyses(personAnalyses);
+  }, [params.persons, personAnalyses, personDirectory]);
+
+  const impact = useMemo(() => buildApplyImpact({ formatMessage, position, talentMetrics: output?.talentMetrics }), [formatMessage, position, output?.talentMetrics]);
 
   return (
     <Tabs
@@ -846,19 +898,29 @@ const RoleApplyResult = ({ output, input, tr }) => {
         {
           key: 'insights',
           label: formatMessage({ id: 'position.tabRoleInsights' }),
-          children: <RoleInsightsContent skill={skills} verdict={verdict} strategies={strategies} impact={impact} />
+          children: (
+            <RoleInsightsContent
+              skill={skills}
+              verdict={verdict}
+              strategies={strategies}
+              impact={impact}
+              skillChange={skillChange}
+              onOpenTalent={() => setTab('analyze')}
+            />
+          )
         },
         {
           key: 'analyze',
           label: formatMessage({ id: 'position.tabAnalyzeTalent' }),
-          children: (
-            <RoleApplyTalent
-              positionId={positionId}
-              personAnalyses={personAnalyses}
-              roleManager={roleManager}
-              emptyDescription={tr('noPerson')}
-              backLabel={tr('backToTalentList')}
-            />
+          children: <RoleTalentActions people={talentPeople} actionMix={actionMix} detailDisabled />
+        },
+        {
+          key: 'org',
+          label: formatMessage({ id: 'position.tabOrgRedesign' }),
+          children: position ? (
+            <RoleOrgRedesign positionId={position.id} positionName={position.name || ''} />
+          ) : (
+            <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={tr('noPosition')} />
           )
         },
         {
@@ -868,6 +930,38 @@ const RoleApplyResult = ({ output, input, tr }) => {
         }
       ]}
     />
+  );
+};
+
+/** 岗位相似度：Role map（左关系图 + 右重叠详情） */
+const RoleSimilarityResult = ({ output, input, tr }) => {
+  const data = resultOf(output);
+  const edges = asArray(data.edges);
+  if (data.skipped && !edges.length) {
+    return <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={tr('similaritySkipped')} />;
+  }
+  if (!edges.length) {
+    return <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={tr('similarityEmpty')} />;
+  }
+  const sourceName =
+    data.source_role_name ||
+    data.sourceRoleName ||
+    input?.params?.source?.role_name ||
+    input?.params?.source?.roleName ||
+    input?.params?.role_name ||
+    '';
+  return (
+    <div className={style.similarity}>
+      {data.computedAt ? (
+        <Stats
+          items={[
+            [tr('similarityEdgeCount'), edges.length],
+            [tr('computedAt'), formatTime(data.computedAt)]
+          ]}
+        />
+      ) : null}
+      <RoleSimilarityMap sourceName={sourceName} edges={edges} tr={tr} />
+    </div>
   );
 };
 
@@ -938,22 +1032,23 @@ const RESULT_VIEWS = {
   staff_send: FieldsResult,
   reassess_send: FieldsResult,
   await_persons: FieldsResult,
-  role_apply: RoleApplyResult
+  role_apply: RoleApplyResult,
+  role_similarity: RoleSimilarityResult
 };
 
 /** 只有关键字段的人工阶段不在页面内展开，仍可在「查看数据」里看 */
-const INLINE_VIEWS = new Set([TaskListResult, QuestionnaireResult, ReassessResult, AnswersResult, AssessResult, RecallResult, SkillsResult, ForecastResult, PersonReportResult, RoleReportResult, ClaimsResult, RoleApplyResult]);
+const INLINE_VIEWS = new Set([TaskListResult, QuestionnaireResult, ReassessResult, AnswersResult, AssessResult, RecallResult, SkillsResult, ForecastResult, PersonReportResult, RoleReportResult, ClaimsResult, RoleApplyResult, RoleSimilarityResult]);
 
 export const hasStageResult = (stage, output) => Boolean(RESULT_VIEWS[stage] && output && typeof output === 'object');
 export const hasInlineResult = stage => INLINE_VIEWS.has(RESULT_VIEWS[stage]);
 
 /** 按阶段把产出渲染成可读的结果视图；没有专属视图的阶段由调用方回退到原始 JSON */
-const StageResult = ({ stage, output, input, questionnaire, personName }) => {
+const StageResult = ({ stage, output, input, questionnaire, personName, personDirectory }) => {
   const tr = useResultText();
   const View = RESULT_VIEWS[stage];
   return (
     <div className={style.result}>
-      <View output={output} input={input} questionnaire={questionnaire} tr={tr} personName={personName} />
+      <View output={output} input={input} questionnaire={questionnaire} tr={tr} personName={personName} personDirectory={personDirectory} />
     </div>
   );
 };
@@ -966,8 +1061,18 @@ export const StageResultLoader = createContext(null);
  * fanOut（个人报告）在顶栏只占「个人报告」一项，员工切换放在预览区内。
  * 详情按 id 缓存，轮询刷新时不重复请求。
  */
-export const StageResultPanel = ({ t, stages }) => {
+export const StageResultPanel = ({ t, stages, persons = [] }) => {
   const load = useContext(StageResultLoader);
+  const personById = useMemo(() => {
+    const map = new Map();
+    asArray(persons).forEach(item => {
+      const id = String(item?.id || item?.personId || '');
+      if (id) {
+        map.set(id, item);
+      }
+    });
+    return map;
+  }, [persons]);
   const list = useMemo(
     () =>
       (stages || []).flatMap(item => {
@@ -991,9 +1096,48 @@ export const StageResultPanel = ({ t, stages }) => {
   const selected = list.find(item => item.key === selectedKey) || list[list.length - 1];
   const id = selected?.result.id;
   const personReports = selected?.key === 'person_reports' && Array.isArray(selected?.people) && selected.people.length > 0;
+  const personReportPeople = useMemo(() => {
+    const fanOut = list.find(item => item.key === 'person_reports' && Array.isArray(item.people));
+    return fanOut?.people || [];
+  }, [list]);
   const cacheRef = useRef(new Map());
-  const [, setLoaded] = useState(0);
+  const [loaded, setLoaded] = useState(0);
   const bump = useMemo(() => () => setLoaded(count => count + 1), []);
+
+  // 岗位报告名单：补姓名 / 摘要 / 对齐 / 档案 / 最大技能缺口
+  const personDirectory = useMemo(() => {
+    return personReportPeople
+      .map(item => {
+        const personId = String(item.personId || '');
+        const resultId = String(item.id || '');
+        const detail = (resultId && cacheRef.current.get(resultId)) || null;
+        const params = detail?.input?.params || {};
+        const report = detail ? unwrap(detail.output) : {};
+        const analysis = detail
+          ? buildPersonAnalysis({
+              report: detail.output,
+              assess: params.assess,
+              forecast: forecastFromParams(params)
+            })
+          : null;
+        const readinessRaw = report.readiness_score ?? report.readiness;
+        const readinessNum = readinessRaw == null || readinessRaw === '' ? null : Number(readinessRaw);
+        const runPerson = personById.get(personId) || null;
+        const profileRaw = runPerson?.profileCompletionPct ?? runPerson?.profileCompletionPercent ?? runPerson?.profileCompletion;
+        const profileNum = profileRaw == null || profileRaw === '' ? null : Number(profileRaw);
+        return {
+          id: personId || resultId,
+          name: item.personName || item.label || runPerson?.name || '',
+          summary: String(analysis?.summary || '').trim(),
+          readiness: Number.isFinite(readinessNum) ? Math.min(100, Math.max(0, Math.round(readinessNum <= 1 ? readinessNum * 100 : readinessNum))) : null,
+          profileCompletion: Number.isFinite(profileNum) ? Math.min(100, Math.max(0, Math.round(profileNum))) : null,
+          priorityGaps: Array.isArray(analysis?.priorityGaps) ? analysis.priorityGaps : []
+        };
+      })
+      .filter(item => item.id);
+    // loaded 用于个人报告详情入缓存后刷新摘要/缺口/对齐
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [personReportPeople, loaded, personById]);
 
   useEffect(() => {
     if (!open || !id || !load || personReports || cacheRef.current.has(id)) {
@@ -1006,6 +1150,32 @@ export const StageResultPanel = ({ t, stages }) => {
       })
       .catch(notifyError);
   }, [open, id, load, personReports]);
+
+  // 看岗位报告时预拉个人报告，补全「结果与行动」当前人摘要
+  useEffect(() => {
+    if (!open || selected?.key !== 'role_report' || !load || !personReportPeople.length) {
+      return;
+    }
+    let cancelled = false;
+    personReportPeople.forEach(item => {
+      const resultId = item?.id != null ? String(item.id) : '';
+      if (!resultId || cacheRef.current.has(resultId)) {
+        return;
+      }
+      load(resultId)
+        .then(detail => {
+          if (cancelled) {
+            return;
+          }
+          cacheRef.current.set(resultId, detail);
+          bump();
+        })
+        .catch(notifyError);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, selected?.key, load, personReportPeople, bump]);
 
   if (!selected || !load) {
     return null;
@@ -1025,7 +1195,7 @@ export const StageResultPanel = ({ t, stages }) => {
           {personReports ? (
             <PersonReportsResult people={selected.people} load={load} cacheRef={cacheRef} onCached={bump} />
           ) : detail ? (
-            <StageResult stage={detail.stage} output={detail.output} input={detail.input} questionnaire={detail.questionnaire} />
+            <StageResult stage={detail.stage} output={detail.output} input={detail.input} questionnaire={detail.questionnaire} personDirectory={personDirectory} />
           ) : (
             <Spin className={style.panelLoading} />
           )}

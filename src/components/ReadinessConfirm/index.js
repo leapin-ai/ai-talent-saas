@@ -7,8 +7,7 @@ import dayjs from 'dayjs';
 import { createWithRemoteLoader } from '@kne/remote-loader';
 import { useSearchParams } from 'react-router-dom';
 import { useIntl } from '@kne/react-intl';
-import { ResultCard } from '@kne/react-box';
-import '@kne/react-box/dist/index.css';
+import { ResultCard } from '@kne/system-layout';
 import withLocale from './withLocale';
 import QuestionnaireSchemaView from './QuestionnaireSchemaView';
 import style from './style.module.scss';
@@ -105,22 +104,24 @@ const ConfirmItemPanel = ({ item, pageLocale, t, submitting, rejecting, onSubmit
     <>
       <QuestionnairePreview item={item} pageLocale={pageLocale} t={t} />
       <div className={classnames(style['panel'], style['item-action'])}>
-        <div className={style['deadline']}>
-          <div className={style['deadline-row']}>
-            <span className={style['deadline-label']}>{t('deadline')}</span>
-            <DatePicker
-              className={style['deadline-picker']}
-              value={deadline}
-              status={showDeadlineError ? 'error' : undefined}
-              disabledDate={current => current && current.isBefore(dayjs().startOf('day'))}
-              onChange={value => {
-                setDeadline(value);
-                setDeadlineError(false);
-              }}
-            />
+        {!rejectOpen ? (
+          <div className={style['deadline']}>
+            <div className={style['deadline-row']}>
+              <span className={style['deadline-label']}>{t('deadline')}</span>
+              <DatePicker
+                className={style['deadline-picker']}
+                value={deadline}
+                status={showDeadlineError ? 'error' : undefined}
+                disabledDate={current => current && current.isBefore(dayjs().startOf('day'))}
+                onChange={value => {
+                  setDeadline(value);
+                  setDeadlineError(false);
+                }}
+              />
+            </div>
+            <div className={classnames(style['deadline-hint'], { [style['deadline-hint-error']]: showDeadlineError })}>{showDeadlineError ? t('deadlineRequired') : t('deadlineTip')}</div>
           </div>
-          <div className={classnames(style['deadline-hint'], { [style['deadline-hint-error']]: showDeadlineError })}>{showDeadlineError ? t('deadlineRequired') : t('deadlineTip')}</div>
-        </div>
+        ) : null}
         {rejectOpen ? (
           <div className={style['reject-box']}>
             <div className={style['deadline-label']}>{t('rejectComment')}</div>

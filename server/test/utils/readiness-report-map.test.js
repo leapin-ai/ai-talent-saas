@@ -1,6 +1,14 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { aiLevelToNum, mapLevelConfidence, buildPersonAnalysis, buildRolePreview, buildPositionOutlook, buildPositionTasks } = require('../../libs/utils/readiness-report-map');
+const {
+  aiLevelToNum,
+  mapLevelConfidence,
+  buildPersonAnalysis,
+  buildRolePreview,
+  buildPositionOutlook,
+  buildPositionTasks,
+  buildRoleActionMix
+} = require('../../libs/utils/readiness-report-map');
 
 test('aiLevelToNum 识别 A1–A5 与 unknown', () => {
   assert.equal(aiLevelToNum('A3'), 3);
@@ -21,9 +29,18 @@ test('mapLevelConfidence 按 0.45 / 0.8 分档', () => {
   assert.equal(mapLevelConfidence(null), null);
 });
 
-test('buildPersonAnalysis 用 forecast 任务 + assess 等级生成 skills，并在报告无差距时推导优先差距', () => {
+test('buildPersonAnalysis 用 forecast+assess 生成 skills；缺口与指标只取报告原文，不反推', () => {
   const analysis = buildPersonAnalysis({
-    report: { result: { readiness_score: 50, where_they_stand: 'stand', months_to_close: 2, priority_gaps: [] } },
+    report: {
+      result: {
+        readiness_score: 50,
+        where_they_stand: 'stand',
+        months_to_close: 2,
+        critical_gaps: 3,
+        at_or_above: 4,
+        priority_gaps: [{ title: '报告缺口', current: 1, required: 3 }]
+      }
+    },
     assess: {
       result: {
         tasks: [
@@ -83,10 +100,11 @@ test('buildPersonAnalysis 用 forecast 任务 + assess 等级生成 skills，并
     { title: '预测依据', summary: '任务预测证据', source: 'forecast' }
   ]);
   assert.deepEqual(analysis.skills[1].evidence, [{ title: '仅预测', summary: 'y', source: 'forecast' }]);
-  assert.equal(analysis.priorityGaps.length, 2);
-  assert.equal(analysis.priorityGaps[0].title, 'Develop HR strategy');
+  assert.equal(analysis.priorityGaps.length, 1);
+  assert.equal(analysis.priorityGaps[0].title, '报告缺口');
   assert.equal(analysis.metrics.monthsToClose, 2);
-  assert.equal(analysis.metrics.criticalGaps, 2);
+  assert.equal(analysis.metrics.criticalGaps, 3);
+  assert.equal(analysis.metrics.atOrAbove, 4);
 });
 
 test('buildRolePreview 把 forecast 与 role_report 转成 RoleInsights 结构', () => {
@@ -132,6 +150,55 @@ test('buildRolePreview 把 forecast 与 role_report 转成 RoleInsights 结构',
   const outlook = buildPositionOutlook({ result: { headline: 'h', what_drives_success_now: 'now', how_the_role_is_changing: 'f', impact_score: 55 } });
   assert.deepEqual(outlook.drivesSuccessNow, ['now']);
   assert.equal(outlook.impactScore, 55);
+});
+
+test('buildPositionOutlook / buildRolePreview 保留 skill_change 供 Skills change 流图', () => {
+  const report = {
+    result: {
+      headline: 'h',
+      skill_change: [
+        {
+          task_id: 't1',
+          task: '筛简历',
+          edges: [
+            {
+              shift: 'replace',
+              coaching_note: '加强人机协作复核',
+              skill_today: { name: '人工筛简历', category: 'tooling' },
+              skill_future: { name: '复核AI预筛', category: 'tooling' }
+            }
+          ]
+        }
+      ]
+    }
+  };
+  const outlook = buildPositionOutlook(report);
+  assert.equal(outlook.skillChange.length, 1);
+  assert.equal(outlook.skillChange[0].taskId, 't1');
+  assert.equal(outlook.skillChange[0].edges[0].skillFuture.name, '复核AI预筛');
+  assert.equal(outlook.skillChange[0].edges[0].coachingNote, '加强人机协作复核');
+  const role = buildRolePreview({ report });
+  assert.deepEqual(role.skillChange, outlook.skillChange);
+});
+
+test('buildRolePreview / outlook 映射 action_mix', () => {
+  const report = {
+    result: {
+      headline: 'h',
+      action_mix: [
+        { type: 'upskill', primary_count: 2, score: 17.5, common_traits: '工具判断' },
+        { type: 'reskill', primary_count: 1, score: 12, common_traits: '' },
+        { type: 'move', primary_count: 0, score: 0, common_traits: '' }
+      ]
+    }
+  };
+  const preview = buildRolePreview({ report, forecast: { result: { tasks: [] } } });
+  assert.equal(preview.actionMix.length, 3);
+  assert.equal(preview.actionMix[0].primaryCount, 2);
+  assert.equal(preview.actionMix[0].commonTraits, '工具判断');
+  const outlook = buildPositionOutlook(report);
+  assert.equal(outlook.actionMix.length, 3);
+  assert.equal(buildRoleActionMix(report).length, 3);
 });
 
 test('buildPersonAnalysis 映射 /person/report.key_skill_gaps（snake_case）供关键技能变化展示 name', () => {

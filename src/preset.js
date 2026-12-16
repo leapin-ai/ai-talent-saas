@@ -2,7 +2,6 @@ import React from 'react';
 import { preset as fetchPreset } from '@kne/react-fetch';
 import { Empty, message } from 'antd';
 import { preset as remoteLoaderPreset, loadModule } from '@kne/remote-loader';
-import { preset as boxPreset } from '@kne/react-box';
 import createAjax from '@kne/axios-fetch';
 import localStorage from '@kne/local-storage';
 import transform from 'lodash/transform';
@@ -13,19 +12,13 @@ import ensureSlash from '@kne/ensure-slash';
 import TenantUserPlugin, { personalCard, getUserListColumns, enhanceUserData, getUserListActions } from '@components/TenantUserPlugin';
 import { OrgFormInner, OrgLeaderFormInner } from '@components/TenantUserPlugin/OrgFormPlugins';
 import getUserListBatchActions from '@components/TenantUserPlugin/getUserListBatchActions';
-import reactBoxCardPreset from './commons/reactBoxCardThemes';
 import { normalizeOidcClientLogout, setOidcClient } from './commons/oidcClient';
 import PageSpin from './commons/PageSpin';
-import '@kne/react-box/dist/index.css';
 import './locale/registerRemoteMessages';
 
 window.PUBLIC_URL = window.runtimePublicUrl || process.env.PUBLIC_URL;
 
 const baseApiUrl = window.runtimeApiUrl || '';
-
-boxPreset({
-  card: reactBoxCardPreset
-});
 
 const loadOidcConfig = async () => {
   try {
@@ -91,7 +84,7 @@ export const globalInit = async () => {
         //url: 'http://localhost:3015',
         //tpl: '{{url}}',
         remote: 'components-thirdparty',
-        defaultVersion: '0.1.79'
+        defaultVersion: '0.1.80'
       },
       'components-app-manager': {
         ...registry,

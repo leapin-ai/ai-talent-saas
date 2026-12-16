@@ -2,8 +2,7 @@ import React, { useState } from 'react';
 import { createWithRemoteLoader } from '@kne/remote-loader';
 import { Button, Drawer, Tooltip } from 'antd';
 import { useIsMobile } from '@kne/responsive-utils';
-import { Card } from '@kne/react-box';
-import '@kne/react-box/dist/index.css';
+import { Card, CARD_THEME } from '@kne/system-layout';
 import style from '../style.module.scss';
 import { MdOutlineEdit } from 'react-icons/md';
 import { EmployeeFormInner } from '@components/Employee';
@@ -107,7 +106,7 @@ const HeaderCard = createWithRemoteLoader({
 
     return (
       <>
-        <Card className={style['profile-header-card']} theme="talentInfo" hover={false} border>
+        <Card className={style['profile-header-card']} theme={CARD_THEME.panel} hover={false}>
           <div className={style['ph-banner']}>
             <div className={style['ph-main']}>
               <div className={style['ph-avatar']}>

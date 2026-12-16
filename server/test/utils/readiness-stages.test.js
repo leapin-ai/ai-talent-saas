@@ -169,13 +169,16 @@ test('Person 退回：只作废该人，报告段已开始时 Role 回到 await_
   assert.equal(after.resetPersons, false);
 });
 
-test('role_report 之后进入 role_apply，写回后进 role_publish，参数含岗位与个人报告', () => {
+test('role_report 之后进入 role_apply，写回后进 role_publish，发布后进 role_similarity', () => {
   assert.equal(getDef('role', 'role_report').next(), 'role_apply');
   assert.equal(getDef('role', 'role_apply').taskType, 'ReadinessRoleApply');
   assert.equal(getDef('role', 'role_apply').next(), 'role_publish');
   assert.equal(getDef('role', 'role_publish').mode, 'manual');
   assert.equal(getDef('role', 'role_publish').action, 'publish');
-  assert.equal(getDef('role', 'role_publish').next(), 'done');
+  assert.equal(getDef('role', 'role_publish').next(), 'role_similarity');
+  assert.equal(getDef('role', 'role_similarity').mode, 'auto');
+  assert.equal(getDef('role', 'role_similarity').path, '/role/similarity');
+  assert.equal(getDef('role', 'role_similarity').next(), 'done');
   const get = makeGet({
     'forecast|': { result: { tasks: [{ task_id: 't1', task: '写代码' }] } },
     'role_report|': { result: { headline: '洞察' } },
@@ -199,19 +202,23 @@ test('role_report 之后进入 role_apply，写回后进 role_publish，参数�
   assert.deepEqual(params.manager, { name: '张经理', email: 'mgr@example.com', employeeId: 'm1' });
 });
 
-test('role_report 须带 people_actions（来自个人报告 key_skill_gaps）', () => {
+test('role_report 须带 people_actions 与 skills（task_skills → skill_change）', () => {
   const gaps = [
     {
       rank: 1,
       score: 1.2,
       category: 'skill',
-      skill_future: '复核AI预筛',
-      recommended_actions: [{ type: 'upskill', title: '学预筛', summary: '…', cta: '…' }]
+      skill_future: '复核AI预筛'
     }
   ];
+  const recommendedActions = [{ rank: 1, type: 'upskill', title: '学预筛', summary: '…', cta: '…' }];
+  const taskSkills = [{ task_id: 't1', levels: { A1: [{ name: '人工筛' }], A3: [{ name: '复核AI预筛' }] } }];
   const get = makeGet({
-    'forecast|': { result: { tasks: [{ task_id: 't1', task: '写代码' }] } },
-    [`person_reports|${person.id}`]: { result: { readiness_score: 40, key_skill_gaps: gaps } },
+    'forecast|': { result: { tasks: [{ task_id: 't1', task: '写代码', expected_ai_level: 'A3' }] } },
+    'skills|': { result: { language: 'zh-CN', task_skills: taskSkills } },
+    [`person_reports|${person.id}`]: {
+      result: { readiness_score: 40, key_skill_gaps: gaps, recommended_actions: recommendedActions }
+    },
     [`assess|${person.id}`]: { result: { tasks: [{ task_id: 't1', ai_level: 'A2' }] } }
   });
   const params = getDef('role', 'role_report').buildParams({
@@ -221,7 +228,11 @@ test('role_report 须带 people_actions（来自个人报告 key_skill_gaps）',
   });
   assert.equal(params.people_actions.length, 1);
   assert.equal(params.people_actions[0].person_id, String(person.id));
+  assert.equal(params.people_actions[0].person_name, person.name);
+  assert.equal(params.people_actions[0].readiness, 40);
   assert.deepEqual(params.people_actions[0].key_skill_gaps, gaps);
+  assert.deepEqual(params.people_actions[0].recommended_actions, recommendedActions);
+  assert.deepEqual(params.skills, taskSkills);
   assert.equal(params.assess.length, 1);
 });
 
@@ -267,6 +278,8 @@ test('answersCollectionReady：有访谈题时须 ASR 转写齐套', () => {
   // 仅提交/有录像、尚无转写 → 未齐套
   assert.equal(stages.answersCollectionReady({ expectedVideos: 2, videoAnswers: [{ submitted: true }, { fileIds: ['f1'] }] }), false);
   assert.equal(stages.answersCollectionReady({ expectedVideos: 1, videoAnswers: [{ transcript: '已作答' }] }), true);
+  // 转写成功但无有效文案（asrDone）→ 仍算齐套
+  assert.equal(stages.answersCollectionReady({ expectedVideos: 1, videoAnswers: [{ submitted: true, fileIds: ['f1'], asrDone: true, transcript: '' }] }), true);
   assert.equal(stages.expectedInterviewCountOf({ result: { interview: [{ no: 'I1' }, { no: 'I2' }] } }), 2);
 });
 
@@ -284,6 +297,7 @@ test('answersCollectionBlockers：覆盖缺答卷 / 缺录像 / 转写中 / 转�
     [{ code: 'asr_failed', count: 1 }]
   );
   assert.deepEqual(stages.answersCollectionBlockers({ expectedVideos: 1, videoAnswers: [{ transcript: 'ok' }] }), []);
+  assert.deepEqual(stages.answersCollectionBlockers({ expectedVideos: 1, videoAnswers: [{ submitted: true, asrDone: true, transcript: '' }] }), []);
   assert.match(stages.answersBlockersMessage([{ code: 'asr_pending', count: 2 }]), /仍在转写/);
 });
 
@@ -349,9 +363,9 @@ test('inviteDeleteBlock：经理邀请在回收答卷阶段之前可删，之后
 test('runProgress：done 为 100，不开员工问卷时员工问卷阶段不计入', () => {
   assert.equal(stages.runProgress({ stage: 'done', hasStaffQuestionnaire: true }), 100);
   assert.equal(stages.runProgress({ stage: 'draft', hasStaffQuestionnaire: true }), 0);
-  // ROLE_STAGES 含 role_publish：有员工卷 20 步、无员工卷 16 步；await_persons 分别为 12/20、8/16
-  assert.equal(stages.runProgress({ stage: 'await_persons', hasStaffQuestionnaire: true }), 60);
-  assert.equal(stages.runProgress({ stage: 'await_persons', hasStaffQuestionnaire: false }), 50);
+  // ROLE_STAGES 含 role_publish + role_similarity：有员工卷 21 步、无员工卷 17 步；await_persons 分别为 12/21、8/17
+  assert.equal(stages.runProgress({ stage: 'await_persons', hasStaffQuestionnaire: true }), 57);
+  assert.equal(stages.runProgress({ stage: 'await_persons', hasStaffQuestionnaire: false }), 47);
 });
 
 test('runTodos：列出失败、Role 人工阶段与参与人人工阶段', () => {

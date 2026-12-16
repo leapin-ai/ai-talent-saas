@@ -1,0 +1,173 @@
+/* 个人报告关键技能变化 / 行动计划 — 对齐草稿 EmployeeProfile ep-* */
+
+/* 壳层走 CARD_THEME.section，与岗位展望 / 行动计划同一套白底分区卡 */
+.ep-skill-flow-host,
+.ep-skill-flow-card {
+  --color-primary: var(--primary-color, #4183f0);
+  --color-primary-soft: color-mix(in srgb, var(--color-primary) 12%, #fff);
+  --color-border: #e5e7eb;
+  --color-heading: #161431;
+  --color-muted: #6b7280;
+  width: 100%;
+  min-width: 0;
+}
+
+.ep-skill-flow-body.pd-skill-flow-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 20px;
+  min-height: 0;
+  grid-template-columns: none;
+  overflow: visible;
+}
+
+.ep-skill-flow-body .ep-skill-flow-canvas.pd-skill-flow-canvas {
+  flex: 999 1 520px;
+  min-width: min(100%, 360px);
+  max-height: min(560px, calc(100vh - 280px));
+  min-height: 320px;
+  display: block;
+  /* 默认不建滚动容器，否则内容未溢出时滚轮仍被吞、页面无法滚动 */
+  overflow-x: hidden;
+  overflow-y: hidden;
+  overscroll-behavior: auto;
+  scrollbar-width: none;
+  box-sizing: border-box;
+}
+
+.ep-skill-flow-body .ep-skill-flow-canvas.pd-skill-flow-canvas.is-scrollable {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.ep-skill-flow-body .ep-skill-flow-canvas.pd-skill-flow-canvas::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+.ep-skill-flow-body .pd-skill-flow-canvas-inner {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 88px;
+  min-height: 100%;
+  padding: 4px 0 12px;
+  box-sizing: border-box;
+}
+
+.ep-skill-flow-body .pd-skill-flow-col-title {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  margin: 0 0 12px;
+  padding: 6px 0 8px;
+  background: color-mix(in srgb, #fff 94%, transparent);
+  backdrop-filter: blur(8px);
+}
+
+.ep-skill-flow-body .pd-skill-flow-today-pill,
+.ep-skill-flow-body .pd-skill-flow-future-card,
+.ep-skill-flow-body .pd-skill-flow-future-name {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+}
+
+.ep-skill-flow-gap.pd-skill-flow-detail {
+  position: relative;
+  flex: 1 1 300px;
+  width: auto;
+  max-width: 100%;
+  min-width: min(100%, 280px);
+  height: auto;
+  max-height: none;
+  border: 0;
+  border-radius: 0 14px 14px 0;
+  background: var(--primary-color-06, color-mix(in srgb, var(--primary-color, #4183f0) 10%, #fff));
+  overflow: visible;
+  min-height: 0;
+  box-shadow: none;
+  /* transform 不参与布局高度，末项上移时不会把整卡撑开 */
+  margin-top: 0;
+  transform: translateY(var(--ep-gap-top, 0px));
+  transition: transform 0.18s ease;
+  box-sizing: border-box;
+}
+
+.ep-skill-flow-gap.pd-skill-flow-detail::before {
+  content: '';
+  position: absolute;
+  left: -10px;
+  top: var(--ep-gap-caret, 22px);
+  width: 0;
+  height: 0;
+  border-style: solid;
+  border-width: 9px 10px 9px 0;
+  border-color: transparent var(--primary-color-06, color-mix(in srgb, var(--primary-color, #4183f0) 10%, #fff)) transparent
+    transparent;
+}
+
+.ep-skill-flow-gap.pd-skill-flow-detail::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  border-radius: 0 2px 2px 0;
+  background: var(--primary-color, #4183f0);
+}
+
+.ep-skill-flow-gap .pd-skill-flow-detail-inner {
+  padding: 0;
+  min-height: 100%;
+}
+
+.ep-skill-flow-gap-main {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px 14px 16px;
+  /* 覆盖 roleSkillFlow .pd-skill-flow-detail-main 的 overflow-y:auto，避免悬停缺口区锁死页面滚动 */
+  overflow: visible;
+  overscroll-behavior: auto;
+  min-height: 0;
+}
+
+.ep-skill-flow-gap-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+}
+
+.ep-skill-flow-gap-title {
+  margin: 0;
+  flex: 0 0 auto;
+  font-size: 13px;
+  line-height: 1;
+  font-weight: 650;
+  color: #0f172a;
+}
+
+.ep-skill-flow-gap-text {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.55;
+  color: color-mix(in srgb, #0f172a 88%, #64748b);
+}
+
+.ep-skill-flow-gap .pd-skill-flow-detail-empty {
+  margin: 0;
+  padding: 14px 16px;
+}
+
+@media (max-width: 1200px) {
+  .ep-skill-flow-body .pd-skill-flow-canvas-inner {
+    gap: 48px;
+  }
+}

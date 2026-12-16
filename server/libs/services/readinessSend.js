@@ -106,7 +106,8 @@ module.exports = fp(async (fastify, options) => {
   /**
    * 收件人里选择的租户成员（tenantUserId，来自 admin 的 TenantUserSelect）：补全姓名、邮箱，并带上其关联的员工 ID。
    * 邮箱取租户用户的邮箱，没有则取关联员工的邮箱（租户用户允许只填手机号）。
-   * 成员不存在或不属于该租户、或两处都没有邮箱的，放进 unresolved 返回给前端提示，不静默丢弃
+   * 成员不存在或不属于该租户、或两处都没有邮箱的，放进 unresolved 返回给前端提示，不静默丢弃。
+   * tenantUser↔employee 邮箱不一致时，仅当成员邮箱能对上另一名员工才改挂，避免错挂档案。
    */
   const resolveTenantUsers = async (tenantId, recipients) => {
     const list = Array.isArray(recipients) ? recipients : [];
@@ -115,29 +116,53 @@ module.exports = fp(async (fastify, options) => {
       return { list, unresolved: [] };
     }
     const users = await fastify.tenant.models.user.findAll({ where: { id: { [Op.in]: ids }, tenantId }, attributes: ['id', 'name', 'email'] });
-    const employees = await models.employee.findAll({ where: { tenantUserId: { [Op.in]: ids }, tenantId }, attributes: ['id', 'tenantUserId', 'email'] });
+    const employees = await models.employee.findAll({ where: { tenantUserId: { [Op.in]: ids }, tenantId }, attributes: ['id', 'tenantUserId', 'email', 'name'] });
     const userMap = new Map(users.map(user => [String(user.id), user]));
     const employeeMap = new Map(employees.map(item => [String(item.tenantUserId), item]));
+    const emailNorm = value =>
+      String(value || '')
+        .trim()
+        .toLowerCase();
     const unresolved = [];
-    const resolved = list.flatMap(item => {
+    const resolved = [];
+    for (const item of list) {
       if (!item?.tenantUserId) {
-        return [item];
+        resolved.push(item);
+        continue;
       }
       const key = String(item.tenantUserId);
       const user = userMap.get(key);
-      const employee = employeeMap.get(key);
+      let employee = employeeMap.get(key);
       const name = user?.name || employee?.name || item.name || '';
       const email = String(user?.email || employee?.email || '').trim();
       if (!user) {
         unresolved.push({ name, email: '', reason: '成员不存在' });
-        return [];
+        continue;
       }
       if (!email) {
         unresolved.push({ name, email: '', reason: '未填写邮箱' });
-        return [];
+        continue;
       }
-      return [{ name, email, employeeId: employee ? String(employee.id) : item.employeeId }];
-    });
+      const linkedEmail = emailNorm(employee?.email);
+      const memberEmail = emailNorm(email);
+      // 邮箱不一致时，仅当成员邮箱能对上另一名员工才改挂；对不上则保留 tenantUserId 关联（员工邮箱可能还没同步）
+      if (employee && linkedEmail && memberEmail && linkedEmail !== memberEmail) {
+        const byEmail = await models.employee.findOne({
+          where: { tenantId, email },
+          attributes: ['id', 'tenantUserId', 'email', 'name']
+        });
+        if (byEmail) {
+          employee = byEmail;
+        }
+      }
+      if (!employee && memberEmail) {
+        employee = await models.employee.findOne({
+          where: { tenantId, email },
+          attributes: ['id', 'tenantUserId', 'email', 'name']
+        });
+      }
+      resolved.push({ name, email, employeeId: employee ? String(employee.id) : item.employeeId || null });
+    }
     return { list: resolved, unresolved };
   };
 

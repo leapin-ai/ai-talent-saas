@@ -95,6 +95,7 @@ const runner = async (fastify, options, { task, log }) => {
       skills: analysis.skills,
       priorityGaps: analysis.priorityGaps,
       keySkillGaps: analysis.keySkillGaps,
+      developmentPlan: analysis.developmentPlan,
       replaceReadiness: true
     });
     personResults.push({

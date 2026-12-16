@@ -151,7 +151,7 @@ const NavList = ({ title, extra, items, selectedKey, onSelect, linked }) => (
 );
 
 /** Role 流程：左侧里程碑，右侧选中里程碑的阶段；renderBeforeResult 在阶段结果上方，renderExtra 在下方 */
-export const MilestoneFlow = ({ t, title, milestones, activeKey, renderBeforeResult, renderExtra }) => {
+export const MilestoneFlow = ({ t, title, milestones, activeKey, persons = [], renderBeforeResult, renderExtra }) => {
   const [selectedKey, select, titleRef] = useSelectAndScrollToTitle(activeKey);
   const selected = milestones.find(item => item.key === selectedKey) || milestones[0];
   const items = milestones.map(item => ({
@@ -171,7 +171,7 @@ export const MilestoneFlow = ({ t, title, milestones, activeKey, renderBeforeRes
           </div>
           <StageTimeline t={t} stages={selected.stages} />
           {renderBeforeResult?.(selected)}
-          <StageResultPanel key={selected.key} t={t} stages={selected.stages} />
+          <StageResultPanel key={selected.key} t={t} stages={selected.stages} persons={persons} />
           {renderExtra?.(selected)}
         </div>
       ) : null}
@@ -273,7 +273,7 @@ export const PersonFlowPanel = ({ t, title, extra, persons, personFlows, invites
             // 仅答卷类阶段（action=answers）才把当前行改挂复制链接/重发；个人评估、更新评估、生成能力声明等一律保留自身操作
             .map(stage => (stage.key === current.active?.key && stage.action === 'answers' ? { ...stage, primary: invitePrimary } : stage))}
         />
-        <StageResultPanel key={person.id} t={t} stages={current.milestones.flatMap(milestone => milestone.stages)} />
+        <StageResultPanel key={person.id} t={t} stages={current.milestones.flatMap(milestone => milestone.stages)} persons={persons} />
       </div>
     </div>
   );

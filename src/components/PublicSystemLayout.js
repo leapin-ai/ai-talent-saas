@@ -5,20 +5,19 @@ import zhCN from 'antd/locale/zh_CN';
 import { createWithRemoteLoader } from '@kne/remote-loader';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useIntl } from '@kne/react-intl';
-import SystemLayout from '@kne/system-layout';
+import SystemLayout, { ResultCard } from '@kne/system-layout';
 import '@kne/system-layout/dist/index.css';
-import { ResultCard } from '@kne/react-box';
-import '@kne/react-box/dist/index.css';
 import withLocale from '../withLocale';
 import TenantThemeProvider from '../commons/TenantThemeProvider';
 import { resolveTenantThemeColor } from '../commons/themeColor';
+import { layoutLogo } from '../commons/layoutMedia';
 
 const BACKGROUND = 'linear-gradient(180deg, #E8DCDF, #E1D1E3, #DED7EF, #D5E0F1)';
 
 const normalizeLocale = language => (language === 'en-US' ? 'en-US' : 'zh-CN');
 
 /** 锁定语言后的壳层：文案走 SetGlobal 的 locale，不提供语言切换 */
-const CollectShell = withLocale(({ invite, children, background, SetGlobal }) => {
+const CollectShell = withLocale(({ invite, children, background, SetGlobal, Image }) => {
   const { formatMessage } = useIntl();
   const navigate = useNavigate();
   const code = invite?.code || '';
@@ -30,14 +29,13 @@ const CollectShell = withLocale(({ invite, children, background, SetGlobal }) =>
   }, [code]);
 
   const tenant = invite?.tenant || {};
-  const logoId = tenant.logo || null;
   const themeColor = resolveTenantThemeColor({ tenant });
 
   return (
     <TenantThemeProvider themeColor={themeColor} SetGlobal={SetGlobal}>
       <SystemLayout
         background={background}
-        logo={logoId ? { id: logoId } : undefined}
+        logo={layoutLogo(Image, tenant.logo)}
         userInfo={{
           name: invite?.name || '',
           email: invite?.email || '',
@@ -73,10 +71,10 @@ const CollectShell = withLocale(({ invite, children, background, SetGlobal }) =>
  * 页面语言取自邀请记录，锁定后不提供切换。
  */
 const PublicSystemLayout = createWithRemoteLoader({
-  modules: ['components-core:Global@usePreset', 'components-core:Global@SetGlobal']
+  modules: ['components-core:Global@usePreset', 'components-core:Global@SetGlobal', 'components-core:Image']
 })(
   withLocale(({ remoteModules, children, background = BACKGROUND }) => {
-    const [usePreset, SetGlobal] = remoteModules;
+    const [usePreset, SetGlobal, Image] = remoteModules;
     const { apis, ajax } = usePreset();
     const { formatMessage } = useIntl();
     const [searchParams] = useSearchParams();
@@ -145,7 +143,7 @@ const PublicSystemLayout = createWithRemoteLoader({
     return (
       <SetGlobal globalKey="locale" value={locale}>
         <ConfigProvider locale={locale === 'en-US' ? enUS : zhCN}>
-          <CollectShell invite={invite} background={background} SetGlobal={SetGlobal}>
+          <CollectShell invite={invite} background={background} SetGlobal={SetGlobal} Image={Image}>
             {children}
           </CollectShell>
         </ConfigProvider>

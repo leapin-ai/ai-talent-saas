@@ -11,7 +11,7 @@ import style from './workforceAiMix.module.scss';
 // 未评估只计数，不参与占比
 const ASSESSED_KEYS = ['automated', 'augmented', 'humanLed'];
 const sumAssessed = mix => ASSESSED_KEYS.reduce((sum, key) => sum + (mix?.[key] || 0), 0);
-// @kne/react-box 标准色板：主色 #4F46E5、辅色 #22d3ee、warning #f59e0b
+// 标准色板：主色 #4F46E5、辅色 #22d3ee、warning #f59e0b
 const MIX_COLORS = {
   automated: '#4F46E5',
   augmented: '#22d3ee',

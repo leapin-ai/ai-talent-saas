@@ -42,7 +42,8 @@ const normalizeKeySkillGaps = gaps => {
         evolution: toTextList(item.evolution),
         score: Number.isFinite(score) ? score : null,
         primaryTask: firstText(item.primaryTask, item.primary_task),
-        alsoOnTasks: toTextList(item.alsoOnTasks ?? item.also_on_tasks)
+        alsoOnTasks: toTextList(item.alsoOnTasks ?? item.also_on_tasks),
+        description: firstText(item.description, item.detail, item.summary)
       };
     })
     .filter(Boolean);

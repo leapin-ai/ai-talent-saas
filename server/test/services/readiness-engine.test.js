@@ -672,11 +672,14 @@ test('无员工问卷：人工确认/发送/答卷 → revise → 触发报告 �
     assert.equal(positionAfterApply.assessmentStatus, 'completed');
 
     await h.readiness.publishPosition(h.auth, { runId: id });
+    await h.settle();
     run = await h.reload(id);
     assert.equal(run.stage, 'done');
     assert.equal(run.status, 'done');
     const positionAfterPublish = await h.models.position.findByPk(h.position.id);
     assert.equal(positionAfterPublish.status, 'published');
+    // 无其它已发布岗带任务时 role_similarity 跳过上游
+    assert.equal(h.received.filter(item => item.path === '/role/similarity').length, 0);
     assert.deepEqual(
       h.received.map(item => item.path),
       ['/role/draft', '/role/question/manager', '/person/claims', '/role/revise', '/role/recall', '/role/skills', '/role/forecast', '/role/report']
@@ -904,13 +907,14 @@ test('有员工问卷：补卷分支（完整度 50 < 80）→ reassess → asse
     assert.equal(current.stage, 'done');
     assert.equal(current.profileCompletionPct, 90);
 
-    // 触发报告：要求全部参与人完成；person_reports 每人一次，随后 role_report → role_apply → role_publish → 人工发布 → done
+    // 触发报告：要求全部参与人完成；person_reports 每人一次，随后 role_report → role_apply → role_publish → 人工发布 → role_similarity → done
     await h.readiness.triggerReports(h.auth, { runId: id });
     await h.settle();
     let run = await h.reload(id);
     assert.equal(run.stage, 'role_publish');
     assert.equal(run.status, 'blocked');
     await h.readiness.publishPosition(h.auth, { runId: id });
+    await h.settle();
     run = await h.reload(id);
     assert.equal(run.stage, 'done');
     assert.equal(run.status, 'done');
@@ -2093,6 +2097,109 @@ test('确认邮件：驳回也锁定结果，其他人再确认或驳回提示�
 
     // 管理员可覆盖驳回并确认
     await h.readiness.confirm(h.auth, { runId: id, kind: 'manager', deadline: h.deadline, digitalId: h.digitalId });
+    await h.settle();
+    assert.equal((await h.reload(id)).stage, 'manager_send');
+  } finally {
+    await h.close();
+  }
+});
+
+test('确认邮件：驳回后重发，新邮件应为未确认且链接可再操作；旧邮件仍显示已驳回', async () => {
+  const h = await createHarness();
+  try {
+    const id = await runToManagerConfirm(h);
+    await h.confirmService().sendMails(h.auth, {
+      runId: id,
+      kind: 'manager',
+      digitalId: h.digitalId,
+      recipients: [{ email: 'old@x.com' }],
+      language: 'zh-CN'
+    });
+    const oldCode = new URL(h.mails[0].props.sharedConfirmUrl).searchParams.get('code');
+    const key = (await h.confirmService().publicDetail({ code: oldCode })).items[0].key;
+    await h.confirmService().publicReject({ code: oldCode, comment: '需改题', key });
+
+    const afterReject = await h.readiness.detail(h.auth, { id: String(id) });
+    assert.equal(afterReject.confirmMails.length, 1);
+    assert.equal(afterReject.confirmMails[0].rejected, true, '首封确认邮件显示已驳回');
+
+    // 同版本直接重发（未改题升版本）
+    await new Promise(resolve => setTimeout(resolve, 20));
+    await h.confirmService().sendMails(h.auth, {
+      runId: id,
+      kind: 'manager',
+      digitalId: h.digitalId,
+      recipients: [{ email: 'new@x.com' }],
+      language: 'zh-CN'
+    });
+    const newCode = new URL(h.mails[h.mails.length - 1].props.sharedConfirmUrl).searchParams.get('code');
+    const detail = await h.readiness.detail(h.auth, { id: String(id) });
+    assert.equal(detail.confirmMails.length, 2);
+    const sorted = [...detail.confirmMails].sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
+    assert.equal(sorted[0].rejected, true, '旧邮件仍显示已驳回');
+    assert.equal(sorted[1].rejected, false, '新邮件不应显示已驳回');
+    assert.equal(sorted[1].confirmed, false, '新邮件应为未确认');
+
+    const publicNew = await h.confirmService().publicDetail({ code: newCode });
+    assert.equal(publicNew.items[0].rejected, false, '新链接不应仍锁在驳回态');
+    assert.equal(publicNew.items[0].confirmed, false);
+    await h.confirmService().publicConfirm({ code: newCode, deadline: h.deadline, key: publicNew.items[0].key });
+    await h.settle();
+    assert.equal((await h.reload(id)).stage, 'manager_send');
+    // 新邮件确认后：旧封仍驳回、新封已确认，时间和状态不得串到其它发送事件
+    const afterConfirm = await h.readiness.detail(h.auth, { id: String(id) });
+    const mails = [...afterConfirm.confirmMails].sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
+    assert.equal(mails[0].rejected, true, '旧邮件确认状态不得被后一封覆盖');
+    assert.equal(mails[0].confirmed, false);
+    assert.ok(mails[0].rejectedAt);
+    assert.equal(mails[1].confirmed, true);
+    assert.equal(mails[1].rejected, false);
+    assert.ok(mails[1].confirmedAt);
+    assert.notEqual(String(mails[0].rejectedAt), String(mails[1].confirmedAt));
+  } finally {
+    await h.close();
+  }
+});
+
+test('确认邮件：驳回后仅有新发送记录未清锁时，打开链接也应解锁并可再确认', async () => {
+  const h = await createHarness();
+  try {
+    const id = await runToManagerConfirm(h);
+    await h.confirmService().sendMails(h.auth, {
+      runId: id,
+      kind: 'manager',
+      digitalId: h.digitalId,
+      recipients: [{ email: 'a@x.com' }],
+      language: 'zh-CN'
+    });
+    const code = new URL(h.mails[0].props.sharedConfirmUrl).searchParams.get('code');
+    const before = await h.confirmService().publicDetail({ code });
+    const key = before.items[0].key;
+    const firstBatch = (await h.readiness.detail(h.auth, { id: String(id) })).confirmMails[0];
+    const qVersion = firstBatch?.result?.targets?.[0]?.questionnaireVersion;
+    await h.confirmService().publicReject({ code, comment: '先驳回', key });
+    assert.equal((await h.confirmService().publicDetail({ code })).items[0].rejected, true);
+
+    // 模拟「已重发但当时未清驳回锁」：只写入发送批次，保留 isCurrent rejected
+    await new Promise(resolve => setTimeout(resolve, 20));
+    await h.models.readinessSendBatch.create({
+      tenantId: 1,
+      kind: 'confirm:manager',
+      runIds: [String(id)],
+      recipients: ['b@x.com'],
+      subject: 'resend',
+      result: {
+        targets: [{ runId: String(id), kind: 'manager', personId: null, questionnaireVersion: qVersion }],
+        sent: ['b@x.com'],
+        failed: []
+      },
+      createdUserId: 7
+    });
+
+    const unlocked = await h.confirmService().publicDetail({ code });
+    assert.equal(unlocked.items[0].rejected, false, '检测到重发后应解锁');
+    assert.equal(unlocked.items[0].confirmed, false);
+    await h.confirmService().publicConfirm({ code, deadline: h.deadline, key });
     await h.settle();
     assert.equal((await h.reload(id)).stage, 'manager_send');
   } finally {

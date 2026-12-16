@@ -267,6 +267,10 @@ const getApis = options => {
             url: `${prefix}/tenant/position/skill-analysis-save`,
             method: 'POST'
           },
+          similarityEdges: {
+            url: `${prefix}/tenant/position/similarity-edges`,
+            method: 'GET'
+          },
           startReadiness: {
             url: `${prefix}/tenant/position/start-readiness`,
             method: 'POST'

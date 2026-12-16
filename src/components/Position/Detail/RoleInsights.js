@@ -10,7 +10,7 @@ import style from './RoleInsights.module.scss';
 const RoleInsights = createWithRemoteLoader({
   modules: ['components-core:Global@usePreset']
 })(
-  withLocale(({ remoteModules, apis, position }) => {
+  withLocale(({ remoteModules, apis, position, onOpenTalent }) => {
     const [usePreset] = remoteModules;
     const { ajax } = usePreset();
     const { formatMessage } = useIntl();
@@ -132,7 +132,17 @@ const RoleInsights = createWithRemoteLoader({
       </div>
     );
 
-    return <RoleInsightsContent skill={skills} verdict={outlookToVerdict(position?.outlook)} impact={impact} strategies={strategies} />;
+    return (
+      <RoleInsightsContent
+        skill={skills}
+        verdict={outlookToVerdict(position?.outlook)}
+        impact={impact}
+        strategies={strategies}
+        skillChange={position?.outlook?.skillChange || position?.outlook?.skill_change || []}
+        locale={position?.language || undefined}
+        onOpenTalent={onOpenTalent}
+      />
+    );
   })
 );
 

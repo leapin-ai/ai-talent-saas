@@ -70,14 +70,32 @@ module.exports = fp(async (fastify, options) => {
   const publicLanguage = language => (MAIL_LANGUAGES.includes(language) ? language : 'zh-CN');
 
   /** 当前确认状态：confirmed 以当前版本的确认数据为准（回退后会失效）；同版本驳回仍停在确认阶段并锁定 */
-  const confirmState = async ({ run, info, person, stage, questionnaireVersion }) => {
+  const confirmState = async ({ run, info, kind, person, stage, questionnaireVersion }) => {
     if (stage === info.confirmStage) {
-      const row = await models.readinessStageData.findOne({
-        where: { runId: String(run.id), stage: info.confirmStage, personId: idOrNull(info.scope === 'person' ? person.id : null), isCurrent: true, status: 'succeeded' }
+      const personId = idOrNull(info.scope === 'person' ? person.id : null);
+      let row = await models.readinessStageData.findOne({
+        where: { runId: String(run.id), stage: info.confirmStage, personId, isCurrent: true, status: 'succeeded' }
       });
       if (row?.output?.rejected === true) {
         // 旧版本驳回不锁新版本确认邮件（管理员改题升版本后可再确认）
         if (questionnaireVersion != null && row.output?.questionnaireVersion != null && Number(row.output.questionnaireVersion) !== Number(questionnaireVersion)) {
+          return { confirmed: false, rejected: false };
+        }
+        // 驳回后又发过确认邮件：解锁，新链接应可重新确认（兼容重发时未清锁的历史数据）
+        const unlocked = await services.readiness.unlockConfirmRejectIfResent({
+          run,
+          kind,
+          confirmStage: info.confirmStage,
+          personId,
+          version: questionnaireVersion ?? row.output?.questionnaireVersion
+        });
+        if (unlocked) {
+          return { confirmed: false, rejected: false };
+        }
+        row = await models.readinessStageData.findOne({
+          where: { runId: String(run.id), stage: info.confirmStage, personId, isCurrent: true, status: 'succeeded' }
+        });
+        if (!row?.output?.rejected) {
           return { confirmed: false, rejected: false };
         }
         return {
@@ -111,7 +129,7 @@ module.exports = fp(async (fastify, options) => {
 
   const buildItemDetail = async ({ tenantId, runId, kind, personId, questionnaireVersion }) => {
     const { info, run, person, stage, version } = await loadTarget({ tenantId, runId, kind, personId });
-    const state = await confirmState({ run, info, person, stage, questionnaireVersion });
+    const state = await confirmState({ run, info, kind, person, stage, questionnaireVersion });
     const item = {
       key: targetKeyOf({ runId: run.id, kind, personId: person?.id }),
       runId: String(run.id),
@@ -167,6 +185,16 @@ module.exports = fp(async (fastify, options) => {
       throw new Error('请指定要确认的问卷');
     }
 
+    // 同版本曾驳回后重发：解除当前驳回锁，否则新链接仍显示「已驳回」且无法再操作
+    for (const row of loaded) {
+      await services.readiness.clearSameVersionConfirmReject({
+        run: row.run,
+        confirmStage: row.info.confirmStage,
+        personId: row.person?.id,
+        version: row.version
+      });
+    }
+
     const { valid, invalid } = normalizeRecipients(recipients);
     if (invalid.length) {
       throw new Error(`邮箱格式不正确：${invalid.map(item => item.email).join(', ')}`);
@@ -204,7 +232,22 @@ module.exports = fp(async (fastify, options) => {
     const sent = [];
     const failed = [];
     const langQuery = fixedLanguage ? `&lang=${fixedLanguage}` : '';
-    // 每个收件人单独签发短链（带 email），驳回/确认时可记下操作人邮箱
+    const kindLabel = loaded.length === 1 ? `confirm:${loaded[0].kind}` : 'confirm:batch';
+    // 先落发送批次，短链带上 batchId，后续确认/驳回写回本批次，避免多封邮件共用「最后状态」
+    const batch = await models.readinessSendBatch.create({
+      tenantId,
+      kind: kindLabel,
+      runIds: [...new Set(loaded.map(({ run }) => String(run.id)))],
+      recipients: valid.map(item => item.email),
+      subject,
+      result: {
+        targets: payloadTargets,
+        sent: [],
+        failed: []
+      },
+      createdUserId: idOrNull(userId)
+    });
+    // 每个收件人单独签发短链（带 email + batchId），驳回/确认时可记下操作人邮箱与所属发送事件
     for (const recipient of valid) {
       try {
         const code = await requireShorten().sign(
@@ -213,6 +256,7 @@ module.exports = fp(async (fastify, options) => {
             tenantId: String(tenantId),
             language: mailLanguage,
             digitalId: String(digitalId),
+            batchId: String(batch.id),
             targets: payloadTargets,
             email: recipient.email,
             name: recipient.name || ''
@@ -231,21 +275,32 @@ module.exports = fp(async (fastify, options) => {
         failed.push({ email: recipient.email, reason: e.message || '发送失败' });
       }
     }
-    const kindLabel = loaded.length === 1 ? `confirm:${loaded[0].kind}` : 'confirm:batch';
-    const batch = await models.readinessSendBatch.create({
-      tenantId,
-      kind: kindLabel,
-      runIds: [...new Set(loaded.map(({ run }) => String(run.id)))],
-      recipients: valid.map(item => item.email),
-      subject,
-      result: {
+    await batch.update({
+      result: Object.assign({}, batch.result || {}, {
         targets: payloadTargets,
         sent,
         failed
-      },
-      createdUserId: idOrNull(userId)
+      })
     });
     return { batchId: String(batch.id), sent, failed, targetCount: loaded.length };
+  };
+
+  /** 把确认/驳回操作写回对应发送批次（每封邮件独立事件） */
+  const recordBatchAction = async (batchId, action) => {
+    if (!batchId) {
+      return;
+    }
+    const batch = await models.readinessSendBatch.findByPk(String(batchId));
+    if (!batch) {
+      return;
+    }
+    // 先到先得：批次已有终态则不再覆盖
+    if (batch.result?.action?.confirmed || batch.result?.action?.rejected) {
+      return;
+    }
+    await batch.update({
+      result: Object.assign({}, batch.result || {}, { action })
+    });
   };
 
   const decode = async code => {
@@ -346,6 +401,17 @@ module.exports = fp(async (fastify, options) => {
       digitalId: payload.digitalId,
       operator: { via: 'email', email: payload.email || '', name: payload.name || '' }
     });
+    await recordBatchAction(payload.batchId, {
+      confirmed: true,
+      rejected: false,
+      confirmedAt: output.confirmedAt,
+      rejectedAt: null,
+      rejectComment: '',
+      rejectedByEmail: '',
+      via: 'email',
+      email: payload.email || '',
+      name: payload.name || ''
+    });
     return { confirmedAt: output.confirmedAt, deadline: output.deadline, key: targetKeyOf(target) };
   };
 
@@ -364,6 +430,17 @@ module.exports = fp(async (fastify, options) => {
       questionnaireVersion: target.questionnaireVersion,
       comment,
       operator: { via: 'email', email: payload.email || '', name: payload.name || '' }
+    });
+    await recordBatchAction(payload.batchId, {
+      confirmed: false,
+      rejected: true,
+      confirmedAt: null,
+      rejectedAt: output.rejectedAt,
+      rejectComment: comment || '',
+      rejectedByEmail: payload.email || '',
+      via: 'email',
+      email: payload.email || '',
+      name: payload.name || ''
     });
     return { rejectedAt: output.rejectedAt, key: targetKeyOf(target) };
   };

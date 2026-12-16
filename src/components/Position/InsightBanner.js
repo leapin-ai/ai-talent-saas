@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Card } from '@kne/react-box';
+import { Card, CARD_THEME } from '@kne/system-layout';
 import { createWithRemoteLoader } from '@kne/remote-loader';
 import { useIntl } from '@kne/react-intl';
 import withLocale from './withLocale';
@@ -89,7 +89,7 @@ const InsightBanner = createWithRemoteLoader({
     return (
       <Card
         className={style.banner}
-        theme="banner"
+        theme={CARD_THEME.banner}
         hover={false}
         prefix={<InsightBannerIcon />}
         title={formatMessage({ id: 'position.insightBannerTitle' }, { count })}
