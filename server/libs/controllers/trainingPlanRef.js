@@ -1,8 +1,10 @@
 const fp = require('fastify-plugin');
+const { Unauthorized } = require('http-errors');
 
 /**
  * 培训计划参考：平台 Admin → 租户管理 → 某租户 →「就绪度流程」后面的页签。
  * 地址在 /admin/training-plan-ref，鉴权只走超级管理员。暂不对租户端开放。
+ * 列表另有开放接口 /open-api/admin/training-plan-ref/list：签名验签，密钥须启用，所属用户须为平台超级管理员。
  */
 
 const fileSchema = {
@@ -37,6 +39,21 @@ module.exports = fp(async (fastify, options) => {
   const { authenticate } = fastify.account;
   const base = `${options.prefix}/admin/training-plan-ref`;
   const onRequest = [authenticate.user, authenticate.admin];
+  // 与开放接口（超级管理员）相同：签名 → 密钥启用 → 把验签用户交给平台超管校验
+  const openApiAdminAuth = [
+    fastify.signature.authenticate.openApi,
+    async request => {
+      const appId = request.headers['x-openapi-appid'] || request.body?.openApiParams?.appId;
+      const secret = await fastify.signature.models.secret.findByPk(String(appId), { attributes: ['status'] });
+      if (!secret || Number(secret.status) !== 0) {
+        throw new Unauthorized('密钥已停用');
+      }
+    },
+    async request => {
+      request.userInfo = request.openApiPayload;
+    },
+    authenticate.admin
+  ];
 
   const tenantOf = request => {
     const tenantId = String((request.body && request.body.tenantId) || (request.query && request.query.tenantId) || '').trim();
@@ -56,6 +73,39 @@ module.exports = fp(async (fastify, options) => {
       schema: {
         tags: ['管理后台-培训计划参考'],
         'x-mcp-scenarios': ['平台超管'],
+        summary: '培训计划参考列表',
+        description: 'filter.keyword 全文匹配标题、简介、标签和链接',
+        query: {
+          type: 'object',
+          properties: {
+            tenantId: { type: 'string' },
+            filter: {
+              type: 'object',
+              default: {}
+            },
+            perPage: {
+              type: 'number',
+              default: 20
+            },
+            currentPage: {
+              type: 'number',
+              default: 1
+            }
+          },
+          required: ['tenantId']
+        }
+      }
+    },
+    async request => services.trainingPlanRef.list(tenantOf(request), request.query)
+  );
+
+  fastify.get(
+    `${options.prefix}/open-api/admin/training-plan-ref/list`,
+    {
+      onRequest: openApiAdminAuth,
+      schema: {
+        'x-mcp-deny': true,
+        tags: ['开放接口-管理员'],
         summary: '培训计划参考列表',
         description: 'filter.keyword 全文匹配标题、简介、标签和链接',
         query: {

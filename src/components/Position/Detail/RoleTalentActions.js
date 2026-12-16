@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import VirtualList from 'rc-virtual-list';
 import { useNavigate } from 'react-router-dom';
 import { Card, CARD_THEME } from '@kne/system-layout';
+import { MOBILE_BREAKPOINT, useIsMobile } from '@kne/responsive-utils';
 import { useIntl } from '@kne/react-intl';
 import withLocale from '../withLocale';
 import { assignTalentActionBucket, buildTalentActionMixBuckets, displayPersonName, personInitials, TALENT_ACTION_MIX_KEYS } from './talentActionMix';
@@ -11,6 +13,19 @@ import style from './RoleTalentActions.module.scss';
 const MIX_FILTER_KEYS = ['upskill', 'reskill', 'move'];
 /** 结果与行动筛选：与 draft TALENT_ACTION_FILTERS 一致 */
 const RESULT_FILTER_KEYS = ['reskill', 'upskill', 'move'];
+/** 行动卡最小宽度；一行只放 1 / 2 / 4 张，不出现 3 列 */
+const MIX_CARD_MIN_WIDTH = 240;
+const MIX_CARD_GAP = 12;
+
+const mixColumnsForWidth = width => {
+  if (width >= MIX_CARD_MIN_WIDTH * 4 + MIX_CARD_GAP * 3) {
+    return 4;
+  }
+  if (width >= MIX_CARD_MIN_WIDTH * 2 + MIX_CARD_GAP) {
+    return 2;
+  }
+  return 1;
+};
 
 /** 报告 common_traits：首句作标题，其余作正文；单句不重复展示 */
 const splitTraits = text => {
@@ -73,10 +88,8 @@ const avatarGlyph = name => {
   return /[A-Za-z]/.test(ch) ? ch.toUpperCase() : ch;
 };
 
-/** 名单虚拟滚动：行高固定，只渲染视口附近的行 */
+/** 虚拟列表行高，必须和 .list-row 的 height 一致 */
 const ROW_HEIGHT = 64;
-const ROW_GAP = 2;
-const ROW_STRIDE = ROW_HEIGHT + ROW_GAP;
 
 /**
  * 岗位报告 Talent Actions：对照 draft rolehub talent tab 还原
@@ -85,9 +98,17 @@ const ROW_STRIDE = ROW_HEIGHT + ROW_GAP;
 const RoleTalentActions = withLocale(({ people = [], actionMix = null, baseUrl = '', onPersonDetail, detailDisabled = false }) => {
   const { formatMessage } = useIntl();
   const navigate = useNavigate();
+  const viewportMobile = useIsMobile();
   const [filter, setFilter] = useState('all');
   const [query, setQuery] = useState('');
   const [selectedId, setSelectedId] = useState(null);
+  // 视口仍是桌面、内容列已经变窄时，useIsMobile 不会变；按名单区实际宽度再判一次
+  const splitRef = useRef(null);
+  const mixRef = useRef(null);
+  const [splitNarrow, setSplitNarrow] = useState(viewportMobile);
+  const [mixColumns, setMixColumns] = useState(() => (viewportMobile ? 1 : 2));
+  const [detailOpen, setDetailOpen] = useState(false);
+  const drill = viewportMobile || splitNarrow;
 
   const list = useMemo(
     () =>
@@ -173,28 +194,73 @@ const RoleTalentActions = withLocale(({ people = [], actionMix = null, baseUrl =
     });
   }, [list, filter, query]);
 
+  useEffect(() => {
+    const el = mixRef.current;
+    if (!el) {
+      return undefined;
+    }
+    const sync = () => {
+      const next = mixColumnsForWidth(el.clientWidth);
+      setMixColumns(prev => (prev === next ? prev : next));
+    };
+    sync();
+    const observer = new ResizeObserver(sync);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  useEffect(() => {
+    const el = splitRef.current;
+    if (!el) {
+      return undefined;
+    }
+    const sync = () => {
+      const next = el.clientWidth <= MOBILE_BREAKPOINT;
+      setSplitNarrow(prev => (prev === next ? prev : next));
+    };
+    sync();
+    const observer = new ResizeObserver(sync);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  useEffect(() => {
+    if (!drill) {
+      setDetailOpen(false);
+    }
+  }, [drill]);
+
+  const selectPerson = id => {
+    setSelectedId(id);
+    if (drill) {
+      setDetailOpen(true);
+    }
+  };
+
   const listBodyRef = useRef(null);
-  const [listViewport, setListViewport] = useState({ height: 0, scrollTop: 0 });
+  const [listHeight, setListHeight] = useState(0);
   useEffect(() => {
     const el = listBodyRef.current;
     if (!el) {
       return undefined;
     }
-    const sync = () => setListViewport({ height: el.clientHeight, scrollTop: el.scrollTop });
+    const sync = () => {
+      const next = el.clientHeight;
+      setListHeight(prev => (prev === next ? prev : next));
+      // 表头在滚动区外，只给表头补滚动条宽度
+      const holder = el.querySelector('.rc-virtual-list-holder');
+      const bar = holder ? holder.offsetWidth - holder.clientWidth : 0;
+      el.parentElement?.style.setProperty('--list-scrollbar', `${bar}px`);
+    };
     sync();
     const observer = new ResizeObserver(sync);
     observer.observe(el);
-    el.addEventListener('scroll', sync, { passive: true });
-    return () => {
-      observer.disconnect();
-      el.removeEventListener('scroll', sync);
-    };
-  }, [rows.length]);
-  const virtualStart = Math.max(0, Math.floor(listViewport.scrollTop / ROW_STRIDE) - 3);
-  const virtualCount = Math.ceil((listViewport.height || ROW_STRIDE) / ROW_STRIDE) + 6;
-  const virtualRows = rows.slice(virtualStart, Math.min(rows.length, virtualStart + virtualCount));
+    const holder = el.querySelector('.rc-virtual-list-holder');
+    if (holder) {
+      observer.observe(holder);
+    }
+    return () => observer.disconnect();
+  }, [rows.length, listHeight, detailOpen]);
 
-  const selected = rows.find(item => item.id === selectedId) || rows[0] || null;
+  const selected = rows.find(item => item.id === selectedId) || (drill ? null : rows[0] || null);
   const selectedBucket = selected ? assignTalentActionBucket(selected) : null;
   // 与员工页能力现状卡一致：优先 priorityGaps（含 current/required），否则 keySkillGaps
   const selectedGaps = (Array.isArray(selected?.priorityGaps) && selected.priorityGaps.length ? selected.priorityGaps : Array.isArray(selected?.keySkillGaps) ? selected.keySkillGaps : []).slice(0, 3);
@@ -202,6 +268,7 @@ const RoleTalentActions = withLocale(({ people = [], actionMix = null, baseUrl =
   const toggleFilter = next => {
     setFilter(prev => (prev === next ? 'all' : next));
     setSelectedId(null);
+    setDetailOpen(false);
   };
 
   const openPersonDetail = person => {
@@ -234,7 +301,7 @@ const RoleTalentActions = withLocale(({ people = [], actionMix = null, baseUrl =
             return <span key={bucket.key} className={`${style['mix-seg']} ${style[`is-${bucket.key}`]}`} style={{ width: `${Math.max(widthPct, bucket.count ? 8 : 0)}%` }} />;
           })}
         </div>
-        <div className={style['mix-cards']}>
+        <div ref={mixRef} className={`${style['mix-cards']}${mixColumns === 1 ? ` ${style['is-cols-1']}` : ''}${mixColumns === 4 ? ` ${style['is-cols-4']}` : ''}`}>
           {buckets.map(bucket => {
             const card = strategyCards.find(item => item.key === bucket.key);
             const isFilterable = !!card;
@@ -287,7 +354,8 @@ const RoleTalentActions = withLocale(({ people = [], actionMix = null, baseUrl =
       </Card>
 
       <Card theme={CARD_THEME.section} hover={false} title={formatMessage({ id: 'position.talentActions.resultsTitle' })}>
-        <div className={style.split}>
+        <div ref={splitRef} className={`${style.split}${drill ? ` ${style['is-drill']}` : ''}`}>
+          {drill && detailOpen ? null : (
           <div className={style.people}>
             <div className={style.toolbar}>
               <div className={style.filters} role="group" aria-label={formatMessage({ id: 'position.talentActions.actionMixTitle' })}>
@@ -305,6 +373,7 @@ const RoleTalentActions = withLocale(({ people = [], actionMix = null, baseUrl =
                 onChange={event => {
                   setQuery(event.target.value);
                   setSelectedId(null);
+                  setDetailOpen(false);
                 }}
                 placeholder={formatMessage({ id: 'position.talentActions.searchPlaceholder' })}
                 aria-label={formatMessage({ id: 'position.talentActions.searchPlaceholder' })}
@@ -317,43 +386,42 @@ const RoleTalentActions = withLocale(({ people = [], actionMix = null, baseUrl =
                 <span title={formatMessage({ id: 'position.talentActions.colProfile' })}>{formatMessage({ id: 'position.talentActions.colProfileShort' })}</span>
               </div>
               <div className={style['list-body']} ref={listBodyRef}>
-                {rows.length ? (
-                  <div className={style['list-virtual']} style={{ height: rows.length * ROW_STRIDE }}>
-                    <div className={style['list-window']} style={{ top: virtualStart * ROW_STRIDE }}>
-                      {virtualRows.map(person => {
-                        const bucket = assignTalentActionBucket(person);
-                        const isSelected = selected?.id === person.id;
-                        return (
-                          <div
-                            key={person.id}
-                            className={`${style['list-row']}${isSelected ? ` ${style['is-selected']}` : ''}`}
-                            role="button"
-                            tabIndex={0}
-                            aria-pressed={isSelected}
-                            onClick={() => setSelectedId(person.id)}
-                            onKeyDown={event => {
-                              if (event.key !== 'Enter' && event.key !== ' ') {
-                                return;
-                              }
-                              event.preventDefault();
-                              setSelectedId(person.id);
-                            }}
-                          >
-                            <span className={style.person}>
-                              <span className={style.avatar}>{avatarGlyph(person.name)}</span>
-                              <span className={style['person-meta']}>
-                                <span className={style['person-name']}>{person.name || '—'}</span>
-                                <span className={`${style.chip} ${style[`is-${bucket}`]}`}>{formatMessage({ id: `position.actionMix.${bucket}` })}</span>
-                              </span>
+                {rows.length && listHeight ? (
+                  <VirtualList data={rows} height={listHeight} itemHeight={ROW_HEIGHT} itemKey={person => person.id || person.name}>
+                    {person => {
+                      const bucket = assignTalentActionBucket(person);
+                      const isSelected = selected?.id === person.id;
+                      return (
+                        <div className={style['list-item']}>
+                        <div
+                          className={`${style['list-row']}${isSelected ? ` ${style['is-selected']}` : ''}`}
+                          role="button"
+                          tabIndex={0}
+                          aria-pressed={isSelected}
+                          onClick={() => selectPerson(person.id)}
+                          onKeyDown={event => {
+                            if (event.key !== 'Enter' && event.key !== ' ') {
+                              return;
+                            }
+                            event.preventDefault();
+                            selectPerson(person.id);
+                          }}
+                        >
+                          <span className={style.person}>
+                            <span className={style.avatar}>{avatarGlyph(person.name)}</span>
+                            <span className={style['person-meta']}>
+                              <span className={style['person-name']}>{person.name || '—'}</span>
+                              <span className={`${style.chip} ${style[`is-${bucket}`]}`}>{formatMessage({ id: `position.actionMix.${bucket}` })}</span>
                             </span>
-                            <span className={style.metric}>{person.readiness == null ? '—' : `${person.readiness}%`}</span>
-                            <span className={style.metric}>{person.profileCompletion == null ? '—' : `${Math.round(Number(person.profileCompletion))}%`}</span>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                ) : (
+                          </span>
+                          <span className={style.metric}>{person.readiness == null ? '—' : `${person.readiness}%`}</span>
+                          <span className={style.metric}>{person.profileCompletion == null ? '—' : `${Math.round(Number(person.profileCompletion))}%`}</span>
+                        </div>
+                        </div>
+                      );
+                    }}
+                  </VirtualList>
+                ) : rows.length ? null : (
                   <div className={style['list-empty']}>
                     {formatMessage({
                       id: list.length && (filter !== 'all' || query.trim()) ? 'position.talentActions.emptyFilter' : 'position.talentActions.emptyPerson'
@@ -363,8 +431,21 @@ const RoleTalentActions = withLocale(({ people = [], actionMix = null, baseUrl =
               </div>
             </div>
           </div>
+          )}
 
+          {drill && !detailOpen ? null : (
           <div className={style.detail}>
+            {drill ? (
+              <button type="button" className={style.back} onClick={() => setDetailOpen(false)}>
+                <span className={style['back-icon']} aria-hidden="true">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
+                    <path d="M19 12H7" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+                    <path d="M11 6l-6 6 6 6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                </span>
+                {formatMessage({ id: 'position.talentActions.backToList' })}
+              </button>
+            ) : null}
             {!selected ? (
               <div className={style['detail-empty']}>{formatMessage({ id: 'position.talentActions.emptyPerson' })}</div>
             ) : (
@@ -437,6 +518,7 @@ const RoleTalentActions = withLocale(({ people = [], actionMix = null, baseUrl =
               </>
             )}
           </div>
+          )}
         </div>
       </Card>
     </div>

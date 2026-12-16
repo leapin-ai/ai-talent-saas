@@ -51,8 +51,16 @@ $soft-2: color-mix(in srgb, var(--border-color, #e2e8f0) 60%, #fff);
 
 .mix-cards {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
+
+  &.is-cols-1 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  &.is-cols-4 {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
 }
 
 .mix-card {
@@ -200,15 +208,16 @@ $soft-2: color-mix(in srgb, var(--border-color, #e2e8f0) 60%, #fff);
   align-self: flex-start;
   display: inline-flex;
   align-items: center;
-  height: 26px;
+  max-width: 100%;
+  min-height: 26px;
   margin-top: auto;
-  padding: 0 12px;
+  padding: 4px 12px;
   border-radius: 999px;
   background: color-mix(in srgb, var(--tone) 14%, #fff);
   color: color-mix(in srgb, var(--tone) 62%, #000);
   font-size: 12px;
   font-weight: 600;
-  white-space: nowrap;
+  line-height: 18px;
 }
 
 .mix-strategy:not(.is-empty) > :nth-last-child(2) {
@@ -237,6 +246,70 @@ $soft-2: color-mix(in srgb, var(--border-color, #e2e8f0) 60%, #fff);
   border-radius: 12px;
   background: #fff;
   overflow: hidden;
+
+  // 窄屏：一次只显示名单或详情，不再左右分栏
+  &.is-drill {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto;
+
+    .people,
+    .detail {
+      display: flex;
+      flex-direction: column;
+      grid-row: auto;
+    }
+
+    .people {
+      border-right: 0;
+    }
+
+    .detail-body {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .list-body {
+      height: min(520px, 62vh);
+    }
+
+    .detail-head {
+      flex-wrap: wrap;
+    }
+
+    .more {
+      margin-left: auto;
+    }
+  }
+}
+
+.back {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  align-self: flex-start;
+  margin: 12px 16px 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--primary-color, #4183f0);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 20px;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--primary-color, #4183f0);
+    outline-offset: 2px;
+  }
+}
+
+.back-icon {
+  display: inline-flex;
+  line-height: 0;
+
+  svg {
+    display: block;
+  }
 }
 
 .people {
@@ -245,6 +318,7 @@ $soft-2: color-mix(in srgb, var(--border-color, #e2e8f0) 60%, #fff);
   grid-template-rows: subgrid;
   grid-row: span 2;
   background: #fff;
+  border-right: 1px solid $line;
 }
 
 .toolbar {
@@ -335,13 +409,8 @@ $soft-2: color-mix(in srgb, var(--border-color, #e2e8f0) 60%, #fff);
   overflow: hidden;
 }
 
-// 滚动条占位两边一致；行块相对滚动区左右各 8px，行内文字再各 12px，表头按 8+12 对齐
-.list-head,
-.list-body {
-  box-sizing: border-box;
-  scrollbar-gutter: stable;
-}
-
+// 表头和行用同一套列宽。行块左右各缩进 8px、行内再 12px，表头按 8+12 对齐；
+// 表头右侧另补滚动条宽度，避免数字相对标题左移
 .list-head,
 .list-row {
   display: grid;
@@ -349,14 +418,23 @@ $soft-2: color-mix(in srgb, var(--border-color, #e2e8f0) 60%, #fff);
   column-gap: 8px;
   align-items: center;
   box-sizing: border-box;
+  padding-left: 12px;
+  padding-right: 12px;
+}
+
+// 虚拟列表的一项：高度固定 64，行块在里面上下各留 1px、左右各留 8px
+.list-item {
+  flex: none;
+  height: 64px;
+  padding: 1px 8px;
+  box-sizing: border-box;
 }
 
 .list-head {
   flex: none;
   height: 36px;
   padding-left: 20px;
-  padding-right: 20px;
-  overflow-y: auto;
+  padding-right: calc(20px + var(--list-scrollbar, 0px));
   background: $soft;
   font-size: 12px;
   font-weight: 500;
@@ -373,28 +451,14 @@ $soft-2: color-mix(in srgb, var(--border-color, #e2e8f0) 60%, #fff);
   min-height: 0;
   width: 100%;
   max-height: 520px;
-  padding: 4px 8px 8px;
-  overflow-y: auto;
-  scrollbar-width: thin;
-  scrollbar-color: color-mix(in srgb, $ink-3 35%, #fff) transparent;
-}
-
-.list-virtual {
-  position: relative;
-  width: 100%;
-}
-
-.list-window {
-  position: absolute;
-  left: 0;
-  right: 0;
+  margin-top: 4px;
+  overflow: hidden;
 }
 
 .list-row {
-  height: 64px;
-  margin-bottom: 2px;
-  padding-left: 12px;
-  padding-right: 12px;
+  height: 100%;
+  width: 100%;
+  overflow: hidden;
   border-radius: 8px;
   cursor: pointer;
 
@@ -428,6 +492,7 @@ $soft-2: color-mix(in srgb, var(--border-color, #e2e8f0) 60%, #fff);
 .metric {
   font-variant-numeric: tabular-nums;
   color: $ink-2;
+  text-align: right;
 }
 
 .person {
@@ -707,7 +772,6 @@ $soft-2: color-mix(in srgb, var(--border-color, #e2e8f0) 60%, #fff);
 }
 
 @include resp.mobile-container {
-  .mix-cards,
   .split,
   .detail-body {
     grid-template-columns: 1fr;

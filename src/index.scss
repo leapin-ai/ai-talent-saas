@@ -1,4 +1,14 @@
 /*
+ * 分区卡标题左侧竖条读 --card-accent。色板算法丢掉 color 覆盖后，
+ * 这个变量被写成 #4183f0，竖条就不跟租户主题色。内联变量要用 !important 才能盖住。
+ * 只改 system-section：banner / panel 是另一套配色。
+ */
+[data-card-theme='system-section'] {
+  --card-accent: var(--primary-color, var(--sl-primary, #4183f0)) !important;
+  --card-accent-deep: var(--primary-color, var(--sl-primary, #4183f0)) !important;
+}
+
+/*
  * 空 Spin（无嵌套内容）默认贴左；页面级 display:block 时水平居中。
  * 嵌套 loading（.ant-spin-nested-loading）不改，避免影响按钮/局部 Spin。
  */
