@@ -261,6 +261,14 @@ const RoleTalentActions = withLocale(({ people = [], actionMix = null, baseUrl =
   }, [rows.length, listHeight, detailOpen]);
 
   const selected = rows.find(item => item.id === selectedId) || (drill ? null : rows[0] || null);
+  const noRows = rows.length === 0;
+  const filteredEmpty = noRows && list.length > 0 && (filter !== 'all' || query.trim());
+  const clearListFilter = () => {
+    setFilter('all');
+    setQuery('');
+    setSelectedId(null);
+    setDetailOpen(false);
+  };
   const selectedBucket = selected ? assignTalentActionBucket(selected) : null;
   // 与员工页能力现状卡一致：优先 priorityGaps（含 current/required），否则 keySkillGaps
   const selectedGaps = (Array.isArray(selected?.priorityGaps) && selected.priorityGaps.length ? selected.priorityGaps : Array.isArray(selected?.keySkillGaps) ? selected.keySkillGaps : []).slice(0, 3);
@@ -354,7 +362,7 @@ const RoleTalentActions = withLocale(({ people = [], actionMix = null, baseUrl =
       </Card>
 
       <Card theme={CARD_THEME.section} hover={false} title={formatMessage({ id: 'position.talentActions.resultsTitle' })}>
-        <div ref={splitRef} className={`${style.split}${drill ? ` ${style['is-drill']}` : ''}`}>
+        <div ref={splitRef} className={`${style.split}${drill ? ` ${style['is-drill']}` : ''}${noRows ? ` ${style['is-empty']}` : ''}`}>
           {drill && detailOpen ? null : (
           <div className={style.people}>
             <div className={style.toolbar}>
@@ -379,6 +387,21 @@ const RoleTalentActions = withLocale(({ people = [], actionMix = null, baseUrl =
                 aria-label={formatMessage({ id: 'position.talentActions.searchPlaceholder' })}
               />
             </div>
+            {noRows ? (
+              <div className={style['empty-state']}>
+                <p className={style['empty-title']}>
+                  {formatMessage({ id: filteredEmpty ? 'position.talentActions.emptyFilter' : 'position.talentActions.emptyPerson' })}
+                </p>
+                <p className={style['empty-hint']}>
+                  {formatMessage({ id: filteredEmpty ? 'position.talentActions.emptyFilterHint' : 'position.talentActions.emptyPersonHint' })}
+                </p>
+                {filteredEmpty ? (
+                  <button type="button" className={style['empty-clear']} onClick={clearListFilter}>
+                    {formatMessage({ id: 'position.talentActions.clearFilter' })}
+                  </button>
+                ) : null}
+              </div>
+            ) : (
             <div className={style.list}>
               <div className={style['list-head']}>
                 <span>{formatMessage({ id: 'position.talentActions.colPerson' })}</span>
@@ -421,19 +444,14 @@ const RoleTalentActions = withLocale(({ people = [], actionMix = null, baseUrl =
                       );
                     }}
                   </VirtualList>
-                ) : rows.length ? null : (
-                  <div className={style['list-empty']}>
-                    {formatMessage({
-                      id: list.length && (filter !== 'all' || query.trim()) ? 'position.talentActions.emptyFilter' : 'position.talentActions.emptyPerson'
-                    })}
-                  </div>
-                )}
+                ) : null}
               </div>
             </div>
+            )}
           </div>
           )}
 
-          {drill && !detailOpen ? null : (
+          {noRows || (drill && !detailOpen) ? null : (
           <div className={style.detail}>
             {drill ? (
               <button type="button" className={style.back} onClick={() => setDetailOpen(false)}>
