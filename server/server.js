@@ -549,6 +549,12 @@ const createServer = () => {
         })
         // 额外 OpenAPI（如 app-manager 联邦文档）在启动成功后：fastify.mcp.injectOpenApi(doc)
       });
+      // 超管密钥：管理台「生成令牌」走 {prefix}/admin/mcp/mcp-keys，插件自带的 /mcp-keys 只能签给当前用户
+      require('./libs/utils/mcp-admin-keys').registerMcpAdminKeys(fastify, {
+        prefix: options.prefix,
+        authenticate: [fastify.account.authenticate.user, fastify.account.authenticate.admin],
+        getUserModel: () => fastify.account.models.user
+      });
     })
   );
 
