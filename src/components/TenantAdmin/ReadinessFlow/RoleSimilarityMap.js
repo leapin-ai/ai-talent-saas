@@ -147,6 +147,7 @@ const RoleSimilarityMap = ({ sourceName, edges = [], tr }) => {
             {BANDS.map(item => (
               <div key={item.key} className={classnames(style.ring, style[item.cls])} style={{ top: CY }} />
             ))}
+            <div className={style.sweep} style={{ top: CY }} aria-hidden="true" />
 
             {BANDS.map(item => (
               <span

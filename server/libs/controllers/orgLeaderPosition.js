@@ -10,6 +10,7 @@ module.exports = fp(async (fastify, options) => {
     {
       onRequest: [authenticate.user, tenantAuthenticate.tenantUser],
       schema: {
+        'x-mcp-scenarios': ['租户权限与组织'],
         summary: '设置组织业务负责人岗位（写入 options.leaderPositionId，条件回写 leaderUserId）',
         body: {
           type: 'object',

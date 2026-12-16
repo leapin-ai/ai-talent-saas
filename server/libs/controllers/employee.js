@@ -53,6 +53,7 @@ module.exports = fp(async (fastify, options) => {
     {
       onRequest: [authenticate.user, tenantAuthenticate.tenantUser],
       schema: {
+        'x-mcp-scenarios': ['员工档案'],
         summary: '组织选雇员（与邀请同源，含未分配部门）',
         query: {
           type: 'object',
@@ -503,6 +504,7 @@ module.exports = fp(async (fastify, options) => {
     {
       onRequest: [authenticate.user, tenantAuthenticate.tenantUser],
       schema: {
+        'x-mcp-scenarios': ['员工档案'],
         summary: '下载员工 Excel 导入模板',
         query: {
           type: 'object',
@@ -524,6 +526,7 @@ module.exports = fp(async (fastify, options) => {
     {
       onRequest: [authenticate.user, tenantAuthenticate.tenantUser],
       schema: {
+        'x-mcp-scenarios': ['员工档案'],
         summary: '解析员工 Excel 并预览',
         body: {
           type: 'object',
@@ -551,6 +554,7 @@ module.exports = fp(async (fastify, options) => {
     {
       onRequest: [authenticate.user, tenantAuthenticate.tenantUser],
       schema: {
+        'x-mcp-scenarios': ['员工档案'],
         summary: '批量导入员工',
         body: {
           type: 'object',
@@ -764,6 +768,7 @@ module.exports = fp(async (fastify, options) => {
     {
       onRequest: [authenticate.user, tenantAuthenticate.tenantUser],
       schema: {
+        'x-mcp-scenarios': ['员工档案'],
         summary: '按姓名+联系方式批量关联/可选建档员工',
         body: {
           type: 'object',
@@ -792,6 +797,7 @@ module.exports = fp(async (fastify, options) => {
     {
       onRequest: [authenticate.user, tenantAuthenticate.tenantUser],
       schema: {
+        'x-mcp-scenarios': ['员工档案'],
         summary: '立即按租户用户同步员工档案（与 onChange reconcile 同逻辑；可传 tenantUserIds 只同步选中）',
         body: {
           type: 'object',

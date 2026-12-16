@@ -268,6 +268,13 @@ export const globalInit = async () => {
               // 紧跟「就绪纠错反馈」之后、「设置」之前
               index: 5,
               component: loadable(() => import('@components/Admin/ReadinessFlowTab'))
+            },
+            {
+              key: 'training-plan-ref',
+              tab: '培训计划参考',
+              // 紧跟「就绪度流程」之后、「设置」之前。暂不对租户端开放
+              index: 6,
+              component: loadable(() => import('@components/Admin/TrainingPlanRefTab'))
             }
           ]
         }
@@ -314,6 +321,9 @@ export const globalInit = async () => {
       }
     },
     apis: Object.assign({}, getAccountApis(), remoteApis, talentApis, {
+      admin: Object.assign({}, getAccountApis().admin, {
+        trainingPlanRef: talentApis.talentSaas.platformAdmin.trainingPlanRef
+      }),
       tenant: Object.assign({}, getAccountApis().tenant, talentApis.tenant, {
         parseJoinToken: {
           url: '/api/v1/tenant-extra/parse-join-token',
