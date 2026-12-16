@@ -86,6 +86,38 @@ $border: var(--border-color, #e2e8f0);
   border-color: color-mix(in srgb, #{$primary} 36%, #{$border});
 }
 
+// 雷达扫描：与外环同大的扇形渐变匀速旋转，压在环之上、连线与节点之下
+.sweep {
+  position: absolute;
+  left: 50%;
+  width: 400px;
+  height: 400px;
+  border-radius: 50%;
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg,
+    transparent 290deg,
+    color-mix(in srgb, #{$primary} 4%, transparent) 310deg,
+    color-mix(in srgb, #{$primary} 22%, transparent) 358deg,
+    color-mix(in srgb, #{$primary} 55%, transparent) 360deg
+  );
+  transform: translate(-50%, -50%) rotate(0deg);
+  animation: sweep 4.8s linear infinite;
+  pointer-events: none;
+}
+
+@keyframes sweep {
+  to {
+    transform: translate(-50%, -50%) rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sweep {
+    display: none;
+  }
+}
+
 .band {
   position: absolute;
   font-size: 10.5px;

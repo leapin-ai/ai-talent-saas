@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Card, CARD_THEME } from '@kne/system-layout';
 import { useIntl } from '@kne/react-intl';
@@ -72,6 +72,11 @@ const avatarGlyph = name => {
   const ch = text[0];
   return /[A-Za-z]/.test(ch) ? ch.toUpperCase() : ch;
 };
+
+/** 名单虚拟滚动：行高固定，只渲染视口附近的行 */
+const ROW_HEIGHT = 64;
+const ROW_GAP = 2;
+const ROW_STRIDE = ROW_HEIGHT + ROW_GAP;
 
 /**
  * 岗位报告 Talent Actions：对照 draft rolehub talent tab 还原
@@ -167,6 +172,27 @@ const RoleTalentActions = withLocale(({ people = [], actionMix = null, baseUrl =
         .includes(q);
     });
   }, [list, filter, query]);
+
+  const listBodyRef = useRef(null);
+  const [listViewport, setListViewport] = useState({ height: 0, scrollTop: 0 });
+  useEffect(() => {
+    const el = listBodyRef.current;
+    if (!el) {
+      return undefined;
+    }
+    const sync = () => setListViewport({ height: el.clientHeight, scrollTop: el.scrollTop });
+    sync();
+    const observer = new ResizeObserver(sync);
+    observer.observe(el);
+    el.addEventListener('scroll', sync, { passive: true });
+    return () => {
+      observer.disconnect();
+      el.removeEventListener('scroll', sync);
+    };
+  }, [rows.length]);
+  const virtualStart = Math.max(0, Math.floor(listViewport.scrollTop / ROW_STRIDE) - 3);
+  const virtualCount = Math.ceil((listViewport.height || ROW_STRIDE) / ROW_STRIDE) + 6;
+  const virtualRows = rows.slice(virtualStart, Math.min(rows.length, virtualStart + virtualCount));
 
   const selected = rows.find(item => item.id === selectedId) || rows[0] || null;
   const selectedBucket = selected ? assignTalentActionBucket(selected) : null;
@@ -285,30 +311,25 @@ const RoleTalentActions = withLocale(({ people = [], actionMix = null, baseUrl =
               />
             </div>
             <div className={style.list}>
-              <div className={style['table-head']}>
-                <table className={style.table}>
-                  <thead>
-                    <tr>
-                      <th>{formatMessage({ id: 'position.talentActions.colPerson' })}</th>
-                      <th title={formatMessage({ id: 'position.talentActions.colAlignment' })}>{formatMessage({ id: 'position.talentActions.colAlignmentShort' })}</th>
-                      <th title={formatMessage({ id: 'position.talentActions.colProfile' })}>{formatMessage({ id: 'position.talentActions.colProfileShort' })}</th>
-                    </tr>
-                  </thead>
-                </table>
+              <div className={style['list-head']}>
+                <span>{formatMessage({ id: 'position.talentActions.colPerson' })}</span>
+                <span title={formatMessage({ id: 'position.talentActions.colAlignment' })}>{formatMessage({ id: 'position.talentActions.colAlignmentShort' })}</span>
+                <span title={formatMessage({ id: 'position.talentActions.colProfile' })}>{formatMessage({ id: 'position.talentActions.colProfileShort' })}</span>
               </div>
-              <div className={style['table-wrap']}>
-                <table className={style.table}>
-                  <tbody>
-                    {rows.length ? (
-                      rows.map(person => {
+              <div className={style['list-body']} ref={listBodyRef}>
+                {rows.length ? (
+                  <div className={style['list-virtual']} style={{ height: rows.length * ROW_STRIDE }}>
+                    <div className={style['list-window']} style={{ top: virtualStart * ROW_STRIDE }}>
+                      {virtualRows.map(person => {
                         const bucket = assignTalentActionBucket(person);
                         const isSelected = selected?.id === person.id;
                         return (
-                          <tr
+                          <div
                             key={person.id}
-                            className={isSelected ? style['is-selected'] : undefined}
+                            className={`${style['list-row']}${isSelected ? ` ${style['is-selected']}` : ''}`}
+                            role="button"
                             tabIndex={0}
-                            aria-selected={isSelected}
+                            aria-pressed={isSelected}
                             onClick={() => setSelectedId(person.id)}
                             onKeyDown={event => {
                               if (event.key !== 'Enter' && event.key !== ' ') {
@@ -318,33 +339,27 @@ const RoleTalentActions = withLocale(({ people = [], actionMix = null, baseUrl =
                               setSelectedId(person.id);
                             }}
                           >
-                            <td>
-                              <div className={style.person}>
-                                <span className={style.avatar}>{avatarGlyph(person.name)}</span>
-                                <span className={style['person-meta']}>
-                                  <span className={style['person-name']}>{person.name || '—'}</span>
-                                  <span className={`${style.chip} ${style[`is-${bucket}`]}`}>{formatMessage({ id: `position.actionMix.${bucket}` })}</span>
-                                </span>
-                              </div>
-                            </td>
-                            <td className={style.metric}>{person.readiness == null ? '—' : `${person.readiness}%`}</td>
-                            <td className={style.metric}>{person.profileCompletion == null ? '—' : `${Math.round(Number(person.profileCompletion))}%`}</td>
-                          </tr>
-                        );
-                      })
-                    ) : (
-                      <tr className={style['is-empty']}>
-                        <td colSpan={3}>
-                          <div className={style['list-empty']}>
-                            {formatMessage({
-                              id: list.length && (filter !== 'all' || query.trim()) ? 'position.talentActions.emptyFilter' : 'position.talentActions.emptyPerson'
-                            })}
+                            <span className={style.person}>
+                              <span className={style.avatar}>{avatarGlyph(person.name)}</span>
+                              <span className={style['person-meta']}>
+                                <span className={style['person-name']}>{person.name || '—'}</span>
+                                <span className={`${style.chip} ${style[`is-${bucket}`]}`}>{formatMessage({ id: `position.actionMix.${bucket}` })}</span>
+                              </span>
+                            </span>
+                            <span className={style.metric}>{person.readiness == null ? '—' : `${person.readiness}%`}</span>
+                            <span className={style.metric}>{person.profileCompletion == null ? '—' : `${Math.round(Number(person.profileCompletion))}%`}</span>
                           </div>
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ) : (
+                  <div className={style['list-empty']}>
+                    {formatMessage({
+                      id: list.length && (filter !== 'all' || query.trim()) ? 'position.talentActions.emptyFilter' : 'position.talentActions.emptyPerson'
+                    })}
+                  </div>
+                )}
               </div>
             </div>
           </div>
