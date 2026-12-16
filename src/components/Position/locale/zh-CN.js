@@ -208,6 +208,7 @@ const zhCN = {
   'position.talentActions.emptyPlan': '暂无人对行动计划',
   'position.talentActions.searchPlaceholder': '搜索姓名',
   'position.talentActions.recommended': '推荐行动',
+  'position.talentActions.backToList': '返回名单',
   'position.actionMix.upskill': '技能提升',
   'position.actionMix.upskillDesc': '在本岗位内提升能力',
   'position.actionMix.reskill': '技能转换',

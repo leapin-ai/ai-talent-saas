@@ -208,6 +208,7 @@ const enUS = {
   'position.talentActions.emptyPlan': 'No personal action plan yet',
   'position.talentActions.searchPlaceholder': 'Search by name',
   'position.talentActions.recommended': 'Recommended',
+  'position.talentActions.backToList': 'Back to list',
   'position.actionMix.upskill': 'Upskill',
   'position.actionMix.upskillDesc': 'Build capabilities within role',
   'position.actionMix.reskill': 'Reskill',
