@@ -265,18 +265,50 @@ $soft-2: color-mix(in srgb, var(--border-color, #e2e8f0) 60%, #fff);
 
     .detail-body {
       grid-template-columns: minmax(0, 1fr);
+      padding: 4px 16px 16px;
     }
 
     .list-body {
       height: min(520px, 62vh);
     }
 
+    // 第一行：头像 + 姓名 + 详情按钮；第二行：推荐行动整行展示。左右与「返回名单」对齐
     .detail-head {
-      flex-wrap: wrap;
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 10px 12px;
+      padding: 12px 16px;
+    }
+
+    .detail-avatar {
+      width: 36px;
+      height: 36px;
+      font-size: 15px;
+    }
+
+    // 拆开姓名与推荐行动，让它们各自落到网格里
+    .detail-id {
+      display: contents;
+    }
+
+    .detail-name {
+      grid-column: 2;
+      grid-row: 1;
+      font-size: 16px;
+      line-height: 22px;
     }
 
     .more {
-      margin-left: auto;
+      grid-column: 3;
+      grid-row: 1;
+      height: 28px;
+      padding: 0 12px;
+    }
+
+    .rec {
+      grid-column: 1 / -1;
+      grid-row: 2;
     }
   }
 

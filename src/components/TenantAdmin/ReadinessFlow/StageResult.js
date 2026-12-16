@@ -743,7 +743,6 @@ const RoleReportResult = ({ output, input, personDirectory }) => {
             <RoleInsightsContent
               skill={role?.skills || []}
               verdict={role?.verdict || {}}
-              strategies={role?.strategies || []}
               skillChange={role?.skillChange || []}
               onOpenTalent={() => setTab('analyze')}
             />
@@ -832,13 +831,6 @@ const RoleApplyResult = ({ output, input, tr, personDirectory = [] }) => {
     return fallbackRole?.verdict || {};
   }, [position?.outlook, fallbackRole]);
 
-  const strategies = useMemo(() => {
-    if (Array.isArray(position?.workforceStrategy) && position.workforceStrategy.length) {
-      return position.workforceStrategy;
-    }
-    return fallbackRole?.strategies || [];
-  }, [position?.workforceStrategy, fallbackRole]);
-
   const skillChange = useMemo(() => {
     const fromOutlook = position?.outlook?.skillChange || position?.outlook?.skill_change;
     if (Array.isArray(fromOutlook) && fromOutlook.length) {
@@ -902,7 +894,6 @@ const RoleApplyResult = ({ output, input, tr, personDirectory = [] }) => {
             <RoleInsightsContent
               skill={skills}
               verdict={verdict}
-              strategies={strategies}
               impact={impact}
               skillChange={skillChange}
               onOpenTalent={() => setTab('analyze')}

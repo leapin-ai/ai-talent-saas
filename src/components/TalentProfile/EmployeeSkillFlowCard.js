@@ -34,13 +34,13 @@ const cardSlot = (top, height, rootTop, index, count) => {
 /**
  * 个人报告「关键技能变化」流图（对齐草稿 EmployeeSkillFlowCard）。
  */
-const EmployeeSkillFlowCard = ({ gaps, locale, extra = null }) => {
-  const { formatMessage, locale: intlLocale } = useIntl();
+const EmployeeSkillFlowCard = ({ gaps, extra = null }) => {
+  const { formatMessage } = useIntl();
   const t = (id, values) => formatMessage({ id: `talentProfile.skillFlow.${id}`, defaultMessage: id }, values);
 
   const packed = useMemo(
-    () => buildEmployeeSkillFlow(gaps, { locale: locale || intlLocale || 'zh-CN' }),
-    [gaps, locale, intlLocale]
+    () => buildEmployeeSkillFlow(gaps, { notInRoleName: formatMessage({ id: 'talentProfile.skillFlow.notInRole' }) }),
+    [gaps, formatMessage]
   );
   const flow = packed?.flow;
   const gapByFutureName = packed?.gapByFutureName || new Map();
@@ -57,6 +57,8 @@ const EmployeeSkillFlowCard = ({ gaps, locale, extra = null }) => {
   const [ribbons, setRibbons] = useState([]);
   const [gapOffsetTop, setGapOffsetTop] = useState(0);
   const [gapCaretTop, setGapCaretTop] = useState(22);
+  // 窄屏下缺口卡换行到技能列表下方，此时不再跟随选中项位移
+  const [gapStacked, setGapStacked] = useState(false);
 
   useEffect(() => {
     if (!flow?.future?.some(f => f.id === selectedId)) {
@@ -149,7 +151,11 @@ const EmployeeSkillFlowCard = ({ gaps, locale, extra = null }) => {
         setRibbons(next);
       }
 
-      if (selected && bodyRef.current && futureRefs.current[selected.id]) {
+      const gapEl = gapRef.current;
+      const stacked = Boolean(gapEl) && gapEl.offsetTop >= canvas.offsetTop + canvas.offsetHeight - 1;
+      setGapStacked(stacked);
+
+      if (!stacked && selected && bodyRef.current && futureRefs.current[selected.id]) {
         const bodyBox = bodyRef.current.getBoundingClientRect();
         const cardBox = futureRefs.current[selected.id].getBoundingClientRect();
         const preferred = Math.max(0, cardBox.top - bodyBox.top);
@@ -281,7 +287,7 @@ const EmployeeSkillFlowCard = ({ gaps, locale, extra = null }) => {
         </div>
         <aside
           ref={gapRef}
-          className="pd-skill-flow-detail ep-skill-flow-gap"
+          className={`pd-skill-flow-detail ep-skill-flow-gap${gapStacked ? ' is-stacked' : ''}`}
           style={{ '--ep-gap-top': `${gapOffsetTop}px`, '--ep-gap-caret': `${gapCaretTop}px` }}
           aria-live="polite"
         >

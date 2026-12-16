@@ -91,7 +91,7 @@ const orderSkillFlowColumns = (todayRaw, futureRaw, links, placeholderId) => {
 
 /**
  * @param {Array} gaps keySkillGaps
- * @param {{ locale?: string, futureLimit?: number }} options
+ * @param {{ notInRoleName?: string, futureLimit?: number }} options
  * @returns {{ flow: { today: Array, future: Array, links: Array }, gapByFutureName: Map<string, string> } | null}
  */
 export const buildEmployeeSkillFlow = (gaps, options = {}) => {
@@ -103,9 +103,8 @@ export const buildEmployeeSkillFlow = (gaps, options = {}) => {
     return null;
   }
 
-  const locale = options.locale === 'zh' || String(options.locale || '').startsWith('zh') ? 'zh' : 'en';
   const futureLimit = Math.max(1, options.futureLimit ?? 8);
-  const notInRoleName = locale === 'zh' ? '当前岗位尚未具备' : 'Not in the role today';
+  const notInRoleName = options.notInRoleName || 'Not in the role today';
 
   const todayById = new Map();
   const futureByName = new Map();

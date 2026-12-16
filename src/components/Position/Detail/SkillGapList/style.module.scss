@@ -23,17 +23,18 @@
   border-radius: 10px;
   background: color-mix(in srgb, var(--border-color, #e2e8f0) 28%, #fff);
 
+  /* 与技能流卡片的就绪度四色一致（roleSkillFlow.css --pd-readiness-*） */
   &.band-not_yet {
-    --band: #c2571c;
+    --band: var(--ant-orange-6, var(--ant-color-warning, #fa8c16));
   }
   &.band-emerging {
-    --band: #9a7300;
+    --band: var(--ant-gold-6, #faad14);
   }
   &.band-developing {
     --band: var(--primary-color, #4183f0);
   }
   &.band-ready {
-    --band: #23805a;
+    --band: var(--ant-color-success, var(--ant-green-6, #52c41a));
   }
 }
 
@@ -61,7 +62,7 @@
   padding: 0 8px;
   border-radius: 999px;
   background: color-mix(in srgb, var(--band) 12%, #fff);
-  color: color-mix(in srgb, var(--band) 85%, #000);
+  color: color-mix(in srgb, var(--band) 70%, #000);
   font-size: 12px;
   line-height: 20px;
   font-weight: 500;

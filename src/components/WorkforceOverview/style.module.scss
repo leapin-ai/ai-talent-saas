@@ -18,17 +18,42 @@
   padding: 16px 18px;
 }
 
+.panel-head {
+  margin-bottom: 14px;
+}
+
 .panel-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   margin: 0 0 4px;
   font-size: 16px;
-  font-weight: 600;
-  color: rgba(17, 24, 39, 0.92);
+  font-weight: 650;
+  color: #1e293b;
+}
+
+.panel-info {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 1px solid #cbd5e1;
+  border-radius: 999px;
+  background: transparent;
+  color: #64748b;
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 1;
+  cursor: help;
 }
 
 .panel-sub {
-  margin: 0 0 14px;
-  font-size: 12px;
-  color: rgba(17, 24, 39, 0.55);
+  margin: 0;
+  font-size: 13px;
+  line-height: 20px;
+  color: #64748b;
 }
 
 // 四象限气泡 / 标签：统一主题色深→浅
@@ -563,67 +588,75 @@ $q-monitor: color-mix(in srgb, var(--primary-color, #4f46e5) 35%, #fff);
   }
 }
 
-.actions {
+.portfolio {
+  overflow-x: auto;
+  border: 1px solid #e6edf5;
+  border-radius: 14px;
+  background: #f8fafc;
+}
+
+.portfolio-row {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-
-  @include resp.mobile-container {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-.action-card {
-  padding: 12px 14px;
-  cursor: pointer;
-  box-sizing: border-box;
+  grid-template-columns: minmax(180px, 0.9fr) repeat(3, minmax(160px, 1fr));
+  gap: 16px;
+  align-items: center;
+  min-width: 720px;
+  padding: 16px 18px;
   background: #fff;
-  border: 1px solid rgba(17, 24, 39, 0.1);
-  border-radius: 12px;
-  box-shadow: 0 1px 2px rgba(17, 24, 39, 0.04);
-  transition:
-    background-color 0.15s ease,
-    border-color 0.15s ease,
-    transform 0.15s ease;
-
-  &:hover {
-    background: color-mix(in srgb, var(--primary-color, #4f46e5) 4%, #fff);
-    border-color: color-mix(in srgb, var(--primary-color, #4f46e5) 28%, #fff);
-    transform: translateY(-1px);
-  }
+  border-top: 1px solid #e8eef6;
 }
 
-.action-top {
+.portfolio-head {
+  border-top: 0;
+  background: #f4f7fb;
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 18px;
+  color: #94a3b8;
+}
+
+.portfolio-upskill {
+  color: #2563eb;
+}
+
+.portfolio-reskill {
+  color: #059669;
+}
+
+.portfolio-move {
+  color: #d97706;
+}
+
+.portfolio-role {
   display: flex;
-  justify-content: space-between;
-  gap: 8px;
+  flex-direction: column;
   align-items: flex-start;
-  margin-bottom: 6px;
+  gap: 2px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
 }
 
-.action-reason {
+.portfolio-role-name {
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 22px;
+  color: #0f172a;
+}
+
+.portfolio-role-dept {
   font-size: 12px;
-  font-weight: 600;
-  color: var(--primary-color, #4f46e5);
+  line-height: 18px;
+  color: #94a3b8;
 }
 
-.action-role {
-  margin: 0;
+.portfolio-cell {
   font-size: 14px;
-  font-weight: 600;
-  color: rgba(17, 24, 39, 0.9);
-}
-
-.action-dept {
-  font-size: 12px;
-  color: rgba(17, 24, 39, 0.5);
-}
-
-.action-detail {
-  margin: 8px 0 0;
-  font-size: 12px;
-  line-height: 1.5;
-  color: rgba(17, 24, 39, 0.65);
+  line-height: 22px;
+  color: #1e293b;
 }
 
 .empty {

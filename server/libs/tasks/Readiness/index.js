@@ -1,6 +1,6 @@
 /**
  * Readiness 任务：统一调用 Readiness 上游服务
- * input = { path, params, runId, stageDataId, personId, stage }
+ * input = { path, params, tenantId, runId, stageDataId, personId, stage }
  * - 每次调用的接口 path 与请求参数都从 input 传入
  * - 请求、受理结果、错误全部写入任务 log（日志字段保持结构化对象，不存 JSON 字符串）
  * - 上游异步回调：受理成功后返回 false，保持任务运行中，等待 /task/callback 回调完成任务
@@ -84,7 +84,7 @@ const briefText = (value, max) => {
 
 const runner = async (fastify, options, { task, log }) => {
   const host = String(fastify.config.READINESS_API_URL || '').replace(/\/+$/, '');
-  const { path, params } = task.input || {};
+  const { path, params, tenantId } = task.input || {};
 
   if (!host) {
     const error = new Error('READINESS_API_URL 未配置');
@@ -98,6 +98,9 @@ const runner = async (fastify, options, { task, log }) => {
   }
 
   const body = Object.assign({}, params);
+  if (tenantId != null && String(tenantId) !== '') {
+    body.tenant_id = String(tenantId);
+  }
   if (!body.callback_url) {
     const origin = ensureSlash(fastify.config.ORIGIN || '');
     const callbackOrigin = fastify.config.ENV === 'local' ? LOCAL_CALLBACK_ORIGIN : origin;

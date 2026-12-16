@@ -830,6 +830,11 @@
     gap: 16px;
   }
 
+  /* 说明文字换到下一行时，圆环单独一行居中；并排时没有剩余空间，位置不变 */
+  .ring {
+    margin-inline: auto;
+  }
+
   .halo-metric {
     flex: 1 1 0;
   }

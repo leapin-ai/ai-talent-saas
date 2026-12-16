@@ -14,6 +14,13 @@ import style from './style.module.scss';
 
 // 筛选条 / 看板列单独排除；CHANGE_VALUES 保留供表单与 ChangeTag
 const BOARD_COLUMN_KEYS = CHANGE_VALUES.filter(key => key !== 'new' && key !== 'must_build');
+
+/** aiExposure → 任务 AI 构成列，与 buildRoleAiMix 同一规则 */
+const MIX_COLUMNS = [
+  { key: 'automated', exposure: 'high', labelKey: 'position.aiMix.automated', bg: '#eef2ff', color: '#4338ca' },
+  { key: 'augmented', exposure: 'medium', labelKey: 'position.aiMix.augmented', bg: '#ecfeff', color: '#0e7490' },
+  { key: 'humanLed', exposure: 'low', labelKey: 'position.aiMix.humanLed', bg: '#fff7ed', color: '#c2410c' }
+];
 const BOARD_COL_GAP = 12;
 const BOARD_COL_MIN = 220;
 const BOARD_COL_MAX = 300;
@@ -105,6 +112,9 @@ const SkillList = withLocale(({ skill, filter: controlledFilter, onFilterChange,
   const skills = useMemo(() => normalizeSkills(skill), [skill]);
   const counts = useMemo(() => countByChange(skills), [skills]);
   const isBoard = taskView === 'board';
+  const isMix = taskView === 'mix';
+  const isStrip = isBoard || isMix;
+  const stripColumnCount = isMix ? MIX_COLUMNS.length : BOARD_COLUMN_KEYS.length;
 
   useEffect(() => {
     boardLayoutRef.current = boardLayout;
@@ -137,6 +147,16 @@ const SkillList = withLocale(({ skill, filter: controlledFilter, onFilterChange,
     });
   }, [skills]);
 
+  const mixColumns = useMemo(() => {
+    return MIX_COLUMNS.map(column => ({
+      ...column,
+      tasks: skills
+        .filter(item => item.aiExposure === column.exposure)
+        .slice()
+        .sort(sortByImportanceShift)
+    }));
+  }, [skills]);
+
   const groups = useMemo(() => {
     const map = new Map();
     displaySkills.forEach(item => {
@@ -159,11 +179,14 @@ const SkillList = withLocale(({ skill, filter: controlledFilter, onFilterChange,
   }, [displaySkills, formatMessage]);
 
   const selectableSkills = useMemo(() => {
+    if (isMix) {
+      return mixColumns.flatMap(column => column.tasks);
+    }
     if (isBoard) {
       return boardColumns.flatMap(column => column.tasks);
     }
     return groups.flatMap(group => group.children);
-  }, [isBoard, boardColumns, groups]);
+  }, [isMix, isBoard, mixColumns, boardColumns, groups]);
 
   const applyBoardLayout = useCallback(next => {
     boardLayoutRef.current = next;
@@ -190,8 +213,8 @@ const SkillList = withLocale(({ skill, filter: controlledFilter, onFilterChange,
     if (!strip) {
       return boardLayoutRef.current;
     }
-    return applyBoardLayout(fitBoardPages(strip.clientWidth, BOARD_COLUMN_KEYS.length));
-  }, [applyBoardLayout]);
+    return applyBoardLayout(fitBoardPages(strip.clientWidth, stripColumnCount));
+  }, [applyBoardLayout, stripColumnCount]);
 
   const scrollBoardToPage = useCallback(
     (page, behavior = 'auto', focusColumnIndex) => {
@@ -212,8 +235,8 @@ const SkillList = withLocale(({ skill, filter: controlledFilter, onFilterChange,
       }
       boardPageRef.current = nextPage;
       setBoardPage(nextPage);
-      // 仅显式传入列下标时更新筛选高亮；resize/snap 不得把焦点打回第 1 列
-      if (Number.isFinite(focusColumnIndex)) {
+      // 仅分栏、且显式传入列下标时更新筛选高亮；resize/snap 不得把焦点打回第 1 列
+      if (isBoard && Number.isFinite(focusColumnIndex)) {
         const focusKey = BOARD_COLUMN_KEYS[Math.min(Math.max(0, focusColumnIndex), BOARD_COLUMN_KEYS.length - 1)];
         if (focusKey) {
           setBoardFocusKey(focusKey);
@@ -223,7 +246,7 @@ const SkillList = withLocale(({ skill, filter: controlledFilter, onFilterChange,
         boardScrollLockRef.current = false;
       }, behavior === 'smooth' ? 420 : 50);
     },
-    [measureBoardLayout]
+    [isBoard, measureBoardLayout]
   );
 
   const scrollBoardToColumn = useCallback(
@@ -273,7 +296,7 @@ const SkillList = withLocale(({ skill, filter: controlledFilter, onFilterChange,
   }, [scrollBoardToPage]);
 
   useEffect(() => {
-    if (!isBoard) {
+    if (!isStrip) {
       return;
     }
     const strip = boardStripRef.current;
@@ -285,15 +308,18 @@ const SkillList = withLocale(({ skill, filter: controlledFilter, onFilterChange,
       measureBoardLayout();
       scrollBoardToPage(prevPage, 'auto');
     };
+    boardPageRef.current = 0;
+    setBoardPage(0);
     measureBoardLayout();
+    scrollBoardToPage(0, 'auto');
     const ro = new ResizeObserver(onResize);
     ro.observe(strip);
     return () => ro.disconnect();
-  }, [isBoard, boardColumns.length, measureBoardLayout, scrollBoardToPage]);
+  }, [isStrip, taskView, stripColumnCount, measureBoardLayout, scrollBoardToPage]);
 
   // 竖向滚轮：列内列表优先；到顶/底后再按整页切换
   useEffect(() => {
-    if (!isBoard) {
+    if (!isStrip) {
       return;
     }
     const strip = boardStripRef.current;
@@ -352,7 +378,7 @@ const SkillList = withLocale(({ skill, filter: controlledFilter, onFilterChange,
         window.clearTimeout(boardSnapTimerRef.current);
       }
     };
-  }, [isBoard, boardColumns.length, scrollBoardToPage, syncBoardPage, snapBoardToPage]);
+  }, [isStrip, taskView, stripColumnCount, scrollBoardToPage, syncBoardPage, snapBoardToPage]);
 
   useEffect(() => {
     if (selectableSkills.length === 0) {
@@ -370,13 +396,14 @@ const SkillList = withLocale(({ skill, filter: controlledFilter, onFilterChange,
     if (!target) {
       return;
     }
-    if (!isBoard) {
+    if (!isBoard && !isMix) {
       const group = groups.find(item => item.children.some(child => String(child.id) === String(focusSkillId)));
       if (group) {
         setExpanded(prev => ({ ...prev, [group.id]: true }));
       }
-    } else {
-      const columnIndex = boardColumns.findIndex(column => column.tasks.some(item => String(item.id) === String(focusSkillId)));
+    } else if (isBoard || isMix) {
+      const columns = isMix ? mixColumns : boardColumns;
+      const columnIndex = columns.findIndex(column => column.tasks.some(item => String(item.id) === String(focusSkillId)));
       if (columnIndex >= 0) {
         scrollBoardToColumn(columnIndex, 'auto');
       }
@@ -389,7 +416,7 @@ const SkillList = withLocale(({ skill, filter: controlledFilter, onFilterChange,
       }
     }, 50);
     return () => window.clearTimeout(timer);
-  }, [focusSkillId, selectableSkills, isBoard, groups, boardColumns, scrollBoardToColumn]);
+  }, [focusSkillId, selectableSkills, isBoard, isMix, groups, boardColumns, mixColumns, scrollBoardToColumn]);
 
   const selectedSkill = useMemo(() => {
     if (!selectedId) {
@@ -416,13 +443,33 @@ const SkillList = withLocale(({ skill, filter: controlledFilter, onFilterChange,
       bg: CHANGE_META[key].bg,
       color: CHANGE_META[key].color
     }));
+    if (isMix) {
+      return mixColumns.map(column => ({
+        key: column.key,
+        label: formatMessage({ id: column.labelKey }),
+        count: column.tasks.length,
+        bg: column.bg,
+        color: column.color
+      }));
+    }
     if (isBoard) {
       return typed;
     }
     return [{ key: 'all', label: formatMessage({ id: 'position.skillFilterAll' }), count: skills.length }, ...typed];
-  }, [counts, formatMessage, isBoard, skills.length]);
+  }, [counts, formatMessage, isBoard, isMix, mixColumns, skills.length]);
 
   const onFilterClick = key => {
+    if (isMix) {
+      const index = mixColumns.findIndex(item => item.key === key);
+      if (index >= 0) {
+        scrollBoardToColumn(index, 'smooth');
+        const first = mixColumns[index].tasks[0];
+        if (first) {
+          selectSkillById(first.id);
+        }
+      }
+      return;
+    }
     if (isBoard) {
       const index = BOARD_COLUMN_KEYS.indexOf(key);
       if (index >= 0) {
@@ -433,6 +480,22 @@ const SkillList = withLocale(({ skill, filter: controlledFilter, onFilterChange,
     setFilter(key);
   };
 
+  const boardDots =
+    isStrip && boardLayout.pageCount > 1 ? (
+      <div className={style['board-dots']} role="tablist" aria-label={formatMessage({ id: 'position.skillListTitle' })}>
+        {Array.from({ length: boardLayout.pageCount }, (_, index) => (
+          <button
+            key={`board-page-${index}`}
+            type="button"
+            role="tab"
+            aria-selected={boardPage === index}
+            className={classnames(style['board-dot'], boardPage === index && style['board-dot-active'])}
+            onClick={() => scrollBoardToPage(index, 'smooth', index * Math.max(1, boardLayout.colsPerView))}
+          />
+        ))}
+      </div>
+    ) : null;
+
   return (
     <div className={style.root}>
       <Flex justify="space-between" align="center" gap={12} className={style.toolbar} wrap="wrap">
@@ -440,7 +503,7 @@ const SkillList = withLocale(({ skill, filter: controlledFilter, onFilterChange,
           {title ? <div className={style['toolbar-title']}>{title}</div> : null}
           <div className={style.filters}>
             {filterItems.map(item => {
-              const selected = isBoard ? boardFocusKey === item.key : filter === item.key;
+              const selected = isMix ? selectedSkill?.aiExposure === MIX_COLUMNS.find(column => column.key === item.key)?.exposure : isBoard ? boardFocusKey === item.key : filter === item.key;
               return (
                 <button
                   key={item.key}
@@ -466,18 +529,70 @@ const SkillList = withLocale(({ skill, filter: controlledFilter, onFilterChange,
         </Flex>
         {typeof onTaskViewChange === 'function' ? (
           <div className={style['view-toggle']} role="group" aria-label={formatMessage({ id: 'position.skillListTitle' })}>
-            <button type="button" className={classnames(style['view-btn'], !isBoard && style['view-btn-active'])} aria-pressed={!isBoard} onClick={() => onTaskViewChange('list')}>
+            <button type="button" className={classnames(style['view-btn'], !isBoard && !isMix && style['view-btn-active'])} aria-pressed={!isBoard && !isMix} onClick={() => onTaskViewChange('list')}>
               {formatMessage({ id: 'position.taskView.list' })}
             </button>
             <button type="button" className={classnames(style['view-btn'], isBoard && style['view-btn-active'])} aria-pressed={isBoard} onClick={() => onTaskViewChange('board')}>
               {formatMessage({ id: 'position.taskView.board' })}
+            </button>
+            <button type="button" className={classnames(style['view-btn'], isMix && style['view-btn-active'])} aria-pressed={isMix} onClick={() => onTaskViewChange('mix')}>
+              {formatMessage({ id: 'position.taskView.mix' })}
             </button>
           </div>
         ) : null}
       </Flex>
       <div className={style.body}>
         <div className={style['body-main']}>
-          {isBoard ? (
+          {isMix ? (
+            <div className={style['change-board']}>
+              <div ref={boardStripRef} className={style['change-board-grid']} style={{ '--board-col-width': `${boardLayout.colWidth}px` }}>
+              {mixColumns.map(column => (
+                <article key={column.key} className={style['change-col']}>
+                  <header className={style['change-col-head']}>
+                    <span className={style['change-badge']} style={{ background: column.bg, color: column.color }}>
+                      {formatMessage({ id: column.labelKey })}
+                    </span>
+                    <span className={style['change-count']}>{column.tasks.length}</span>
+                  </header>
+                  <ul className={style['change-list']}>
+                    {column.tasks.length === 0 ? (
+                      <li className={style['change-empty']}>
+                        <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={formatMessage({ id: 'position.roleTasksEmpty' })} />
+                      </li>
+                    ) : (
+                      column.tasks.map(item => {
+                        const selected = item.id === selectedSkill?.id;
+                        return (
+                          <li key={item.id}>
+                            <button
+                              type="button"
+                              data-skill-id={item.id}
+                              className={classnames(style['change-item'], selected && style['change-item-selected'])}
+                              onMouseEnter={() => selectSkillById(item.id)}
+                              onFocus={() => selectSkillById(item.id)}
+                              onClick={() => selectSkillById(item.id)}
+                            >
+                              <div className={style['change-item-main']}>
+                                <span className={style['change-item-name']} title={item.name}>
+                                  {item.name}
+                                </span>
+                              </div>
+                              <div className={style['change-item-meta']}>
+                                <ImportanceBar importanceNow={item.importanceNow} importanceYear={item.importanceYear} />
+                                <span className={style['change-item-confidence']}>{formatMessage({ id: (LEVEL_META[item.confidence] || LEVEL_META.medium).labelKey })}</span>
+                              </div>
+                            </button>
+                          </li>
+                        );
+                      })
+                    )}
+                  </ul>
+                </article>
+              ))}
+              </div>
+              {boardDots}
+            </div>
+          ) : isBoard ? (
             <div className={style['change-board']}>
               <div
                 ref={boardStripRef}
@@ -530,6 +645,7 @@ const SkillList = withLocale(({ skill, filter: controlledFilter, onFilterChange,
                   </article>
                 ))}
               </div>
+              {boardDots}
             </div>
           ) : (
             <div className={style.table}>
@@ -571,20 +687,6 @@ const SkillList = withLocale(({ skill, filter: controlledFilter, onFilterChange,
           )}
           {selectedSkill ? <SkillPreview skill={selectedSkill} /> : null}
         </div>
-        {isBoard && boardLayout.pageCount > 1 ? (
-          <div className={style['board-dots']} role="tablist" aria-label={formatMessage({ id: 'position.skillListTitle' })}>
-            {Array.from({ length: boardLayout.pageCount }, (_, index) => (
-              <button
-                key={`board-page-${index}`}
-                type="button"
-                role="tab"
-                aria-selected={boardPage === index}
-                className={classnames(style['board-dot'], boardPage === index && style['board-dot-active'])}
-                onClick={() => scrollBoardToPage(index, 'smooth', index * Math.max(1, boardLayout.colsPerView))}
-              />
-            ))}
-          </div>
-        ) : null}
       </div>
     </div>
   );

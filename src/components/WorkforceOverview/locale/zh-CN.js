@@ -34,18 +34,15 @@ const zhCN = {
   'workforceOverview.impact.level.medium': '中',
   'workforceOverview.impact.level.high': '高',
   'workforceOverview.impact.detail.open': '岗位洞察',
-  'workforceOverview.actions.title': '优先行动',
-  'workforceOverview.actions.empty': '暂无优先行动',
+  'workforceOverview.actions.title': '人才行动组合',
+  'workforceOverview.actions.tip': '同一岗位下，把人员建议行动按类型汇总成标题。',
+  'workforceOverview.actions.empty': '暂无建议行动',
   'workforceOverview.actions.loading': '加载中…',
-  'workforceOverview.actions.subtitle': '下一步优先投入：Build / Move / Buy / Augment，按 AI 影响排序',
-  'workforceOverview.actions.build': 'Build',
-  'workforceOverview.actions.move': 'Move',
-  'workforceOverview.actions.hire': 'Buy',
-  'workforceOverview.actions.tech': 'Augment',
-  'workforceOverview.actions.buildDetail': '优先补齐该岗位关键能力缺口，推动现有团队就绪',
-  'workforceOverview.actions.moveDetail': '将该岗位人才能力迁移到更匹配的机会（人才市场）',
-  'workforceOverview.actions.hireDetail': '关键缺口难以内部覆盖时，启动外部引进',
-  'workforceOverview.actions.techDetail': '用工具与自动化释放产能，放大已有团队产出'
+  'workforceOverview.actions.subtitle': '按岗位列出全部建议行动。',
+  'workforceOverview.actions.column.role': '岗位',
+  'workforceOverview.actions.column.upskill': 'UPSKILL',
+  'workforceOverview.actions.column.reskill': 'RESKILL',
+  'workforceOverview.actions.column.move': 'MOVE'
 };
 
 export default zhCN;

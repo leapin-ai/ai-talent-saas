@@ -139,7 +139,7 @@ const normalizeSkillChange = input => {
 
 /**
  * @param {Array} skillChange role_report.skill_change 或 outlook.skillChange
- * @param {{ locale?: string, futureLimit?: number }} options
+ * @param {{ notInRoleName?: string, futureLimit?: number }} options
  * @returns {{ today: Array, future: Array, links: Array } | null}
  */
 export const buildFlowFromSkillChange = (skillChange, options = {}) => {
@@ -147,9 +147,8 @@ export const buildFlowFromSkillChange = (skillChange, options = {}) => {
   if (!rows.length) {
     return null;
   }
-  const locale = options.locale === 'zh' || String(options.locale || '').startsWith('zh') ? 'zh' : 'en';
   const futureLimit = Math.max(1, options.futureLimit ?? 7);
-  const notInRoleName = locale === 'zh' ? '当前岗位尚未具备' : 'Not in the role today';
+  const notInRoleName = options.notInRoleName || 'Not in the role today';
 
   const todayById = new Map();
   const futureByName = new Map();
