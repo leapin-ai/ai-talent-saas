@@ -19,7 +19,8 @@ export const STAGE_GROUPS = {
     { stages: ['await_persons'] },
     { key: 'reports', stages: ['recall', 'skills', 'forecast', 'person_reports', 'role_report'] },
     { stages: ['role_apply'] },
-    { stages: ['role_publish'] }
+    { stages: ['role_publish'] },
+    { stages: ['role_similarity'] }
   ],
   person: [
     { key: 'answers', stages: ['pending', 'answers'] },

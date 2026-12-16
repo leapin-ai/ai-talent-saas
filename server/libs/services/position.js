@@ -288,6 +288,15 @@ module.exports = fp(async (fastify, options) => {
       ];
     }
 
+    // 与 ListStatusCell 展示态一致：已发布 → 完成 → 评估中 → 失败 → 未评估；同态内按更新时间倒序
+    const { Sequelize } = fastify.sequelize;
+    const listStatusOrder = Sequelize.literal(`CASE
+      WHEN assessment_status = 'completed' AND status = 'published' THEN 0
+      WHEN assessment_status = 'completed' THEN 1
+      WHEN assessment_status = 'interviews_in_progress' THEN 2
+      WHEN assessment_status = 'error' THEN 3
+      ELSE 4
+    END`);
     const { count, rows } = await models.position.findAndCountAll({
       where: Object.assign({}, whereQuery, {
         tenantId
@@ -295,7 +304,8 @@ module.exports = fp(async (fastify, options) => {
       offset: perPage * (currentPage - 1),
       limit: perPage,
       order: [
-        ['createdAt', 'DESC'],
+        [listStatusOrder, 'ASC'],
+        ['updatedAt', 'DESC'],
         ['id', 'DESC']
       ]
     });
@@ -645,10 +655,46 @@ module.exports = fp(async (fastify, options) => {
       .filter(Boolean);
   };
 
+  const normalizeRecommendedActions = list =>
+    (Array.isArray(list) ? list : [])
+      .map((item, index) => {
+        if (!item || typeof item !== 'object') {
+          return null;
+        }
+        const title = typeof item.title === 'string' ? item.title.trim() : typeof item.name === 'string' ? item.name.trim() : '';
+        if (!title) {
+          return null;
+        }
+        const rank = Number(item.rank);
+        const summary =
+          typeof item.summary === 'string'
+            ? item.summary.trim()
+            : typeof item.description === 'string'
+              ? item.description.trim()
+              : typeof item.detail === 'string'
+                ? item.detail.trim()
+                : '';
+        const cta = typeof item.cta === 'string' ? item.cta.trim() : typeof item.action === 'string' ? item.action.trim() : '';
+        return {
+          rank: Number.isFinite(rank) ? Math.round(rank) : index + 1,
+          type: String(item.type || '')
+            .trim()
+            .toLowerCase()
+            .slice(0, 40),
+          title: title.slice(0, 200),
+          summary: summary.slice(0, 1000),
+          cta: cta.slice(0, 200)
+        };
+      })
+      .filter(Boolean)
+      .sort((a, b) => a.rank - b.rank)
+      .slice(0, 12);
+
   const normalizeDevelopmentPlan = plan => {
     if (!plan || typeof plan !== 'object' || Array.isArray(plan)) {
       return null;
     }
+    const recommendedActions = normalizeRecommendedActions(plan.recommendedActions || plan.recommended_actions);
     const horizons = Array.isArray(plan.horizons) ? plan.horizons : [];
     const normalizedHorizons = horizons
       .map((item, index) => {
@@ -687,13 +733,15 @@ module.exports = fp(async (fastify, options) => {
       })
       .filter(Boolean);
 
-    if (normalizedHorizons.length === 0) {
+    // 允许仅有 recommendedActions（行动计划）而无 horizons
+    if (normalizedHorizons.length === 0 && !recommendedActions.length) {
       return null;
     }
 
     return {
       subtitle: typeof plan.subtitle === 'string' ? plan.subtitle.slice(0, 80) : '',
-      horizons: normalizedHorizons
+      horizons: normalizedHorizons,
+      ...(recommendedActions.length ? { recommendedActions } : {})
     };
   };
 
@@ -701,6 +749,9 @@ module.exports = fp(async (fastify, options) => {
     const normalized = normalizeDevelopmentPlan(plan);
     if (!normalized) {
       return null;
+    }
+    if (!normalized.horizons.length) {
+      return normalized;
     }
     const horizons = normalized.horizons.map(horizon => {
       if (Array.isArray(horizon.items) && horizon.items.length >= 2) {
@@ -730,14 +781,16 @@ module.exports = fp(async (fastify, options) => {
     if (!normalized) {
       return null;
     }
+    if (!normalized.horizons.length) {
+      return normalized;
+    }
     const incomplete = normalized.horizons.some(h => !h.items || h.items.length < 2);
     if (incomplete) {
       const repaired = await repairDevelopmentPlanItems(fastify, normalized, contextHint);
-      normalized = normalizeDevelopmentPlan(repaired) || normalized;
+      normalized = normalizeDevelopmentPlan(Object.assign({}, repaired || {}, { recommendedActions: normalized.recommendedActions })) || normalized;
     }
     return fillEmptyHorizonItems(normalized);
   };
-
   const normalizeMetrics = metrics => {
     if (!metrics || typeof metrics !== 'object') {
       return {};
@@ -1163,6 +1216,50 @@ module.exports = fp(async (fastify, options) => {
     };
   };
 
+  /** 岗位相似度边（组织重设计 / Role map）；按源岗列出已落库 edges */
+  const similarityEdges = async (authenticatePayload, { positionId }) => {
+    const { tenantId } = authenticatePayload;
+    if (!positionId) {
+      throw new Error('岗位不能为空');
+    }
+    const position = await detail(authenticatePayload, { id: positionId });
+    if (!models.positionSimilarityEdge) {
+      return { sourcePositionId: String(positionId), sourceName: position.name || '', edges: [] };
+    }
+    const rows = await models.positionSimilarityEdge.findAll({
+      where: {
+        tenantId,
+        sourcePositionId: String(positionId)
+      },
+      order: [
+        ['overlapRate', 'DESC'],
+        ['id', 'ASC']
+      ]
+    });
+    const targetIds = [...new Set(rows.map(row => String(row.targetPositionId)).filter(Boolean))];
+    const targets = targetIds.length
+      ? await models.position.findAll({
+          where: { tenantId, id: { [Op.in]: targetIds } },
+          attributes: ['id', 'name']
+        })
+      : [];
+    const nameById = new Map(targets.map(item => [String(item.id), item.name || '']));
+    return {
+      sourcePositionId: String(positionId),
+      sourceName: position.name || '',
+      edges: rows.map(row => ({
+        target_role_id: String(row.targetPositionId),
+        target_role_name: nameById.get(String(row.targetPositionId)) || '',
+        overlap_rate: row.overlapRate,
+        org_move_action: row.orgMoveAction,
+        suggested_org_move: row.suggestedOrgMove || {},
+        task_pairs: Array.isArray(row.taskPairs) ? row.taskPairs : [],
+        facets: row.facets || {},
+        computedAt: row.computedAt
+      }))
+    };
+  };
+
   Object.assign(fastify[options.name].services, {
     position: {
       create,
@@ -1174,6 +1271,7 @@ module.exports = fp(async (fastify, options) => {
       enums,
       skillAnalysisDetail,
       skillAnalysisSave,
+      similarityEdges,
       insight,
       assertUniqueName
     }

@@ -10,6 +10,7 @@ import TenantThemeProvider from '../../commons/TenantThemeProvider';
 import { resolveTenantThemeColor } from '../../commons/themeColor';
 import { withPublicUrl } from '../../commons/publicUrl';
 import { getOidcClient } from '../../commons/oidcClient';
+import { layoutAvatar, layoutLogo } from '../../commons/layoutMedia';
 import { useFetch } from '@kne/react-fetch';
 import { SubAppMenusProvider, flattenMenus } from './SubAppMenus';
 import ModuleSwitcher from './ModuleSwitcher';
@@ -44,12 +45,13 @@ const Layout = createWithRemoteLoader({
     'components-core:Permissions@usePermissionsPass',
     'components-admin:Account@Language',
     'components-core:Global@SetGlobal',
-    'components-core:Global@usePreset'
+    'components-core:Global@usePreset',
+    'components-core:Image'
   ]
 })(
   withLocale(({ remoteModules, baseUrl, children }) => {
     const { formatMessage, locale } = useIntl();
-    const [Authenticate, Permissions, usePermissionsPass, Language, SetGlobal, usePreset] = remoteModules;
+    const [Authenticate, Permissions, usePermissionsPass, Language, SetGlobal, usePreset, Image] = remoteModules;
     const { capabilities, apis } = usePreset();
     const { data: talentReviewStatus } = useFetch(Object.assign({}, apis.talentSaas.tenant.talentReview.setting));
     // 应用中心版本不含 centerMenus（旧版 components-app-manager）或未启用应用中心时，不请求也不展示子应用菜单
@@ -77,6 +79,7 @@ const Layout = createWithRemoteLoader({
                       formatMessage={formatMessage}
                       usePermissionsPass={usePermissionsPass}
                       Language={Language}
+                      Image={Image}
                     >
                       {children || <Outlet />}
                     </TenantAdminMenu>
@@ -108,7 +111,7 @@ const stripBasePath = (pathname, baseUrl) => {
   return pathname || '';
 };
 
-const TenantAdminMenu = ({ baseUrl, appManagerEnabled, subApps, locale, talentReviewEnabled, tenant, tenantUserInfo, logout, formatMessage, usePermissionsPass, Language, children }) => {
+const TenantAdminMenu = ({ baseUrl, appManagerEnabled, subApps, locale, talentReviewEnabled, tenant, tenantUserInfo, logout, formatMessage, usePermissionsPass, Language, Image, children }) => {
   const location = useLocation();
   const navigate = useNavigate();
   const allowHome = usePermissionsPass({ request: TENANT_ADMIN_PERMISSIONS.home });
@@ -490,9 +493,10 @@ const TenantAdminMenu = ({ baseUrl, appManagerEnabled, subApps, locale, talentRe
   return (
     <SystemLayout
       background={'linear-gradient(180deg, #E8DCDF, #E1D1E3, #DED7EF, #D5E0F1)'}
-      logo={{ id: tenant?.logo }}
+      logo={layoutLogo(Image, tenant?.logo)}
       userInfo={{
         ...tenantUserInfo,
+        avatar: layoutAvatar(Image, tenantUserInfo?.avatar, { gender: tenantUserInfo?.gender }),
         extra: (
           <div style={{ paddingTop: '8px' }}>
             <Language colorful={false} />

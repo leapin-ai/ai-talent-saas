@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { Button, Empty, Spin, Tabs } from 'antd';
 import { EditOutlined } from '@ant-design/icons';
 import { createWithRemoteLoader } from '@kne/remote-loader';
@@ -11,11 +12,14 @@ import ReportGuideLink from '../../../commons/ReportGuideLink';
 import openMarketPositionForm from '../openMarketPositionForm';
 import AnalyzeTalent from './AnalyzeTalent';
 import RoleInsights from './RoleInsights';
+import RoleOrgRedesign from './RoleOrgRedesign';
 import PositionInfoPanel from './PositionInfoPanel';
 import style from './style.module.scss';
 
-const DETAIL_TAB_KEYS = ['insights', 'analyze', 'role'];
+const DETAIL_TAB_KEYS = ['insights', 'analyze', 'org', 'role'];
 const DEFAULT_DETAIL_TAB = 'insights';
+
+const isManagerParticipated = status => status === 'done' || status === 'ended';
 
 /** splat 布局下 useParams().id 偶发丢失时，用完整 pathname 再解析一次 */
 const resolvePositionId = ({ paramId, pathname, baseUrl = '' }) => {
@@ -101,6 +105,49 @@ const Detail = createWithRemoteLoader({
       cache: false,
       auto: Boolean(id)
     });
+    // undefined=未回；null=无经理；object=组织树 leader
+    const [roleManager, setRoleManager] = useState(undefined);
+
+    useEffect(() => {
+      let cancelled = false;
+      const load = async () => {
+        if (!apis?.employeeList || !id || listMode === 'market') {
+          if (!cancelled) {
+            setRoleManager(undefined);
+          }
+          return;
+        }
+        try {
+          const { data: resData } = await ajax(
+            Object.assign({}, apis.employeeList, {
+              params: {
+                positionId: String(id),
+                currentPage: 1,
+                perPage: 1,
+                filter: { withTalentAnalysis: true }
+              }
+            })
+          );
+          if (cancelled) {
+            return;
+          }
+          if (resData?.code === 0 && Object.prototype.hasOwnProperty.call(resData.data?.talentMetrics || {}, 'roleManager')) {
+            setRoleManager(resData.data.talentMetrics.roleManager || null);
+          } else {
+            setRoleManager(null);
+          }
+        } catch (e) {
+          if (!cancelled) {
+            setRoleManager(null);
+          }
+        }
+      };
+      setRoleManager(undefined);
+      load();
+      return () => {
+        cancelled = true;
+      };
+    }, [ajax, apis?.employeeList, id, listMode]);
 
     if (!id) {
       return renderShell({
@@ -158,12 +205,19 @@ const Detail = createWithRemoteLoader({
           {
             key: 'insights',
             label: formatMessage({ id: 'position.tabRoleInsights' }),
-            children: <RoleInsights apis={apis} position={data} />
+            children: <RoleInsights apis={apis} position={data} onOpenTalent={() => onTabChange('analyze')} />
           },
           {
             key: 'analyze',
             label: formatMessage({ id: 'position.tabAnalyzeTalent' }),
-            children: <AnalyzeTalent baseUrl={baseUrl} positionId={data.id} employeeListApi={apis.employeeList} />
+            children: <AnalyzeTalent baseUrl={baseUrl} position={data} employeeListApi={apis.employeeList} />
+          },
+          {
+            key: 'org',
+            label: formatMessage({ id: 'position.tabOrgRedesign' }),
+            children: (
+              <RoleOrgRedesign positionId={data.id} positionName={data.name} similarityEdgesApi={apis.similarityEdges} />
+            )
           },
           {
             key: 'role',
@@ -178,6 +232,27 @@ const Detail = createWithRemoteLoader({
       <span className={style['title-with-badge']}>
         <span className={style['title-text']}>{data.name}</span>
         <span className={style.badge}>{formatMessage({ id: 'position.futureRoleBadge' })}</span>
+        {roleManager !== undefined ? (
+          <span className={style['title-manager']} aria-label={formatMessage({ id: 'position.talentLineManager' })}>
+            <span className={style['title-manager-label']}>{formatMessage({ id: 'position.talentLineManager' })}</span>
+            {roleManager ? (
+              <>
+                <span className={style['title-manager-name']}>{roleManager.name}</span>
+                <span
+                  className={`${style['title-manager-status']} ${
+                    isManagerParticipated(roleManager.status) ? style['title-manager-done'] : style['title-manager-pending']
+                  }`}
+                >
+                  {formatMessage({
+                    id: isManagerParticipated(roleManager.status) ? 'position.talentManagerDone' : 'position.talentManagerPending'
+                  })}
+                </span>
+              </>
+            ) : (
+              <span className={style['title-manager-empty']}>{formatMessage({ id: 'position.talentManagerEmpty' })}</span>
+            )}
+          </span>
+        ) : null}
       </span>
     );
 

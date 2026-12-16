@@ -17,11 +17,13 @@ const {
   runProgress,
   runTodos,
   isDraft423Error,
-  languageForKind
+  languageForKind,
+  resolveRunLanguages
 } = require('../utils/readiness-stages');
 const { summarizeStageOutput } = require('../utils/readiness-summary');
 const { normalizeDeadline, digitalsOf, buildQuestionnaireSchema, countSchemaFields, isFormCreatorSchema } = require('../utils/readiness-publish');
 const { buildPersonAnalysis, buildRolePreview, buildPositionOutlook } = require('../utils/readiness-report-map');
+const { buildPrimaryRequest, buildFollowupParams, stageOutputFromResult, summarizeEdges, chunk: chunkTargets } = require('../utils/role-similarity');
 
 const TASK_TYPE = 'Readiness';
 
@@ -78,9 +80,195 @@ module.exports = fp(async (fastify, options) => {
 
   const loadPersons = run => models.readinessRunPerson.findAll({ where: { runId: String(run.id), tenantId: run.tenantId }, order: [['id', 'ASC']] });
 
+  /** 岗位任务行（无 positionTask 模型时返回空） */
+  const loadPositionTasks = async (tenantId, positionId) => {
+    if (!models.positionTask || !positionId) {
+      return [];
+    }
+    return models.positionTask.findAll({
+      where: { tenantId, positionId: String(positionId) },
+      order: [
+        ['sortOrder', 'ASC'],
+        ['id', 'ASC']
+      ]
+    });
+  };
+
+  /** 同租户已发布且带任务的岗位（可排除当前岗） */
+  const loadPublishedRolesWithTasks = async (tenantId, excludePositionId) => {
+    if (!models.position || !models.positionTask) {
+      return [];
+    }
+    const where = { tenantId, status: 'published' };
+    if (excludePositionId) {
+      where.id = { [Op.ne]: String(excludePositionId) };
+    }
+    const positions = await models.position.findAll({ where, order: [['id', 'ASC']] });
+    const roles = [];
+    for (const pos of positions) {
+      const tasks = await loadPositionTasks(tenantId, pos.id);
+      if (!tasks.length) {
+        continue;
+      }
+      roles.push({ roleId: String(pos.id), roleName: pos.name || '', tasks });
+    }
+    return roles;
+  };
+
+  const upsertSimilarityEdges = async ({ tenantId, sourcePositionId, edges, targetNames = {} }) => {
+    if (!models.positionSimilarityEdge || !sourcePositionId) {
+      return [];
+    }
+    const now = new Date();
+    const saved = [];
+    for (const edge of edges || []) {
+      const targetPositionId = edge.targetRoleId || edge.target_role_id;
+      if (!targetPositionId) {
+        continue;
+      }
+      const payload = {
+        tenantId,
+        sourcePositionId: String(sourcePositionId),
+        targetPositionId: String(targetPositionId),
+        overlapRate: edge.overlapRate != null ? edge.overlapRate : edge.overlap_rate != null ? Math.round(Number(edge.overlap_rate)) : null,
+        orgMoveAction: edge.orgMoveAction || edge.org_move_action || null,
+        suggestedOrgMove: edge.suggestedOrgMove || edge.suggested_org_move || {},
+        taskPairs: edge.taskPairs || edge.task_pairs || [],
+        facets: edge.facets || {},
+        computedAt: now
+      };
+      const existing = await models.positionSimilarityEdge.findOne({
+        where: {
+          tenantId,
+          sourcePositionId: payload.sourcePositionId,
+          targetPositionId: payload.targetPositionId
+        }
+      });
+      if (existing) {
+        await existing.update(payload);
+        saved.push(existing);
+      } else {
+        saved.push(await models.positionSimilarityEdge.create(payload));
+      }
+      if (!targetNames[payload.targetPositionId] && edge.targetRoleName) {
+        targetNames[payload.targetPositionId] = edge.targetRoleName;
+      }
+    }
+    return saved;
+  };
+
+  const kickSimilarityFollowup = async ({ tenantId, params, label }) => {
+    if (!params) {
+      return;
+    }
+    const task = await fastify.task.services.create({
+      type: TASK_TYPE,
+      targetId: `${params.source.role_id}->${(params.targets || []).map(item => item.role_id).join(',')}`,
+      targetType: 'position-similarity',
+      runnerType: 'system',
+      input: {
+        name: label || `Role similarity followup：${params.source.role_name || params.source.role_id}`,
+        path: '/role/similarity',
+        params,
+        tenantId: String(tenantId),
+        similarityFollowup: true
+      }
+    });
+    kick(task);
+  };
+
+  /** 主阶段成功后：落库 + 余批与反向 1×1 异步跟进 */
+  const persistAndEnqueueSimilarity = async ({ tenantId, result, followupMeta }) => {
+    const summary = summarizeEdges(result);
+    await upsertSimilarityEdges({ tenantId, sourcePositionId: summary.sourceRoleId, edges: summary.edges });
+    const meta = followupMeta && typeof followupMeta === 'object' ? followupMeta : {};
+    const current = meta.currentRole;
+    const remainingTargets = Array.isArray(meta.remainingTargets) ? meta.remainingTargets : [];
+    const reverseSources = Array.isArray(meta.reverseSources) ? meta.reverseSources : [];
+    if (current?.tasks?.length && remainingTargets.length) {
+      for (const batch of chunkTargets(remainingTargets)) {
+        await kickSimilarityFollowup({
+          tenantId,
+          params: buildFollowupParams({ language: meta.language || result?.language, source: current, targets: batch }),
+          label: `Role similarity batch：${current.roleName || current.roleId}`
+        });
+      }
+    }
+    if (current?.tasks?.length) {
+      for (const other of reverseSources) {
+        await kickSimilarityFollowup({
+          tenantId,
+          params: buildFollowupParams({ language: meta.language || result?.language, source: other, targets: [current] }),
+          label: `Role similarity reverse：${other.roleName || other.roleId}→${current.roleName || current.roleId}`
+        });
+      }
+    }
+  };
+
+  /** Sequelize 行 → 可 JSON 序列化的任务快照（写入 task.input / stageData） */
+  const plainTasks = rows =>
+    (Array.isArray(rows) ? rows : []).map(row => {
+      const plain = row && typeof row.toJSON === 'function' ? row.toJSON() : row;
+      return {
+        id: plain?.id,
+        title: plain?.title,
+        importanceNow: plain?.importanceNow,
+        activityGroup: plain?.activityGroup
+      };
+    });
+
+  const assembleRoleSimilarity = async run => {
+    const language = resolveRunLanguages(run).report || run.language || 'zh-CN';
+    const positionId = run.positionId ? String(run.positionId) : null;
+    if (!positionId) {
+      return {
+        skip: true,
+        output: { language, source_role_id: null, edges: [], skipped: true, skipReason: 'no_position' }
+      };
+    }
+    const position = await models.position.findByPk(positionId);
+    const sourceTasks = plainTasks(await loadPositionTasks(run.tenantId, positionId));
+    const others = (await loadPublishedRolesWithTasks(run.tenantId, positionId)).map(item => ({
+      roleId: item.roleId,
+      roleName: item.roleName,
+      tasks: plainTasks(item.tasks)
+    }));
+    const currentRole = {
+      roleId: positionId,
+      roleName: position?.name || run.roleName || '',
+      tasks: sourceTasks
+    };
+    const built = buildPrimaryRequest({
+      language,
+      source: currentRole,
+      targets: others
+    });
+    if (built.skip) {
+      return built;
+    }
+    const targetNames = {};
+    for (const item of built.params.targets) {
+      targetNames[item.role_id] = item.role_name;
+    }
+    return {
+      skip: false,
+      params: built.params,
+      followupMeta: {
+        language,
+        currentRole,
+        remainingTargets: built.remainingTargets,
+        reverseSources: built.reverseSources,
+        targetNames
+      }
+    };
+  };
+
   /**
-   * 写回前：手填邮箱参与人若无 employeeId，在岗位所属组织下找/建员工并回写 person（及同邮箱采集邀请）。
-   * 否则 role_apply 会 filter 掉这些人，阶段结果「人员」为空。
+   * 写回前：为参与人补齐 / 校正 employeeId。
+   * - 优先：同岗位采集邀请上的 employeeId（与邮箱匹配）
+   * - 其次：按邮箱命中的员工档案
+   * - 仍无则：ensureEmployeeForInvite 找/建
+   * 已有错误 employeeId（姓名邮箱对不上档案）时也会校正，避免把报告写到别人身上。
    */
   const ensureEmployeesForRunPersons = async run => {
     if (!run?.positionId || !services.talentCollectInvite?.ensureEmployeeForInvite) {
@@ -92,21 +280,54 @@ module.exports = fp(async (fastify, options) => {
     }
     const persons = await loadPersons(run);
     for (const person of persons) {
-      if (person.employeeId) {
-        continue;
-      }
       const email = String(person.email || '').trim();
       const name = String(person.name || '').trim() || email;
       if (!email && !name) {
         continue;
       }
       try {
-        const employee = await services.talentCollectInvite.ensureEmployeeForInvite({ tenantId: run.tenantId }, { position, name, email: email || undefined, phone: '' });
-        const employeeId = String(employee.id);
-        await person.update({ employeeId });
+        let preferredId = null;
+        if (email && models.talentCollectInvite) {
+          const invite = await models.talentCollectInvite.findOne({
+            where: {
+              tenantId: run.tenantId,
+              positionId: String(position.id),
+              email,
+              inviteType: 'employee',
+              employeeId: { [Op.ne]: null }
+            },
+            order: [
+              ['updatedAt', 'DESC'],
+              ['id', 'DESC']
+            ]
+          });
+          if (invite?.employeeId) {
+            preferredId = String(invite.employeeId);
+          }
+        }
+        if (!preferredId && email) {
+          const byEmail = await models.employee.findOne({
+            where: { tenantId: run.tenantId, email },
+            attributes: ['id']
+          });
+          if (byEmail?.id) {
+            preferredId = String(byEmail.id);
+          }
+        }
+        if (!preferredId) {
+          const employee = await services.talentCollectInvite.ensureEmployeeForInvite(
+            { tenantId: run.tenantId },
+            { position, name, email: email || undefined, phone: '' }
+          );
+          preferredId = String(employee.id);
+        }
+        if (String(person.employeeId || '') !== preferredId) {
+          await person.update({ employeeId: preferredId });
+          fastify.log.info(`readiness person ${person.id} employeeId ${person.employeeId || 'null'} → ${preferredId}`);
+        }
         if (email) {
           await models.talentCollectInvite.update(
-            { employeeId },
+            { employeeId: preferredId },
             {
               where: {
                 tenantId: run.tenantId,
@@ -198,6 +419,79 @@ module.exports = fp(async (fastify, options) => {
     return row;
   };
 
+  /**
+   * 重发确认邮件前解除同版本驳回锁：历史驳回记录保留（isCurrent=false），新链接可再确认/驳回。
+   * 不推进阶段，仅清空当前 rejected 标记。
+   */
+  const clearSameVersionConfirmReject = async ({ run, confirmStage, personId, version, transaction }) => {
+    const lock = await sameVersionRejectLock({ run, confirmStage, personId, version, transaction });
+    if (!lock) {
+      return false;
+    }
+    await supersede({ runId: run.id, personId, stages: [confirmStage], transaction });
+    return true;
+  };
+
+  /** 驳回之后是否又发过同目标、同问卷版本的确认邮件 */
+  const hasConfirmMailAfterReject = async ({ tenantId, runId, kind, personId, questionnaireVersion, rejectedAt }) => {
+    const rejectedMs = rejectedAt ? new Date(rejectedAt).getTime() : 0;
+    if (!rejectedMs) {
+      return false;
+    }
+    const batches = await models.readinessSendBatch.findAll({
+      where: { tenantId, kind: { [Op.like]: 'confirm:%' } },
+      order: [['id', 'ASC']]
+    });
+    const runKey = String(runId);
+    const personKey = personId ? String(personId) : '';
+    return batches.some(batch => {
+      if (!(batch.runIds || []).map(String).includes(runKey)) {
+        return false;
+      }
+      if (new Date(batch.createdAt).getTime() <= rejectedMs) {
+        return false;
+      }
+      const targets = Array.isArray(batch.result?.targets) ? batch.result.targets : [];
+      if (targets.length) {
+        return targets.some(
+          target =>
+            String(target.runId) === runKey &&
+            target.kind === kind &&
+            String(target.personId || '') === personKey &&
+            (questionnaireVersion == null ||
+              target.questionnaireVersion == null ||
+              Number(target.questionnaireVersion) === Number(questionnaireVersion))
+        );
+      }
+      const legacyKind = String(batch.kind || '').replace('confirm:', '');
+      return legacyKind === kind || legacyKind === 'batch';
+    });
+  };
+
+  /**
+   * 若同版本驳回后已有新的确认邮件，解除驳回锁（兼容「重发时未清锁」的历史数据）。
+   * 打开新链接 / 再确认时都会走到这里。
+   */
+  const unlockConfirmRejectIfResent = async ({ run, kind, confirmStage, personId, version, transaction }) => {
+    const lock = await sameVersionRejectLock({ run, confirmStage, personId, version, transaction });
+    if (!lock) {
+      return false;
+    }
+    const resent = await hasConfirmMailAfterReject({
+      tenantId: run.tenantId,
+      runId: run.id,
+      kind,
+      personId,
+      questionnaireVersion: version ?? lock.output?.questionnaireVersion,
+      rejectedAt: lock.output?.rejectedAt
+    });
+    if (!resent) {
+      return false;
+    }
+    await supersede({ runId: run.id, personId, stages: [confirmStage], transaction });
+    return true;
+  };
+
   /** 派生状态：有失败 → failed；有运行中 → running；Role 到 done → done；否则等人操作 → blocked */
   const refreshStatus = async runInput => {
     const run = await models.readinessRun.findByPk(runInput.id);
@@ -235,6 +529,61 @@ module.exports = fp(async (fastify, options) => {
     // 写回岗位前补齐手填邮箱参与人的员工档案，避免「人员」Tab 空结果
     if (stage === 'role_apply') {
       await ensureEmployeesForRunPersons(run);
+    }
+    // 岗位相似度：查库组包；无对比目标则跳过上游，直接成功并推进
+    if (stage === 'role_similarity' && !person) {
+      let assembled;
+      try {
+        assembled = await assembleRoleSimilarity(run);
+      } catch (e) {
+        await supersede({ runId: run.id, personId, stages: [stage] });
+        await createStageData({ run, personId, stage, source: 'api', input: { path: def.path }, status: 'failed', error: errorText(e) });
+        await refreshStatus(run);
+        return;
+      }
+      if (assembled.skip) {
+        await supersede({ runId: run.id, personId, stages: [stage] });
+        const data = await createStageData({
+          run,
+          personId,
+          stage,
+          source: 'api',
+          input: { path: def.path, params: null, skipped: true },
+          output: assembled.output,
+          status: 'succeeded'
+        });
+        await advanceAfterSuccess(data, assembled.output);
+        return;
+      }
+      await supersede({ runId: run.id, personId, stages: [stage] });
+      const data = await createStageData({
+        run,
+        personId,
+        stage,
+        source: 'api',
+        input: { path: def.path, params: assembled.params, followupMeta: assembled.followupMeta },
+        status: 'running'
+      });
+      const task = await fastify.task.services.create({
+        type: TASK_TYPE,
+        targetId: String(data.id),
+        targetType: 'readiness-stage',
+        runnerType: 'system',
+        input: {
+          name: `Readiness ${stage}：${run.roleName}`,
+          path: def.path,
+          params: assembled.params,
+          tenantId: String(run.tenantId),
+          runId: String(run.id),
+          stageDataId: String(data.id),
+          personId,
+          stage,
+          followupMeta: assembled.followupMeta
+        }
+      });
+      await data.update({ taskId: String(task.id) });
+      kick(task);
+      return;
     }
     const ctx = await loadContext(run);
     let params;
@@ -302,12 +651,41 @@ module.exports = fp(async (fastify, options) => {
   // ---------- Readiness 任务回调 ----------
 
   const onTaskSuccess = async ({ task, result }) => {
+    // 余批 / 反向相似度：只落库，不推进流程阶段
+    if (task.input?.similarityFollowup) {
+      try {
+        const raw = result?.result && typeof result.result === 'object' ? result.result : result;
+        await persistAndEnqueueSimilarity({
+          tenantId: task.input.tenantId,
+          result: raw == null ? {} : raw,
+          followupMeta: null
+        });
+      } catch (e) {
+        fastify.log.error(`role similarity followup ${task.id} persist failed: ${e.message}`);
+      }
+      return;
+    }
     const data = task.input?.stageDataId ? await models.readinessStageData.findByPk(task.input.stageDataId) : null;
     if (!data || !data.isCurrent || data.status !== 'running') {
       fastify.log.info(`readiness task ${task.id} 的阶段数据已失效，忽略回调`);
       return;
     }
-    const output = result == null ? {} : result;
+    let output = result == null ? {} : result;
+    if (data.stage === 'role_similarity' && !data.personId) {
+      const payload = output.result && typeof output.result === 'object' && !Array.isArray(output.result) ? output.result : output;
+      const followupMeta = task.input?.followupMeta || data.input?.followupMeta || null;
+      const targetNames = followupMeta?.targetNames || {};
+      try {
+        await persistAndEnqueueSimilarity({ tenantId: data.tenantId, result: payload, followupMeta });
+      } catch (e) {
+        fastify.log.error(`role similarity ${task.id} persist failed: ${e.message}`);
+      }
+      output = stageOutputFromResult(payload, {
+        targetNames,
+        sourceRoleName: followupMeta?.currentRole?.roleName || followupMeta?.currentRole?.role_name || null,
+        meta: { computedAt: new Date().toISOString() }
+      });
+    }
     await data.update({ status: 'succeeded', output });
     await advanceAfterSuccess(data, output);
   };
@@ -402,6 +780,9 @@ module.exports = fp(async (fastify, options) => {
   /**
    * 创建时选的租户成员：补全姓名、邮箱与关联员工 ID。
    * 成员不存在、无邮箱的进入 unresolved，由调用方决定是否报错。
+   *
+   * 注意：tenantUserId → employee 的外键可能脏（用户改名/换邮后员工档案未同步）。
+   * 必须以成员邮箱为准：链接员工邮箱不一致时，改按邮箱查档案，避免把报告写到别人身上。
    */
   const resolveCreateMembers = async (tenantId, recipients = []) => {
     const list = Array.isArray(recipients) ? recipients : [];
@@ -413,27 +794,59 @@ module.exports = fp(async (fastify, options) => {
     const employees = await models.employee.findAll({ where: { tenantUserId: { [Op.in]: ids }, tenantId }, attributes: ['id', 'tenantUserId', 'email', 'name', 'nameEn'] });
     const userMap = new Map(users.map(user => [String(user.id), user]));
     const employeeMap = new Map(employees.map(item => [String(item.tenantUserId), item]));
+    const emailNorm = value => String(pickContact(value) || value || '').trim().toLowerCase();
     const unresolved = [];
-    const resolved = list.flatMap(item => {
+    const resolved = [];
+    for (const item of list) {
       if (!item?.tenantUserId) {
         const email = String(item?.email || '').trim();
-        return email ? [{ name: item.name || '', email, employeeId: item.employeeId || null, tenantUserId: null }] : [];
+        if (email) {
+          resolved.push({ name: item.name || '', email, employeeId: item.employeeId || null, tenantUserId: null });
+        }
+        continue;
       }
       const key = String(item.tenantUserId);
       const user = userMap.get(key);
-      const employee = employeeMap.get(key);
-      const memberName = user?.name || employee?.name || employee?.nameEn || item.name || '';
-      const email = String(user?.email || pickContact(employee?.email) || '').trim();
+      const linkedEmployee = employeeMap.get(key);
+      const memberName = user?.name || linkedEmployee?.name || linkedEmployee?.nameEn || item.name || '';
+      const email = String(user?.email || pickContact(linkedEmployee?.email) || '').trim();
       if (!user) {
         unresolved.push({ name: memberName, reason: '成员不存在' });
-        return [];
+        continue;
       }
       if (!email) {
         unresolved.push({ name: memberName, reason: '未填写邮箱' });
-        return [];
+        continue;
       }
-      return [{ name: memberName, email, employeeId: employee ? String(employee.id) : null, tenantUserId: key }];
-    });
+      let employee = linkedEmployee || null;
+      const linkedEmail = emailNorm(linkedEmployee?.email);
+      const memberEmail = emailNorm(email);
+      // 邮箱不一致时，仅当成员邮箱能对上另一名员工才改挂；对不上则保留 tenantUserId 关联
+      if (employee && linkedEmail && memberEmail && linkedEmail !== memberEmail) {
+        const byEmail = await models.employee.findOne({
+          where: { tenantId, email },
+          attributes: ['id', 'tenantUserId', 'email', 'name', 'nameEn']
+        });
+        if (byEmail) {
+          fastify.log.warn(
+            `readiness resolveCreateMembers: tenantUser ${key} email ${memberEmail} != employee ${employee.id} email ${linkedEmail}, use employee ${byEmail.id}`
+          );
+          employee = byEmail;
+        }
+      }
+      if (!employee && memberEmail) {
+        employee = await models.employee.findOne({
+          where: { tenantId, email },
+          attributes: ['id', 'tenantUserId', 'email', 'name', 'nameEn']
+        });
+      }
+      resolved.push({
+        name: memberName,
+        email,
+        employeeId: employee ? String(employee.id) : null,
+        tenantUserId: key
+      });
+    }
     return { resolved, unresolved };
   };
 
@@ -812,12 +1225,23 @@ module.exports = fp(async (fastify, options) => {
       models.readinessStageData.findAll({ where: { runId: String(run.id), isCurrent: true, status: 'succeeded' }, attributes: ['id', 'stage', 'personId', 'output'] })
     ]);
     /**
-     * 确认邮件状态：按本批中属于当前 run 的 targets 核对（同 Role/参与人、同问卷版本）。
-     * 取该版本「最后一条」成功确认/驳回记录（含回滚后 isCurrent=false 的历史），
-     * 避免任务回滚后已确认邮件被误标为未确认。
+     * 确认邮件状态：每一封发送批次是独立事件。
+     * 优先读批次上记录的 action；否则按「本封发送时间 → 下一封同目标发送时间」时间窗，
+     * 把确认/驳回动作归到对应那一封，禁止用「同版本最后一次」去污染其它邮件。
      */
     const confirmOf = mail => {
       const empty = { confirmed: false, rejected: false, confirmedAt: null, rejectComment: '', rejectedByEmail: '', rejectedAt: null };
+      const stored = mail.result?.action;
+      if (stored && (stored.confirmed === true || stored.rejected === true)) {
+        return {
+          confirmed: stored.confirmed === true,
+          rejected: stored.rejected === true,
+          confirmedAt: stored.confirmedAt || null,
+          rejectComment: stored.rejectComment || '',
+          rejectedByEmail: stored.rejectedByEmail || '',
+          rejectedAt: stored.rejectedAt || null
+        };
+      }
       const legacyKind = String(mail.kind || '').replace('confirm:', '');
       const targets =
         Array.isArray(mail.result?.targets) && mail.result.targets.length
@@ -832,6 +1256,32 @@ module.exports = fp(async (fastify, options) => {
       if (!targets.length) {
         return empty;
       }
+      const targetKey = target => `${target.kind}:${target.personId ? String(target.personId) : ''}:${Number(target.questionnaireVersion)}`;
+      const mailKeys = new Set(targets.map(targetKey));
+      const mailAtMs = mail.createdAt ? new Date(mail.createdAt).getTime() : 0;
+      const nextMailAtMs = confirmMails
+        .filter(other => {
+          if (String(other.id) === String(mail.id) || !other.createdAt) {
+            return false;
+          }
+          const otherAt = new Date(other.createdAt).getTime();
+          if (!(otherAt > mailAtMs)) {
+            return false;
+          }
+          const otherTargets =
+            Array.isArray(other.result?.targets) && other.result.targets.length
+              ? other.result.targets.filter(item => !item.runId || String(item.runId) === String(run.id))
+              : [
+                  {
+                    kind: String(other.kind || '').replace('confirm:', ''),
+                    personId: other.result?.personId || null,
+                    questionnaireVersion: other.result?.questionnaireVersion
+                  }
+                ];
+          return otherTargets.some(item => mailKeys.has(targetKey(item)));
+        })
+        .reduce((min, other) => Math.min(min, new Date(other.createdAt).getTime()), Infinity);
+
       let confirmedAt = null;
       let rejectedAt = null;
       const rejectComments = [];
@@ -845,9 +1295,15 @@ module.exports = fp(async (fastify, options) => {
         }
         const personId = target.personId ? String(target.personId) : null;
         const version = Number(target.questionnaireVersion);
-        const rows = confirmRows.filter(row => row.stage === info.confirmStage && (row.personId ? String(row.personId) : null) === personId && Number(row.output?.questionnaireVersion) === version);
-        // confirmRows 已按 id ASC；取该版本最后一条成功记录（不依赖 isCurrent）
-        const latest = rows[rows.length - 1];
+        const rows = confirmRows.filter(
+          row => row.stage === info.confirmStage && (row.personId ? String(row.personId) : null) === personId && Number(row.output?.questionnaireVersion) === version
+        );
+        // 只认落在本封邮件时间窗内的动作（含回滚后 isCurrent=false 的历史记录）
+        const inWindow = rows.filter(row => {
+          const actionAt = new Date(row.output?.confirmedAt || row.output?.rejectedAt || row.createdAt).getTime();
+          return actionAt >= mailAtMs && actionAt < nextMailAtMs;
+        });
+        const latest = inWindow[inWindow.length - 1];
         if (!latest) {
           allConfirmed = false;
           continue;
@@ -1064,8 +1520,9 @@ module.exports = fp(async (fastify, options) => {
     if (questionnaireVersion != null && Number(questionnaireVersion) !== Number(version)) {
       throw new Error('问卷已更新，请使用最新的确认邮件');
     }
-    // 邮件确认：同版本已被驳回则锁定；后台管理员确认可覆盖驳回
+    // 邮件确认：同版本已被驳回则锁定；若驳回后又重发过确认邮件则先解锁；后台管理员确认可覆盖驳回
     if ((operator?.via || 'admin') === 'email') {
+      await unlockConfirmRejectIfResent({ run, kind, confirmStage: info.confirmStage, personId: person?.id, version });
       const rejectLock = await sameVersionRejectLock({ run, confirmStage: info.confirmStage, personId: person?.id, version });
       if (rejectLock) {
         throw new Error(DATA_EXPIRED_MESSAGE);
@@ -1235,6 +1692,8 @@ module.exports = fp(async (fastify, options) => {
       if (fresh.stage !== info.confirmStage) {
         throw new Error(stageIndex(info.scope, fresh.stage) > stageIndex(info.scope, info.confirmStage) ? DATA_EXPIRED_MESSAGE : `当前阶段为 ${fresh.stage}，不能驳回`);
       }
+      // 驳回后重发过确认邮件：先解锁再允许新一轮驳回
+      await unlockConfirmRejectIfResent({ run, kind, confirmStage: info.confirmStage, personId: person?.id, version, transaction });
       if (await sameVersionRejectLock({ run, confirmStage: info.confirmStage, personId: person?.id, version, transaction })) {
         throw new Error(DATA_EXPIRED_MESSAGE);
       }
@@ -1449,7 +1908,7 @@ module.exports = fp(async (fastify, options) => {
     return {};
   };
 
-  /** 写回岗位后的人工任务发布：关联职位置为 published，流程进入 done */
+  /** 写回岗位后的人工任务发布：关联职位置为 published，随后进入 role_similarity（岗位相似度），完成后再 done */
   const publishPosition = async ({ tenantId, userId }, { runId }) => {
     const run = await findRun({ tenantId, id: runId });
     assertRoleStage(run, 'role_publish');
@@ -1718,6 +2177,8 @@ module.exports = fp(async (fastify, options) => {
       updateQuestionnaire,
       questionnaireEditPayload,
       rejectQuestionnaire,
+      clearSameVersionConfirmReject,
+      unlockConfirmRejectIfResent,
       skipReassessConfirm,
       submitAnswers,
       saveAnswers,

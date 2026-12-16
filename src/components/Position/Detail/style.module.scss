@@ -158,6 +158,65 @@ $value: #334155;
   box-sizing: border-box;
 }
 
+.title-manager {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  margin-left: 4px;
+  padding-left: 12px;
+  border-left: 1px solid rgba(20, 16, 60, 0.08);
+}
+
+.title-manager-label {
+  flex: 0 0 auto;
+  color: #94a3b8;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 20px;
+  white-space: nowrap;
+}
+
+.title-manager-name {
+  min-width: 0;
+  overflow: hidden;
+  color: #334155;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.title-manager-empty {
+  color: #94a3b8;
+  font-size: 13px;
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.title-manager-status {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+.title-manager-done {
+  background: color-mix(in srgb, var(--primary-color, #4183f0) 10%, #fff);
+  color: var(--primary-color, #4183f0);
+}
+
+.title-manager-pending {
+  background: #f1f5f9;
+  color: #64748b;
+}
+
 .meta-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

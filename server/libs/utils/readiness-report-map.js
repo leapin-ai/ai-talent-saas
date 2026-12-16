@@ -144,14 +144,29 @@ const mapLevelConfidence = value => {
   return 'high';
 };
 
+/** 报告数值字段：取第一个可解析数字；都没有则 fallback */
+const reportNumber = (fallback, ...candidates) => {
+  for (const value of candidates) {
+    if (value == null || value === '') {
+      continue;
+    }
+    const n = Number(value);
+    if (Number.isFinite(n)) {
+      return Math.round(n);
+    }
+  }
+  return fallback;
+};
+
 /**
- * 个人就绪度：以 forecast 任务为骨架，当前等级取最新评估，目标等级取 forecast.expected_ai_level；
- * 优先差距优先用 person_reports，否则从技能差推导 Top 3。
+ * 个人就绪度：展示字段以 person_reports 原文为准；
+ * skills 仍由 forecast 任务 + assess 等级组装（任务表用），不反推缺口/指标。
  */
 const buildPersonAnalysis = ({ report, assess, forecast } = {}) => {
   const reportData = unwrap(report);
   const assessData = unwrap(assess);
   const forecastData = unwrap(forecast);
+  const reportMetrics = reportData.metrics && typeof reportData.metrics === 'object' ? reportData.metrics : {};
   const assessById = new Map(asArray(assessData.tasks).map(item => [String(item.task_id || item.task), item]));
   const skills = asArray(forecastData.tasks).map(task => {
     const assessTask = assessById.get(String(task.task_id)) || assessById.get(String(task.task)) || {};
@@ -169,36 +184,56 @@ const buildPersonAnalysis = ({ report, assess, forecast } = {}) => {
       evidence: mergeEvidence(assessTask.evidence, task.evidence)
     };
   });
-  const reportGaps = asArray(reportData.priority_gaps || reportData.priorityGaps)
+  const priorityGaps = asArray(reportData.priority_gaps || reportData.priorityGaps)
     .map(mapGap)
     .filter(item => item.title);
-  const derivedGaps = skills
-    .filter(item => item.required > item.current)
-    .sort((a, b) => b.required - b.current - (a.required - a.current) || b.required - a.required)
-    .slice(0, 3)
-    .map((item, index) => ({
-      rank: index + 1,
-      title: item.name,
-      description: '',
-      current: item.current,
-      required: item.required
-    }));
-  const priorityGaps = reportGaps.length ? reportGaps : derivedGaps;
   // /person/report 为 snake_case（skill_now / skill_future）；KeySkillChanges 需要 name + skillNow/skillFuture
   const keySkillGaps = normalizeKeySkillGaps(reportData.key_skill_gaps || reportData.keySkillGaps);
-  const atOrAbove = skills.filter(item => item.current > 0 && item.current >= item.required).length;
-  const criticalGaps = skills.filter(item => item.status === 'critical' || item.status === 'gap').length;
+  const recommendedActions = asArray(reportData.recommended_actions || reportData.recommendedActions)
+    .map((item, index) => {
+      if (!item || typeof item !== 'object') {
+        return null;
+      }
+      const title = typeof item.title === 'string' ? item.title.trim() : typeof item.name === 'string' ? item.name.trim() : '';
+      if (!title) {
+        return null;
+      }
+      const rank = Number(item.rank);
+      const summary =
+        typeof item.summary === 'string'
+          ? item.summary.trim()
+          : typeof item.description === 'string'
+            ? item.description.trim()
+            : typeof item.detail === 'string'
+              ? item.detail.trim()
+              : '';
+      const cta = typeof item.cta === 'string' ? item.cta.trim() : typeof item.action === 'string' ? item.action.trim() : '';
+      return {
+        rank: Number.isFinite(rank) ? Math.round(rank) : index + 1,
+        type: String(item.type || '')
+          .trim()
+          .toLowerCase(),
+        title: title.slice(0, 200),
+        summary: summary.slice(0, 1000),
+        cta: cta.slice(0, 200)
+      };
+    })
+    .filter(Boolean)
+    .sort((a, b) => a.rank - b.rank);
   const readiness = reportData.readiness_score ?? reportData.readiness;
   return {
     readiness: readiness == null || !Number.isFinite(Number(readiness)) ? 0 : Math.min(100, Math.max(0, Math.round(Number(readiness)))),
     summary: reportData.where_they_stand || reportData.summary || '',
     metrics: {
-      monthsToClose: reportData.months_to_close ?? reportData.monthsToClose ?? null,
-      criticalGaps,
-      atOrAbove
+      monthsToClose: reportNumber(null, reportData.months_to_close, reportData.monthsToClose, reportMetrics.months_to_close, reportMetrics.monthsToClose),
+      criticalGaps: reportNumber(0, reportData.critical_gaps, reportData.criticalGaps, reportMetrics.critical_gaps, reportMetrics.criticalGaps),
+      atOrAbove: reportNumber(0, reportData.at_or_above, reportData.atOrAbove, reportMetrics.at_or_above, reportMetrics.atOrAbove)
     },
     priorityGaps,
     keySkillGaps,
+    recommendedActions,
+    // 落库：recommendedActions 暂存 developmentPlan，避免加列迁移
+    developmentPlan: recommendedActions.length ? { subtitle: '', recommendedActions, horizons: [] } : null,
     skills
   };
 };
@@ -307,6 +342,42 @@ const buildRoleStrategies = report =>
     })
     .filter(Boolean);
 
+const ACTION_MIX_TYPES = ['upskill', 'reskill', 'move'];
+
+/** role_report.action_mix → 岗级第一顺位三维统计 */
+const buildRoleActionMix = report =>
+  asArray(unwrap(report).action_mix || unwrap(report).actionMix)
+    .map((item, index) => {
+      if (!item || typeof item !== 'object') {
+        return null;
+      }
+      const type = String(item.type || item.action || '')
+        .trim()
+        .toLowerCase();
+      if (!ACTION_MIX_TYPES.includes(type)) {
+        return null;
+      }
+      const primaryCount = Number(item.primary_count ?? item.primaryCount);
+      const traitsRaw = item.common_traits ?? item.commonTraits;
+      let commonTraits = '';
+      if (typeof traitsRaw === 'string') {
+        commonTraits = traitsRaw.trim();
+      } else if (Array.isArray(traitsRaw)) {
+        commonTraits = traitsRaw
+          .map(part => (typeof part === 'string' ? part.trim() : ''))
+          .filter(Boolean)
+          .join('。');
+      }
+      return {
+        id: item.id || `action-mix-${type}-${index}`,
+        type,
+        primaryCount: Number.isFinite(primaryCount) ? Math.max(0, Math.round(primaryCount)) : 0,
+        score: normalizeStrategyScore(item.score),
+        commonTraits
+      };
+    })
+    .filter(Boolean);
+
 /** forecast → workforce.replaceTasks 入参（须带上 aiExposure / value / investment） */
 const buildPositionTasks = forecast =>
   buildRoleSkills(forecast).map((skill, index) => ({
@@ -332,10 +403,48 @@ const buildPositionTasks = forecast =>
     }
   }));
 
+/** role_report.skill_change → 落库快照（Skills change 流图用） */
+const buildSkillChange = report => {
+  const data = unwrap(report);
+  return asArray(data.skill_change || data.skillChange)
+    .map(item => {
+      if (!item || typeof item !== 'object') {
+        return null;
+      }
+      const edges = asArray(item.edges)
+        .map(edge => {
+          if (!edge || typeof edge !== 'object') {
+            return null;
+          }
+          const skillToday = edge.skill_today || edge.skillToday;
+          const skillFuture = edge.skill_future || edge.skillFuture;
+          return {
+            shift: edge.shift || '',
+            coachingNote: edge.coaching_note || edge.coachingNote || '',
+            skillToday: skillToday && typeof skillToday === 'object' ? { name: skillToday.name || '', category: skillToday.category || '' } : null,
+            skillFuture: skillFuture && typeof skillFuture === 'object' ? { name: skillFuture.name || '', category: skillFuture.category || '' } : null
+          };
+        })
+        .filter(Boolean);
+      if (!edges.length) {
+        return null;
+      }
+      return {
+        taskId: String(item.task_id || item.taskId || ''),
+        task: item.task || '',
+        expectedAiLevel: item.expected_ai_level || item.expectedAiLevel || '',
+        edges
+      };
+    })
+    .filter(Boolean);
+};
+
 const buildRolePreview = ({ report, forecast } = {}) => ({
   skills: buildRoleSkills(forecast),
   verdict: buildRoleVerdict(report),
-  strategies: buildRoleStrategies(report)
+  strategies: buildRoleStrategies(report),
+  skillChange: buildSkillChange(report),
+  actionMix: buildRoleActionMix(report)
 });
 
 /** 写入 position.outlook 的结构（与 normalizePositionVerdict 对齐） */
@@ -349,7 +458,9 @@ const buildPositionOutlook = report => {
     aiEfficiencyGain: verdict.aiEfficiencyGain,
     impactScore: verdict.impactScore,
     drivesSuccessNow: verdict.today ? [verdict.today] : [],
-    howRoleChanging: verdict.future ? [verdict.future] : []
+    howRoleChanging: verdict.future ? [verdict.future] : [],
+    skillChange: buildSkillChange(report),
+    actionMix: buildRoleActionMix(report)
   };
 };
 
@@ -365,6 +476,8 @@ module.exports = {
   buildRoleSkills,
   buildRoleVerdict,
   buildRoleStrategies,
+  buildRoleActionMix,
   buildPositionOutlook,
-  buildPositionTasks
+  buildPositionTasks,
+  buildSkillChange
 };

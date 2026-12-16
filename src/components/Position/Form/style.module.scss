@@ -85,7 +85,7 @@
 .main-card {
   flex: 1;
   min-width: 0;
-  /* 强制加大卡片内边距（覆盖 react-box size 的 --card-padding: 1.5rem）；底与左右同为 36px */
+  /* 强制加大卡片内边距；底与左右同为 36px */
   --card-padding: 24px 36px 36px;
   padding: 24px 36px 36px !important;
 

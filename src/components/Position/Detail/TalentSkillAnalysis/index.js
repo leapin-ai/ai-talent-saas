@@ -5,8 +5,7 @@ import { createWithRemoteLoader } from '@kne/remote-loader';
 import { useIntl } from '@kne/react-intl';
 import { useNavigate, useParams } from 'react-router-dom';
 import Fetch from '@kne/react-fetch';
-import { Card } from '@kne/react-box';
-import '@kne/react-box/dist/index.css';
+import { Card, BOX_THEME } from '@kne/system-layout';
 import { useIsMobile } from '@kne/responsive-utils';
 import withLocale from '../../withLocale';
 import style from './style.module.scss';
@@ -15,8 +14,6 @@ import iconClipboard from './assets/icon-clipboard.svg';
 import iconPlan from './assets/icon-plan.svg';
 
 const DEFAULT_PRIMARY = '#4183F0';
-
-const padRank = rank => String(rank).padStart(2, '0');
 
 const resolveSkillStatus = skill => {
   if (skill?.status) {
@@ -170,45 +167,6 @@ const HaloMetrics = ({ metrics, formatMessage, activeMetric, onMetricClick }) =>
   );
 };
 
-const PriorityGapsPanel = ({ gaps, formatMessage, cardColor }) => {
-  return (
-    <Card
-      className={style['gaps-card']}
-      theme="inset"
-      color={cardColor}
-      hover={false}
-      title={
-        <span className={style['gaps-title']}>
-          <span>{formatMessage({ id: 'position.talentSkillPriorityGaps' })}</span>
-          <span className={style['gaps-badge']}>{formatMessage({ id: 'position.talentSkillTopGaps' }, { count: Math.min(3, gaps.length || 3) })}</span>
-        </span>
-      }
-    >
-      {gaps.length === 0 ? (
-        <Empty description={formatMessage({ id: 'position.talentSkillNoGaps' })} />
-      ) : (
-        <Flex vertical gap={10}>
-          {gaps.slice(0, 3).map((gap, index) => {
-            const hasScore = gap.current != null && gap.required != null;
-            return (
-              <div key={`${gap.rank}-${gap.title}-${index}`} className={style['gap-item']}>
-                <div className={style['gap-rank']}>{padRank(gap.rank || index + 1)}</div>
-                <div className={style['gap-body']}>
-                  <div className={style['gap-title-row']}>
-                    <div className={style['gap-title']}>{gap.title}</div>
-                    {hasScore ? <div className={style['gap-score']}>{formatMessage({ id: 'position.talentSkillGapScore' }, { current: gap.current, required: gap.required })}</div> : null}
-                  </div>
-                  {gap.description ? <div className={style['gap-desc']}>{gap.description}</div> : null}
-                </div>
-              </div>
-            );
-          })}
-        </Flex>
-      )}
-    </Card>
-  );
-};
-
 const SkillsTable = ({ skills, firstName, formatMessage, cardColor, isMobile }) => {
   const statusLabel = status => {
     const map = {
@@ -224,7 +182,7 @@ const SkillsTable = ({ skills, firstName, formatMessage, cardColor, isMobile }) 
   return (
     <Card
       className={style['skills-card']}
-      theme="inset"
+      theme={BOX_THEME.inset}
       color={cardColor}
       hover={false}
       title={
@@ -323,7 +281,7 @@ const DevelopmentPlan = ({ plan, formatMessage, cardColor }) => {
   return (
     <Card
       className={style['plan-card']}
-      theme="inset"
+      theme={BOX_THEME.inset}
       color={cardColor}
       hover={false}
       title={
@@ -371,14 +329,77 @@ const DevelopmentPlan = ({ plan, formatMessage, cardColor }) => {
   );
 };
 
-const CapabilityStatusCard = withLocale(({ name, readiness, summary, metrics, themeColor, extra = null, activeMetric = null, onMetricClick }) => {
+const SEG_LEVELS = [1, 2, 3, 4];
+
+const toSegLevel = value => {
+  const n = Number(value);
+  if (!Number.isFinite(n) || n <= 0) {
+    return 0;
+  }
+  return Math.min(4, Math.max(0, Math.round(n)));
+};
+
+const gapBandOf = (current, required) => {
+  const cur = Number(current) || 0;
+  const req = Number(required) || 0;
+  if (cur <= 0) {
+    return 'not_yet';
+  }
+  if (req - cur >= 2) {
+    return 'emerging';
+  }
+  if (req > cur) {
+    return 'developing';
+  }
+  return 'ready';
+};
+
+/** 能力现状卡内「最大技能缺口」——对齐草稿 ep-halo-gaps，间距与分段条重新收紧 */
+const HaloMaxGaps = ({ gaps, formatMessage }) => {
+  const list = (Array.isArray(gaps) ? gaps : []).filter(item => item && (item.title || item.name)).slice(0, 3);
+  if (!list.length) {
+    return null;
+  }
+  return (
+    <div className={style['halo-gaps']}>
+      <h3 className={style['halo-gaps-title']}>{formatMessage({ id: 'position.talentSkillMaxGaps' })}</h3>
+      <ul className={style['halo-gaps-list']}>
+        {list.map((gap, index) => {
+          const title = gap.title || gap.name || '';
+          const current = toSegLevel(gap.current);
+          const target = Math.max(current, toSegLevel(gap.required) || 4);
+          const band = gapBandOf(gap.current, gap.required);
+          return (
+            <li key={`${gap.rank}-${title}-${index}`} className={`${style['halo-gap-item']} ${style[`band-${band}`] || ''}`}>
+              <div className={style['halo-gap-top']}>
+                <span className={style['halo-gap-name']} title={title}>
+                  {title}
+                </span>
+                <span className={style['halo-gap-band']}>{formatMessage({ id: `position.talentSkillGapBand.${band}` })}</span>
+              </div>
+              <div className={style['halo-gap-segs']} aria-label={`${current} / ${target}`}>
+                {SEG_LEVELS.map(level => {
+                  const on = level <= current;
+                  const isTarget = level === target;
+                  return <span key={level} className={`${style['halo-gap-seg']} ${on ? style['is-on'] : ''} ${isTarget ? style['is-target'] : ''}`} />;
+                })}
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+};
+
+const CapabilityStatusCard = withLocale(({ name, readiness, summary, metrics, themeColor, extra = null, activeMetric = null, onMetricClick, priorityGaps = null }) => {
   const { formatMessage } = useIntl();
   const displayName = name || formatMessage({ id: 'position.talentSkillEmptyValue' });
   const firstName = String(displayName).split(/\s+/).filter(Boolean)[0] || displayName;
   const cardColor = themeColor || DEFAULT_PRIMARY;
 
   return (
-    <Card className={style['halo-card']} theme="halo" color={cardColor} hover={false}>
+    <Card className={style['halo-card']} theme={BOX_THEME.halo} color={cardColor} hover={false}>
       <div className={style['halo-body']}>
         <div className={style['halo-main']}>
           <ReadinessRing value={readiness} name={displayName} formatMessage={formatMessage} />
@@ -395,6 +416,7 @@ const CapabilityStatusCard = withLocale(({ name, readiness, summary, metrics, th
             <div className={style['halo-summary']}>{summary || formatMessage({ id: 'position.talentSkillNoSummary' })}</div>
           </div>
         </div>
+        <HaloMaxGaps gaps={priorityGaps} formatMessage={formatMessage} />
         <HaloMetrics metrics={metrics} formatMessage={formatMessage} activeMetric={activeMetric} onMetricClick={onMetricClick} />
       </div>
     </Card>
@@ -414,7 +436,7 @@ const TalentSkillAnalysisContent = ({ data, formatMessage, isMobile, themeColor 
   if (!analysis) {
     return (
       <div className={style.root}>
-        <Card theme="ribbon" color={cardColor} hover={false}>
+        <Card theme={BOX_THEME.ribbon} color={cardColor} hover={false}>
           <Empty description={formatMessage({ id: 'position.talentSkillEmptyDesc' })} />
         </Card>
       </div>
@@ -424,11 +446,14 @@ const TalentSkillAnalysisContent = ({ data, formatMessage, isMobile, themeColor 
   return (
     <div className={style.root}>
       <div className={style.top}>
-        <CapabilityStatusCard name={displayName} readiness={analysis.readiness} summary={analysis.summary} metrics={analysis.metrics} themeColor={cardColor} />
-
-        <div className={style['gaps-wrap']}>
-          <PriorityGapsPanel gaps={priorityGaps} formatMessage={formatMessage} cardColor={cardColor} />
-        </div>
+        <CapabilityStatusCard
+          name={displayName}
+          readiness={analysis.readiness}
+          summary={analysis.summary}
+          metrics={analysis.metrics}
+          themeColor={cardColor}
+          priorityGaps={priorityGaps}
+        />
       </div>
 
       <div className={style['full-width']}>

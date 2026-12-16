@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import classnames from 'classnames';
+import { Card, CARD_THEME } from '@kne/system-layout';
 import Tooltip from '../../../commons/ResponsiveTooltip';
 import { useIntl } from '@kne/react-intl';
 import withLocale from '../withLocale';
@@ -7,38 +7,42 @@ import SkillList from './SkillList';
 import SkillOverview from './SkillList/SkillOverview';
 import RoleAiMixBar from './RoleAiMixBar';
 import TaskValueEffortChart from './TaskValueEffortChart';
+import RoleSkillFlowCard from './RoleSkillFlowCard';
+import { buildFlowFromSkillChange } from './skillChangeFlow';
 import { pointsFromSkills } from './taskValueEffort';
 import style from './RoleInsights.module.scss';
 
 const STRATEGY_ACTIONS = ['BUILD', 'MOVE', 'BUY', 'AUGMENT'];
 
 /**
- * Role Insights 只读展示：指标行 + 研判（含 AI 构成）/ 任务价值与投入 + Task 列表 + Gap Recommendations。
- * 岗位详情与分析任务预览共用，保证样式一致。
+ * Role Insights 只读展示：指标行 + 研判（含 AI 构成）/ 任务价值与投入 + 技能变化 + Task 列表 + Gap Recommendations。
+ * 岗位详情与分析任务预览共用；分区卡走 system-layout CARD_THEME.section。
  */
-const RoleInsightsContent = withLocale(({ skill, verdict, impact = null, strategies = null }) => {
-  const { formatMessage } = useIntl();
+const RoleInsightsContent = withLocale(({ skill, verdict, impact = null, strategies = null, skillChange = null, locale = 'zh-CN', onOpenTalent }) => {
+  const { formatMessage, locale: intlLocale } = useIntl();
   const [changeFilter, setChangeFilter] = useState('all');
   const [taskView, setTaskView] = useState('list');
   const [focusedSkillId, setFocusedSkillId] = useState(null);
   const skills = Array.isArray(skill) ? skill : [];
   const strategyList = Array.isArray(strategies) ? strategies.filter(card => card && (card.action || card.title || card.detail)) : [];
   const vePoints = useMemo(() => pointsFromSkills(skills), [skills]);
+  const skillFlow = useMemo(
+    () => buildFlowFromSkillChange(skillChange, { locale: locale || intlLocale || 'zh-CN' }),
+    [skillChange, locale, intlLocale]
+  );
 
   return (
     <div className={style.stack}>
       {impact ? <section className={style['metric-row']}>{impact}</section> : null}
 
       <section className={style['insight-grid']}>
-        <article className={style.card}>
-          <h2 className={style['section-title']}>{formatMessage({ id: 'position.skillVerdictTitle' })}</h2>
+        <Card className={style['grid-card']} theme={CARD_THEME.section} hover={false} title={formatMessage({ id: 'position.skillVerdictTitle' })}>
           <SkillOverview skill={skills} verdict={verdict} hideTitle hideMetrics />
           <div className={style['ai-mix-foot']}>
             <RoleAiMixBar skills={skills} />
           </div>
-        </article>
-        <article className={style.card}>
-          <h2 className={style['section-title']}>{formatMessage({ id: 'position.taskValueEffortTitle' })}</h2>
+        </Card>
+        <Card className={style['grid-card']} theme={CARD_THEME.section} hover={false} title={formatMessage({ id: 'position.taskValueEffortTitle' })}>
           <TaskValueEffortChart
             points={vePoints}
             focusedId={focusedSkillId}
@@ -47,10 +51,12 @@ const RoleInsightsContent = withLocale(({ skill, verdict, impact = null, strateg
               setChangeFilter('all');
             }}
           />
-        </article>
+        </Card>
       </section>
 
-      <section className={style.card}>
+      {skillFlow ? <RoleSkillFlowCard flow={skillFlow} onOpenTalent={onOpenTalent} /> : null}
+
+      <Card theme={CARD_THEME.section} hover={false} title={formatMessage({ id: 'position.skillListTitle' })}>
         <SkillList
           skill={skills}
           filter={changeFilter}
@@ -63,12 +69,10 @@ const RoleInsightsContent = withLocale(({ skill, verdict, impact = null, strateg
             }
             setTaskView(next);
           }}
-          title={<h2 className={classnames(style['section-title'], style['task-title'])}>{formatMessage({ id: 'position.skillListTitle' })}</h2>}
         />
-      </section>
+      </Card>
       {strategyList.length ? (
-        <section className={style.card}>
-          <h2 className={style['section-title']}>{formatMessage({ id: 'position.gapRecommendations' })}</h2>
+        <Card theme={CARD_THEME.section} hover={false} title={formatMessage({ id: 'position.gapRecommendations' })}>
           <div className={style.strategies}>
             {strategyList.map(card => {
               const action = String(card.action || '').toUpperCase();
@@ -90,7 +94,7 @@ const RoleInsightsContent = withLocale(({ skill, verdict, impact = null, strateg
               );
             })}
           </div>
-        </section>
+        </Card>
       ) : null}
     </div>
   );

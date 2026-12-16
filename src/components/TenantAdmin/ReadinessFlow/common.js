@@ -152,6 +152,7 @@ export const ROLE_STAGE_FILTER_OPTIONS = [
   'role_report',
   'role_apply',
   'role_publish',
+  'role_similarity',
   'done'
 ];
 

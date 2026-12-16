@@ -103,6 +103,7 @@ const RoleFlowParts = ({ tools, t, run, persons, personFlows, doneCount, stageRo
           title={t('roleFlow')}
           milestones={milestones}
           activeKey={activeKey}
+          persons={persons}
           renderBeforeResult={selected => (selected.key === 'group:manager' && managerSent ? <ManagerInviteOverview t={t} invites={managerInvites} inviteActions={inviteActions} /> : null)}
           renderExtra={selected => (selected.key === 'await_persons' && persons.length ? <PersonOverview t={t} persons={persons} personFlows={personFlows} invites={personInvites} inviteActions={inviteActions} /> : null)}
         />
@@ -148,6 +149,7 @@ const ReadinessFlowDetail = createWithRemoteLoader({
     const confirmModal = useConfirmModal();
     const [detail, setDetail] = useState(null);
     const [busy, setBusy] = useState(false);
+    const [refreshing, setRefreshing] = useState(false);
     const t = useCallback((key, values) => formatMessage({ id: `tenantAdmin.readiness.${key}`, defaultMessage: key }, values), [formatMessage]);
     const idRef = useRef(id);
     idRef.current = id;
@@ -156,6 +158,7 @@ const ReadinessFlowDetail = createWithRemoteLoader({
       async silent => {
         try {
           setDetail(await call(api.detail, { id: idRef.current }));
+          return true;
         } catch (e) {
           if (!silent) {
             notifyError(e);
@@ -165,10 +168,30 @@ const ReadinessFlowDetail = createWithRemoteLoader({
               onBack();
             }
           }
+          return false;
         }
       },
       [api.detail, call, onBack]
     );
+
+    const refresh = useCallback(async () => {
+      if (refreshing) {
+        return;
+      }
+      setRefreshing(true);
+      try {
+        setDetail(await call(api.detail, { id: idRef.current }));
+        message.success(t('refreshSuccess'));
+      } catch (e) {
+        notifyError(e);
+        const msg = String(e?.message || '');
+        if (onBack && /不存在|not\s*found|404/i.test(msg)) {
+          onBack();
+        }
+      } finally {
+        setRefreshing(false);
+      }
+    }, [api.detail, call, onBack, refreshing, t]);
 
     useEffect(() => {
       load();
@@ -493,7 +516,7 @@ const ReadinessFlowDetail = createWithRemoteLoader({
                 ) : null}
                 {flowCanceled || run.stage === 'done' || run.status === 'done' ? null : (
                   <>
-                    <Button icon={<ReloadOutlined />} onClick={() => load(true)}>
+                    <Button icon={<ReloadOutlined />} loading={refreshing} onClick={refresh}>
                       {t('refresh')}
                     </Button>
                     <Button
@@ -558,7 +581,7 @@ const ReadinessFlowDetail = createWithRemoteLoader({
                 t={t}
                 title={`${t('participants')} (${persons.length})`}
                 extra={
-                  <Button size="small" icon={<ReloadOutlined />} onClick={() => load(true)}>
+                  <Button size="small" icon={<ReloadOutlined />} loading={refreshing} onClick={refresh}>
                     {t('refresh')}
                   </Button>
                 }
@@ -712,10 +735,11 @@ const ReadinessFlowDetail = createWithRemoteLoader({
                       }
                       if (item.rejected) {
                         const tip = [item.rejectedByEmail ? t('rejectCommentFrom', { email: item.rejectedByEmail }) : null, item.rejectComment || t('rejectCommentEmpty')].filter(Boolean).join('\n');
+                        const rejectedLabel = item.rejectedAt ? `${t('mailRejected')} · ${dayjs(item.rejectedAt).format('MM-DD HH:mm')}` : t('mailRejected');
                         return (
                           <Tooltip title={<span style={{ whiteSpace: 'pre-wrap' }}>{tip}</span>}>
                             <Tag bordered={false} color="warning">
-                              {t('mailRejected')}
+                              {rejectedLabel}
                             </Tag>
                           </Tooltip>
                         );

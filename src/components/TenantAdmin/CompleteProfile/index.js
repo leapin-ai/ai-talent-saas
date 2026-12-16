@@ -1,10 +1,8 @@
 import { useMemo, useState, useCallback, useEffect } from 'react';
 import { Alert, Button, Flex, message, Spin } from 'antd';
-import { Page } from '@kne/system-layout';
+import { Page, ResultCard } from '@kne/system-layout';
 import { createWithRemoteLoader } from '@kne/remote-loader';
 import { useSearchParams } from 'react-router-dom';
-import { ResultCard } from '@kne/react-box';
-import '@kne/react-box/dist/index.css';
 import withLocale from '../withLocale';
 import { useIntl } from '@kne/react-intl';
 import Stepper from './Stepper';

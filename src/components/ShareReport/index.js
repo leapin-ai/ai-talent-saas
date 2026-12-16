@@ -3,15 +3,14 @@ import { Flex, Spin } from 'antd';
 import { createWithRemoteLoader } from '@kne/remote-loader';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useIntl } from '@kne/react-intl';
-import SystemLayout, { Page } from '@kne/system-layout';
+import SystemLayout, { Page, ResultCard } from '@kne/system-layout';
 import '@kne/system-layout/dist/index.css';
-import { ResultCard } from '@kne/react-box';
-import '@kne/react-box/dist/index.css';
 import RoleInsights from '@components/Position/Detail/RoleInsights';
 import ProfileReadiness from '@components/TalentProfile/ProfileReadiness';
 import TenantThemeProvider from '../../commons/TenantThemeProvider';
 import ReportGuideLink from '../../commons/ReportGuideLink';
 import { resolveTenantThemeColor } from '../../commons/themeColor';
+import { layoutLogo } from '../../commons/layoutMedia';
 import withLocale from './withLocale';
 
 const BACKGROUND = 'linear-gradient(180deg, #E8DCDF, #E1D1E3, #DED7EF, #D5E0F1)';
@@ -20,10 +19,10 @@ const withCode = (api, code) => Object.assign({}, api, { url: `${api.url}?code=$
 
 /** 免登录分享报告：岗位只读展示岗位洞察，人才只读展示就绪度 */
 const ShareReport = createWithRemoteLoader({
-  modules: ['components-core:Global@usePreset', 'components-core:Global@SetGlobal']
+  modules: ['components-core:Global@usePreset', 'components-core:Global@SetGlobal', 'components-core:Image']
 })(
   withLocale(({ remoteModules }) => {
-    const [usePreset, SetGlobal] = remoteModules;
+    const [usePreset, SetGlobal, Image] = remoteModules;
     const { apis, ajax } = usePreset();
     const { formatMessage } = useIntl();
     const navigate = useNavigate();
@@ -123,7 +122,7 @@ const ShareReport = createWithRemoteLoader({
       <TenantThemeProvider themeColor={resolveTenantThemeColor({ tenant })} SetGlobal={SetGlobal}>
         <SystemLayout
           background={BACKGROUND}
-          logo={tenant.logo ? { id: tenant.logo } : undefined}
+          logo={layoutLogo(Image, tenant.logo)}
           userInfo={{
             name: companyName,
             description: isPosition ? [position.name, department].filter(Boolean).join(' · ') : title

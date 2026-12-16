@@ -132,7 +132,8 @@ const mapKeySkillGap = (item, index) => {
     evolution: toTextList(item.evolution),
     score: Number.isFinite(score) ? score : null,
     primaryTask: firstText(item.primaryTask, item.primary_task),
-    alsoOnTasks: toTextList(item.alsoOnTasks ?? item.also_on_tasks)
+    alsoOnTasks: toTextList(item.alsoOnTasks ?? item.also_on_tasks),
+    description: firstText(item.description, item.detail, item.summary)
   };
 };
 
@@ -203,37 +204,59 @@ export const buildPersonAnalysis = ({ report, assess, forecast } = {}) => {
       evidence: mergeEvidence(assessTask.evidence, task.evidence)
     };
   });
-  const reportGaps = asArray(reportData.priority_gaps || reportData.priorityGaps)
+  const reportMetrics = reportData.metrics && typeof reportData.metrics === 'object' ? reportData.metrics : {};
+  const reportNumber = (fallback, ...candidates) => {
+    for (const value of candidates) {
+      if (value == null || value === '') {
+        continue;
+      }
+      const n = Number(value);
+      if (Number.isFinite(n)) {
+        return Math.round(n);
+      }
+    }
+    return fallback;
+  };
+  // 缺口 / 指标 / 行动计划均以报告原文为准，不再从 skills 反推
+  const priorityGaps = asArray(reportData.priority_gaps || reportData.priorityGaps)
     .map(mapGap)
     .filter(item => item.title);
-  const derivedGaps = skills
-    .filter(item => item.required > item.current)
-    .sort((a, b) => b.required - b.current - (a.required - a.current) || b.required - a.required)
-    .slice(0, 3)
-    .map((item, index) => ({
-      rank: index + 1,
-      title: item.name,
-      description: '',
-      current: item.current,
-      required: item.required
-    }));
-  const priorityGaps = reportGaps.length ? reportGaps : derivedGaps;
   const keySkillGaps = asArray(reportData.key_skill_gaps || reportData.keySkillGaps)
     .map(mapKeySkillGap)
     .filter(Boolean);
-  const atOrAbove = skills.filter(item => item.status === 'onTarget' || item.status === 'above').length;
-  const criticalGaps = skills.filter(item => item.status === 'critical' || item.status === 'gap').length;
+  const recommendedActions = asArray(reportData.recommended_actions || reportData.recommendedActions)
+    .map((item, index) => {
+      if (!item || typeof item !== 'object') {
+        return null;
+      }
+      const title = firstText(item.title, item.name);
+      if (!title) {
+        return null;
+      }
+      const rank = Number(item.rank);
+      return {
+        rank: Number.isFinite(rank) ? Math.round(rank) : index + 1,
+        type: String(item.type || '').trim().toLowerCase(),
+        title: title.slice(0, 200),
+        summary: firstText(item.summary, item.description, item.detail).slice(0, 1000),
+        cta: firstText(item.cta, item.action).slice(0, 200)
+      };
+    })
+    .filter(Boolean)
+    .sort((a, b) => a.rank - b.rank);
   const readiness = reportData.readiness_score ?? reportData.readiness;
   return {
     readiness: readiness == null || !Number.isFinite(Number(readiness)) ? 0 : Math.min(100, Math.max(0, Math.round(Number(readiness)))),
     summary: reportData.where_they_stand || reportData.summary || '',
     metrics: {
-      monthsToClose: reportData.months_to_close ?? reportData.monthsToClose ?? null,
-      criticalGaps,
-      atOrAbove
+      monthsToClose: reportNumber(null, reportData.months_to_close, reportData.monthsToClose, reportMetrics.months_to_close, reportMetrics.monthsToClose),
+      criticalGaps: reportNumber(0, reportData.critical_gaps, reportData.criticalGaps, reportMetrics.critical_gaps, reportMetrics.criticalGaps),
+      atOrAbove: reportNumber(0, reportData.at_or_above, reportData.atOrAbove, reportMetrics.at_or_above, reportMetrics.atOrAbove)
     },
     priorityGaps,
     keySkillGaps,
+    recommendedActions,
+    developmentPlan: recommendedActions.length ? { subtitle: '', recommendedActions, horizons: [] } : null,
     skills
   };
 };
@@ -331,9 +354,83 @@ const buildRoleStrategies = report =>
     })
     .filter(Boolean);
 
-/** role_report + forecast → RoleInsightsContent */
+const ACTION_MIX_TYPES = ['upskill', 'reskill', 'move'];
+
+/** role_report.action_mix → 岗级第一顺位三维统计 */
+export const buildRoleActionMix = report =>
+  asArray(unwrap(report).action_mix || unwrap(report).actionMix)
+    .map((item, index) => {
+      if (!item || typeof item !== 'object') {
+        return null;
+      }
+      const type = String(item.type || item.action || '')
+        .trim()
+        .toLowerCase();
+      if (!ACTION_MIX_TYPES.includes(type)) {
+        return null;
+      }
+      const primaryCount = Number(item.primary_count ?? item.primaryCount);
+      const traitsRaw = item.common_traits ?? item.commonTraits;
+      let commonTraits = '';
+      if (typeof traitsRaw === 'string') {
+        commonTraits = traitsRaw.trim();
+      } else if (Array.isArray(traitsRaw)) {
+        commonTraits = traitsRaw
+          .map(part => (typeof part === 'string' ? part.trim() : ''))
+          .filter(Boolean)
+          .join('。');
+      }
+      return {
+        id: item.id || `action-mix-${type}-${index}`,
+        type,
+        primaryCount: Number.isFinite(primaryCount) ? Math.max(0, Math.round(primaryCount)) : 0,
+        score: normalizeStrategyScore(item.score),
+        commonTraits
+      };
+    })
+    .filter(Boolean);
+
+/** role_report.skill_change → Skills change 流图快照 */
+export const buildSkillChange = report => {
+  const data = unwrap(report);
+  return asArray(data.skill_change || data.skillChange)
+    .map(item => {
+      if (!item || typeof item !== 'object') {
+        return null;
+      }
+      const edges = asArray(item.edges)
+        .map(edge => {
+          if (!edge || typeof edge !== 'object') {
+            return null;
+          }
+          const skillToday = edge.skill_today || edge.skillToday;
+          const skillFuture = edge.skill_future || edge.skillFuture;
+          return {
+            shift: edge.shift || '',
+            coachingNote: edge.coaching_note || edge.coachingNote || '',
+            skillToday: skillToday && typeof skillToday === 'object' ? { name: skillToday.name || '', category: skillToday.category || '' } : null,
+            skillFuture: skillFuture && typeof skillFuture === 'object' ? { name: skillFuture.name || '', category: skillFuture.category || '' } : null
+          };
+        })
+        .filter(Boolean);
+      if (!edges.length) {
+        return null;
+      }
+      return {
+        taskId: String(item.task_id || item.taskId || ''),
+        task: item.task || '',
+        expectedAiLevel: item.expected_ai_level || item.expectedAiLevel || '',
+        edges
+      };
+    })
+    .filter(Boolean);
+};
+
+/** role_report + forecast → RoleInsightsContent / TalentActions */
 export const buildRolePreview = ({ report, forecast } = {}) => ({
   skills: buildRoleSkills(forecast),
   verdict: buildRoleVerdict(report),
-  strategies: buildRoleStrategies(report)
+  strategies: buildRoleStrategies(report),
+  skillChange: buildSkillChange(report),
+  actionMix: buildRoleActionMix(report)
 });

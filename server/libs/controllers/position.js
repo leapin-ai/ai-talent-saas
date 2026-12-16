@@ -646,6 +646,26 @@ module.exports = fp(async (fastify, options) => {
     }
   );
 
+  fastify.get(
+    `${options.prefix}/tenant/position/similarity-edges`,
+    {
+      onRequest: [authenticate.user, tenantAuthenticate.tenantUser],
+      schema: {
+        summary: '岗位相似度边列表（组织重设计）',
+        query: {
+          type: 'object',
+          properties: {
+            positionId: { type: 'string' }
+          },
+          required: ['positionId']
+        }
+      }
+    },
+    async request => {
+      return services.position.similarityEdges(request.tenantUserInfo, request.query);
+    }
+  );
+
   fastify.post(
     `${options.prefix}/tenant/position/skill-analysis-save`,
     {

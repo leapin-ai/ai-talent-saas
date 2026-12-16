@@ -27,6 +27,7 @@ const ROLE_STAGES = [
   'role_report',
   'role_apply',
   'role_publish',
+  'role_similarity',
   'done'
 ];
 
@@ -51,6 +52,15 @@ const unwrap = output => {
 };
 
 const asArray = value => (Array.isArray(value) ? value : []);
+
+/**
+ * /role/skills 回调 → 下游请求字段 `skills`（task_skills 原样）。
+ * 产出字段是 task_skills；skills/tasks 仅作兼容兜底（空数组不算有值）。
+ */
+const taskSkillsFromSkillsStage = output => {
+  const skills = unwrap(output);
+  return asArray([skills.task_skills, skills.skills, skills.tasks].find(item => asArray(item).length));
+};
 
 const requireOutput = (value, message) => {
   if (value == null) {
@@ -117,7 +127,7 @@ const videoAnswerCaptured = item => {
   if (!item || typeof item !== 'object') {
     return false;
   }
-  if (item.submitted === true) {
+  if (item.submitted === true || item.asrDone === true) {
     return true;
   }
   if (asArray(item.fileIds).length > 0 || asArray(item.files).some(file => file?.fileId)) {
@@ -126,12 +136,24 @@ const videoAnswerCaptured = item => {
   return !!(item.transcript && String(item.transcript).trim());
 };
 
-/** 访谈题是否已有非空 ASR 转写文本（上游 answers 入参依赖此文本） */
-const videoAnswerTranscribed = item => !!(item && item.transcript && String(item.transcript).trim());
+/**
+ * 访谈题转写是否已完成：
+ * - 有非空 transcript，或
+ * - ASR 已成功结束（asrDone），即使无有效文案（静音/噪音等）也视为成功，不再卡 asr_pending
+ */
+const videoAnswerTranscribed = item => {
+  if (!item || typeof item !== 'object') {
+    return false;
+  }
+  if (item.asrDone === true) {
+    return true;
+  }
+  return !!(item.transcript && String(item.transcript).trim());
+};
 
 /**
- * 一条视频作答是否齐套：须有 ASR 转写文本。
- * 仅 submitted / 有录像但未转写时不算齐套，避免推进后上游 answers 缺访谈结果。
+ * 一条视频作答是否齐套：转写已完成（含成功但无有效文案）。
+ * 仅 submitted / 有录像但未转写时不算齐套。
  */
 const videoAnswerPresent = videoAnswerTranscribed;
 
@@ -169,7 +191,7 @@ const answersCollectionBlockers = ({ expectedVideos = 0, videoAnswers, hasAnswer
   return blockers;
 };
 
-/** 答卷采集是否齐套：无访谈题即可；有访谈题时每题须有 ASR 转写文本 */
+/** 答卷采集是否齐套：无访谈题即可；有访谈题时每题须转写完成（asrDone 或非空 transcript） */
 const answersCollectionReady = opts => answersCollectionBlockers(opts).length === 0;
 
 /** 服务端推进失败文案：拼接全部 blockers */
@@ -426,12 +448,11 @@ const roleDefs = {
     path: '/person/report',
     buildParams: ctx => {
       const forecast = unwrap(requireOutput(ctx.get('forecast'), '缺少岗位预测（forecast 尚未完成）'));
-      const skills = unwrap(requireOutput(ctx.get('skills'), '缺少技能演进（skills 尚未完成）'));
+      const skillsOutput = requireOutput(ctx.get('skills'), '缺少技能演进（skills 尚未完成）');
       return Object.assign(personBase({ ...ctx, language: resolveRunLanguages(ctx.run).report }), {
         tasks: asArray(forecast.tasks),
         assess: unwrap(requireOutput(latestAssess(ctx.get, ctx.person.id), '缺少个人评估')),
-        // 技能演进产出字段是 task_skills；skills/tasks 仅作兼容兜底（空数组不算有值）
-        skills: asArray([skills.task_skills, skills.skills, skills.tasks].find(item => asArray(item).length)),
+        skills: taskSkillsFromSkillsStage(skillsOutput),
         role_name: ctx.run.roleName
       });
     },
@@ -442,12 +463,21 @@ const roleDefs = {
     path: '/role/report',
     buildParams: ctx => {
       const forecast = unwrap(requireOutput(ctx.get('forecast'), '缺少岗位预测（forecast 尚未完成）'));
+      // API：skills = 第 6 步 task_skills；缺省 → skill_change=[]
+      const skillsOutput = requireOutput(ctx.get('skills'), '缺少技能演进（skills 尚未完成）');
       // workforce_strategy 依赖 people_actions；来自各人 /person/report 的 key_skill_gaps（含 recommended_actions）
       const people_actions = asArray(ctx.persons).map(person => {
         const report = unwrap(requireOutput(ctx.get('person_reports', person.id), `缺少个人报告（${person.name || person.id}）`));
+        const readinessRaw = report.readiness_score ?? report.readiness;
+        const readinessNum = readinessRaw == null || readinessRaw === '' ? null : Number(readinessRaw);
         return {
           person_id: String(person.id),
-          key_skill_gaps: asArray(report.key_skill_gaps || report.keySkillGaps)
+          // 以下字段供岗位报告结果 UI（Action Mix / 结果与行动）；引擎侧可忽略
+          person_name: person.name || '',
+          readiness: Number.isFinite(readinessNum) ? Math.min(100, Math.max(0, Math.round(readinessNum <= 1 ? readinessNum * 100 : readinessNum))) : null,
+          summary: report.where_they_stand || report.summary || '',
+          key_skill_gaps: asArray(report.key_skill_gaps || report.keySkillGaps),
+          recommended_actions: asArray(report.recommended_actions || report.recommendedActions)
         };
       });
       return {
@@ -459,7 +489,8 @@ const roleDefs = {
           .map(person => latestAssess(ctx.get, person.id))
           .filter(Boolean)
           .map(unwrap),
-        people_actions
+        people_actions,
+        skills: taskSkillsFromSkillsStage(skillsOutput)
       };
     },
     next: () => 'role_apply'
@@ -498,8 +529,17 @@ const roleDefs = {
     },
     next: () => 'role_publish'
   },
-  // 人工发布岗位任务：将关联职位 status 置为 published
-  role_publish: { mode: 'manual', action: 'publish', next: () => 'done' },
+  // 人工发布岗位任务：将关联职位 status 置为 published，随后自动算岗位相似度
+  role_publish: { mode: 'manual', action: 'publish', next: () => 'role_similarity' },
+  // 岗位间相似度：POST /role/similarity；参数由 readiness 服务查库组装（buildParams 占位）
+  role_similarity: {
+    mode: 'auto',
+    path: '/role/similarity',
+    buildParams: () => {
+      throw new Error('role_similarity 参数由服务层组装');
+    },
+    next: () => 'done'
+  },
   done: { mode: 'end' }
 };
 

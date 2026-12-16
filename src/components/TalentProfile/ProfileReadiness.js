@@ -2,8 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { App, Button, Empty, Flex, Typography } from 'antd';
 import Tooltip from '../../commons/ResponsiveTooltip';
 import { MdOutlineEdit } from 'react-icons/md';
-import { Card } from '@kne/react-box';
-import '@kne/react-box/dist/index.css';
+import { Card, CARD_THEME } from '@kne/system-layout';
 import { createWithRemoteLoader } from '@kne/remote-loader';
 import { useIntl } from '@kne/react-intl';
 import classnames from 'classnames';
@@ -12,12 +11,11 @@ import { PINNED_SCROLL_MAX_HEIGHT } from '@components/PinnedScrollPanel';
 import withLocale from './withLocale';
 import ProfileEvidence from './ProfileEvidence';
 import KeySkillChanges from './KeySkillChanges';
+import ActionPlanCard from './ActionPlanCard';
 import { ReadinessFormInner, PriorityGapsFormInner, KeySkillGapsFormInner, TaskReadinessFormInner } from './FormInner';
 import { CapabilityStatusCard } from '@components/Position/Detail/TalentSkillAnalysis';
 import style from './style.module.scss';
 import iconClipboard from './assets/icon-clipboard.svg';
-
-const padRank = rank => String(rank).padStart(2, '0');
 
 const parseActivityGroup = raw => {
   const text = String(raw || '').trim();
@@ -273,6 +271,13 @@ const ProfileReadiness = createWithRemoteLoader({
     const priorityGaps = Array.isArray(effectiveAnalysis?.priorityGaps) && effectiveAnalysis.priorityGaps.length ? effectiveAnalysis.priorityGaps : derived.priorityGaps;
     const summary = effectiveAnalysis?.summary || '';
     const keySkillGaps = Array.isArray(effectiveAnalysis?.keySkillGaps) ? effectiveAnalysis.keySkillGaps : [];
+    const recommendedActions = (() => {
+      if (Array.isArray(effectiveAnalysis?.recommendedActions) && effectiveAnalysis.recommendedActions.length) {
+        return effectiveAnalysis.recommendedActions;
+      }
+      const fromPlan = effectiveAnalysis?.developmentPlan?.recommendedActions;
+      return Array.isArray(fromPlan) ? fromPlan : [];
+    })();
 
     // 审核草稿 / 已落库 skillAnalysis.skills：接口 taskReadiness 为空时用 skills 预览未来任务表
     const overrideSkillRows = useMemo(() => {
@@ -418,15 +423,8 @@ const ProfileReadiness = createWithRemoteLoader({
       [rawStatusCounts]
     );
 
-    // 建设中 / 已对齐 只按未来任务状态实时计算，不读 skillAnalysis.metrics 里存的值
-    const taskMetrics = useMemo(
-      () => ({
-        criticalGaps: rawStatusCounts.critical + rawStatusCounts.gap,
-        atOrAbove: rawStatusCounts.onTarget + rawStatusCounts.above
-      }),
-      [rawStatusCounts]
-    );
-    const displayMetrics = Object.assign({}, metrics, taskMetrics);
+    // 建设中 / 已对齐 / 补齐月数：以报告（或落库 skillAnalysis.metrics）原文为准，不再按任务状态重算覆盖
+    const displayMetrics = metrics || { criticalGaps: 0, atOrAbove: 0, monthsToClose: null };
 
     const renderAiLevelTip = (item, unknown) => {
       const isLevel = value => Number.isInteger(Number(value)) && Number(value) >= 1 && Number(value) <= 5;
@@ -565,7 +563,7 @@ const ProfileReadiness = createWithRemoteLoader({
             }
           },
           onSubmit: async formData => {
-            const nextMetrics = Object.assign({}, formData.metrics, taskMetrics);
+            const nextMetrics = Object.assign({}, metrics || {}, formData.metrics || {});
             const nextAnalysis = Object.assign({}, effectiveAnalysis || analysis || {}, {
               readiness: formData.readiness,
               summary: formData.summary,
@@ -946,45 +944,18 @@ const ProfileReadiness = createWithRemoteLoader({
             summary={summary}
             metrics={displayMetrics}
             themeColor={themeColor}
-            extra={readinessEditButton}
+            priorityGaps={priorityGaps}
+            extra={
+              <Flex align="center" gap={4}>
+                {priorityGapsEditButton}
+                {readinessEditButton}
+              </Flex>
+            }
             activeMetric={METRIC_STATUS_GROUPS[statusFilter] ? statusFilter : null}
             onMetricClick={(displayRows || []).length ? key => setStatusFilter(prev => (prev === key ? 'all' : key)) : undefined}
           />
 
-          <Card
-            className={style['gaps-card']}
-            theme="inset"
-            hover={false}
-            title={
-              <span className={style['gaps-title']}>
-                <span>{formatMessage({ id: 'talentProfile.priorityGaps' })}</span>
-                <span className={style['gaps-badge']}>{formatMessage({ id: 'talentProfile.topGaps' }, { count: Math.min(3, priorityGaps.length || 3) })}</span>
-              </span>
-            }
-            extra={priorityGapsEditButton}
-          >
-            {priorityGaps.length === 0 ? (
-              <Empty description={formatMessage({ id: 'talentProfile.noGaps' })} />
-            ) : (
-              <Flex vertical gap={10}>
-                {priorityGaps.slice(0, 3).map((gap, index) => {
-                  const hasScore = gap.current != null && gap.required != null;
-                  return (
-                    <div key={`${gap.rank}-${gap.title}-${index}`} className={style['gap-item']}>
-                      <div className={style['gap-rank']}>{padRank(gap.rank || index + 1)}</div>
-                      <div className={style['gap-body']}>
-                        <div className={style['gap-title-row']}>
-                          <div className={style['gap-title']}>{gap.title}</div>
-                          {hasScore ? <div className={style['gap-score']}>{formatMessage({ id: 'talentProfile.gapScore' }, { current: gap.current, required: gap.required })}</div> : null}
-                        </div>
-                        {gap.description ? <div className={style['gap-desc']}>{gap.description}</div> : null}
-                      </div>
-                    </div>
-                  );
-                })}
-              </Flex>
-            )}
-          </Card>
+          <ActionPlanCard actions={recommendedActions} />
         </div>
 
         <KeySkillChanges
@@ -1000,6 +971,7 @@ const ProfileReadiness = createWithRemoteLoader({
 
         <Card
           className={classnames(style['future-task-card'], !(displayRows || []).length && style['print-section-empty'])}
+          theme={CARD_THEME.section}
           hover={false}
           padding={0}
           title={

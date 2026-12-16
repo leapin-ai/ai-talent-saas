@@ -1,5 +1,10 @@
 @use '~@kne/responsive-utils/scss' as resp;
 
+/* 边框/底色与总览 OpportunityMetrics 一致 */
+$primary: #4f46e5;
+$item-bg: #fcfcfe;
+$item-border: rgba(79, 70, 229, 0.12);
+
 /* 对齐设计稿 RoleReadiness .rr-preview */
 .preview {
   width: 100%;
@@ -21,9 +26,9 @@
   gap: 8px;
   min-height: 88px;
   padding: 14px 16px;
-  border: 1px solid var(--ant-color-border, #e2e8f0);
+  border: 1px solid $item-border;
   border-radius: 12px;
-  background: var(--ant-color-bg-container, #fff);
+  background: $item-bg;
   text-align: left;
   cursor: pointer;
   transition:
@@ -33,12 +38,12 @@
 }
 
 .card:hover {
-  border-color: color-mix(in srgb, var(--primary-color, #4183f0) 35%, #fff);
+  border-color: rgba(79, 70, 229, 0.28);
 }
 
 .card.active {
-  border-color: var(--primary-color, #4183f0);
-  background: color-mix(in srgb, var(--primary-color, #4183f0) 6%, #fff);
+  border-color: $primary;
+  background: color-mix(in srgb, $primary 6%, #fff);
 }
 
 .cardTop {

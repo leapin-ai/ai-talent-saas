@@ -381,7 +381,8 @@ module.exports = fp(async (fastify, options) => {
       });
     }
 
-    const analysisReadinessMap = new Map();
+    // withTalentAnalysis + positionId 时带上完整分析，供岗位详情「人才行动」与列表对齐率同源
+    const analysisMap = new Map();
     if (employeeIds.length && models.positionEmployeeSkillAnalysis) {
       const analysisWhere = {
         tenantId,
@@ -392,7 +393,7 @@ module.exports = fp(async (fastify, options) => {
       }
       const analyses = await models.positionEmployeeSkillAnalysis.findAll({
         where: analysisWhere,
-        attributes: ['employeeId', 'readiness', 'updatedAt'],
+        attributes: ['employeeId', 'readiness', 'summary', 'priorityGaps', 'keySkillGaps', 'developmentPlan', 'updatedAt'],
         order: [
           ['updatedAt', 'DESC'],
           ['id', 'DESC']
@@ -400,11 +401,18 @@ module.exports = fp(async (fastify, options) => {
       });
       analyses.forEach(row => {
         const key = String(row.employeeId);
-        if (!analysisReadinessMap.has(key)) {
-          analysisReadinessMap.set(key, row.readiness);
+        if (!analysisMap.has(key)) {
+          analysisMap.set(key, {
+            readiness: row.readiness,
+            summary: row.summary || '',
+            priorityGaps: row.priorityGaps || [],
+            keySkillGaps: row.keySkillGaps || [],
+            developmentPlan: row.developmentPlan || null
+          });
         }
       });
     }
+    const analysisReadinessMap = new Map([...analysisMap.entries()].map(([key, value]) => [key, value.readiness]));
 
     const positionIds = [...new Set(rows.map(item => resolvePositionId(get(item, 'options.position'))).filter(Boolean))];
     const positionStatusMap = new Map();
@@ -436,8 +444,9 @@ module.exports = fp(async (fastify, options) => {
         }
       }
       // 该岗位已有就绪度分析记录 → 视为完成过评估
-      const fromAnalysis = analysisReadinessMap.has(String(plain.id)) ? normalizeReadiness(analysisReadinessMap.get(String(plain.id))) : null;
-      if ((lastAssessment === 'never' || lastAssessment === 'inProgress') && analysisReadinessMap.has(String(plain.id))) {
+      const skillAnalysis = analysisMap.get(String(plain.id)) || null;
+      const fromAnalysis = skillAnalysis ? normalizeReadiness(skillAnalysis.readiness) : analysisReadinessMap.has(String(plain.id)) ? normalizeReadiness(analysisReadinessMap.get(String(plain.id))) : null;
+      if ((lastAssessment === 'never' || lastAssessment === 'inProgress') && (skillAnalysis || analysisReadinessMap.has(String(plain.id)))) {
         lastAssessment = 'assessed';
       }
       const fromOptions = lastAssessment === 'never' || lastAssessment === 'inProgress' ? null : normalizeReadiness(options.readiness);
@@ -449,7 +458,8 @@ module.exports = fp(async (fastify, options) => {
         inRoleYears: yearsInRole(plain.hireDate),
         lastAssessment,
         readiness,
-        positionPublished
+        positionPublished,
+        ...(skillAnalysis && positionId ? { skillAnalysis } : {})
       });
     });
   };

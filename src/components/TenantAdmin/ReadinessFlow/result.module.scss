@@ -52,6 +52,14 @@
   color: var(--ant-color-text-tertiary);
 }
 
+// 答卷 Tab：统计条与下方问卷之间需要间距（Tabs 面板内 Fragment 吃不到 .result 的 gap）
+.answersBody {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
 // 顶部计数：一行排开的数字 + 标签
 .stats {
   display: flex;
@@ -526,6 +534,13 @@
       }
     }
   }
+}
+
+.similarity {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
 }
 
 @include resp.mobile-container {

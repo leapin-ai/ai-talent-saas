@@ -4,11 +4,9 @@ import { useIntl } from '@kne/react-intl';
 import { useNavigate, useParams } from 'react-router-dom';
 import { App, Button, Flex } from 'antd';
 import { MdWorkOutline, MdOutlineGroupAdd } from 'react-icons/md';
-import { Card } from '@kne/react-box';
-import '@kne/react-box/dist/index.css';
+import { Page, Card, BOX_THEME } from '@kne/system-layout';
 import Fetch from '@kne/react-fetch';
 import merge from 'lodash/merge';
-import { Page } from '@kne/system-layout';
 import CreateFormInner, { buildJdFromPosition, pickCreateEmployees, pickCreateManagers } from '@components/TenantAdmin/ReadinessFlow/CreateFormInner';
 import { TENANT_ADMIN_PERMISSIONS } from '@components/TenantAdmin/constants';
 import withLocale from '../withLocale';
@@ -171,7 +169,7 @@ const InviteAfterCreate = ({ FormInfo, ajax, apis, position, baseUrl, cardColor,
       <div className={style['body']}>
         <Card
           className={style['main-card']}
-          theme="ribbon"
+          theme={BOX_THEME.ribbon}
           color={themeColor}
           hover={false}
           title={
@@ -270,7 +268,7 @@ const FormPageInner = ({ FormInfo, useFormModal, ajax, apis, action, baseUrl, li
       <div className={style['body']}>
         <Card
           className={style['main-card']}
-          theme="ribbon"
+          theme={BOX_THEME.ribbon}
           color={themeColor}
           hover={false}
           title={

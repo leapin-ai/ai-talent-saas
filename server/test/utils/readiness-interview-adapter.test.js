@@ -46,7 +46,7 @@ test('回收答卷：按免登录码对上邀请，只取已提交且有答案�
       { inviteId: 'i4', shorten: 'sh-x' }
     ]
   });
-  assert.deepEqual(result, [{ inviteId: 'i1', shorten: 'sh-a', answers: { Q01: 'A' }, videoAnswers: [] }]);
+  assert.deepEqual(result, [{ inviteId: 'i1', shorten: 'sh-a', email: null, answers: { Q01: 'A' }, videoAnswers: [] }]);
   assert.deepEqual(calls.detail, ['c1', 'c2', 'c3']);
   assert.deepEqual(
     calls.list.map(item => item.currentPage),
@@ -70,5 +70,5 @@ test('回收答卷：免登录码对不上时按邮箱对应面试记录', async
     projectId: 'p1',
     invites: [{ inviteId: 'i1', shorten: 'sh-z', email: 'boss@example.com' }]
   });
-  assert.deepEqual(result, [{ inviteId: 'i1', shorten: 'sh-z', answers: { Q01: 'C' }, videoAnswers: [] }]);
+  assert.deepEqual(result, [{ inviteId: 'i1', shorten: 'sh-z', email: 'boss@example.com', answers: { Q01: 'C' }, videoAnswers: [] }]);
 });
