@@ -580,7 +580,7 @@ module.exports = fp(async (fastify, options) => {
     {
       onRequest: [authenticate.user, tenantAuthenticate.tenantUser],
       schema: {
-        summary: '修改职位状态',
+        summary: '修改职位状态。设为 published 时异步计算该岗位与其它已发布岗位的相似度',
         body: {
           type: 'object',
           properties: {
@@ -777,7 +777,7 @@ module.exports = fp(async (fastify, options) => {
       onRequest: [authenticate.user, authenticate.admin],
       schema: {
         summary:
-          '平台管理-一次性注入岗位 readiness 写回数据。与 ReadinessRoleApply 同源：workforce.replaceTasks(skill/tasks/outlook/workforceStrategy) + 可选 position.skillAnalysisSave(persons) + markAnalysisCompleted。参数即写回字段，不做本地合成。',
+          '平台管理-一次性注入岗位 readiness 写回数据。与 ReadinessRoleApply 同源：workforce.replaceTasks(skill/tasks/outlook/workforceStrategy) + 可选 position.skillAnalysisSave(persons) + markAnalysisCompleted。注入后 assessmentStatus=completed，若原为已发布则收回草稿，不计算岗位相似度；用户在列表点击发布后才计算。参数即写回字段，不做本地合成。',
         body: {
           type: 'object',
           additionalProperties: false,
