@@ -88,7 +88,7 @@ module.exports = fp(async (fastify, options) => {
         query: {
           type: 'object',
           properties: {
-            readinessPublished: { type: 'string', description: '传 1 时只统计评估已完成的岗位上的人员，不看职位 status' }
+            readinessPublished: { type: 'string', description: '传 1 时只统计列表「状态=已发布」的岗位上的人员' }
           }
         }
       }

@@ -6,7 +6,7 @@ import style from './style.module.scss';
  * - 评估失败 → 失败
  * - 访谈进行中 → 评估 + 人数进度
  * - 已发布且分析已完成 → 已发布
- * - 分析已完成未发布 → 完成
+ * - 分析已完成未发布 → 已完成
  * - 未做过 readiness / 待启动 → 未评估（勿因 status 误显示已发布）
  */
 const ListStatusCell = ({ item, formatMessage }) => {
@@ -26,7 +26,7 @@ const ListStatusCell = ({ item, formatMessage }) => {
   if (assessmentStatus === 'interviews_in_progress') {
     const progress = total > 0 ? `—/${total}` : '—';
     return (
-      <Tag bordered={false} color="processing" className={style.statusAssess}>
+      <Tag bordered={false} color="warning" className={style.statusAssess}>
         <span>{formatMessage({ id: 'position.listStatus.assessing' })}</span>
         <span className={style.statusPeople}>{progress}</span>
       </Tag>
@@ -43,7 +43,7 @@ const ListStatusCell = ({ item, formatMessage }) => {
 
   if (assessmentStatus === 'completed') {
     return (
-      <Tag bordered={false} color="success">
+      <Tag bordered={false} color="processing">
         {formatMessage({ id: 'position.listStatus.complete' })}
       </Tag>
     );

@@ -313,7 +313,7 @@ const RoleSimilarityMap = ({ sourceName, edges = [], tr }) => {
                 <tr>
                   <th>{tr('similarityColSource')}</th>
                   <th>{tr('similarityColTarget')}</th>
-                  <th>
+                  <th className={style.overlapCol}>
                     {tr('similarityColOverlap')}
                     <HintMark title={tr('similarityColOverlapTip')} />
                   </th>
@@ -327,7 +327,7 @@ const RoleSimilarityMap = ({ sourceName, edges = [], tr }) => {
                       <tr key={`${pair.source_task_id || index}-${pair.target_task_id || index}`}>
                         <td>{pair.source_task || pair.sourceTask || pair.source_task_id || '—'}</td>
                         <td>{pair.target_task || pair.targetTask || pair.target_task_id || '—'}</td>
-                        <td>
+                        <td className={style.overlapCol}>
                           <span className={classnames(style.level, style[`is-${level}`])}>{tr(`similarityBand.${level}`)}</span>
                         </td>
                       </tr>

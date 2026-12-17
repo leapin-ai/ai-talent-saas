@@ -117,7 +117,7 @@ const LIST_STATUS_META = {
   publish: { labelKey: 'position.listStatus.published', tone: 'stage-publish' },
   complete: { labelKey: 'position.listStatus.complete', tone: 'stage-complete' },
   assess: { labelKey: 'position.listStatus.assessing', tone: 'stage-assess' },
-  unassessed: { labelKey: 'position.listStatus.unassessed', tone: 'stage-assess' },
+  unassessed: { labelKey: 'position.listStatus.unassessed', tone: 'stage-unassessed' },
   error: { labelKey: 'position.assessmentStatus.error', tone: 'stage-error' }
 };
 

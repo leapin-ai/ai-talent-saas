@@ -6,7 +6,7 @@ const { normalizeKeySkillGaps } = require('../utils/key-skill-gaps');
 const { deriveAiMixPercents } = require('../utils/role-ai-mix');
 const { climbOrgLeaderEmployees, buildLeaderLookupMaps } = require('../utils/resolve-org-leader-employees');
 const { buildPositionListOrder } = require('../utils/position-list-sort');
-const { isReadinessPublishedQuery, readinessPublishedIdWhere } = require('../utils/readiness-published-positions');
+const { isReadinessPublishedQuery, readinessPublishedIdWhere, notListPublishedWhere } = require('../utils/readiness-published-positions');
 
 module.exports = fp(async (fastify, options) => {
   const { models, services } = fastify[options.name];
@@ -274,7 +274,7 @@ module.exports = fp(async (fastify, options) => {
       high: { assessmentStatus: 'completed', changeMagnitude: 'high' },
       medium: { assessmentStatus: 'completed', changeMagnitude: 'medium' },
       low: { assessmentStatus: 'completed', changeMagnitude: 'low' },
-      unpublished: { [Op.or]: [{ assessmentStatus: null }, { assessmentStatus: { [Op.ne]: 'completed' } }] },
+      unpublished: notListPublishedWhere(Op),
       // 旧 key 兼容
       rolesInScope: {},
       rolesRequiringChange: { assessmentStatus: 'completed', changeMagnitude: { [Op.in]: ['medium', 'high'] } },

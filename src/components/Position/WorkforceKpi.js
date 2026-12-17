@@ -16,7 +16,7 @@ const LEVELS = [
 const WorkforceKpi = createWithRemoteLoader({
   modules: ['components-core:Global@usePreset']
 })(
-  withLocale(({ remoteModules, apis, activeKey, onSelect }) => {
+  withLocale(({ remoteModules, apis }) => {
     const [usePreset] = remoteModules;
     const { ajax } = usePreset();
     const { formatMessage } = useIntl();
@@ -56,16 +56,8 @@ const WorkforceKpi = createWithRemoteLoader({
             const count = Number(summary[key]) || 0;
             const names = Array.isArray(samples[key]) ? samples[key].filter(Boolean) : [];
             const sample = names.length ? names.slice(0, 3).join(', ') : formatMessage({ id: emptyId });
-            const active = activeKey === key;
             return (
-              <button
-                type="button"
-                key={key}
-                className={classnames(style.card, style[`is-${key}`], active && style.active)}
-                aria-pressed={active}
-                aria-label={`${formatMessage({ id: labelId })} ${count}`}
-                onClick={() => onSelect && onSelect(key)}
-              >
+              <div key={key} className={classnames(style.card, style[`is-${key}`])} aria-label={`${formatMessage({ id: labelId })} ${count}`}>
                 <div className={style.cardTop}>
                   <span className={classnames(style.tag, style[`tag-${key}`])}>{formatMessage({ id: labelId })}</span>
                   <span className={style.count}>{count}</span>
@@ -73,7 +65,7 @@ const WorkforceKpi = createWithRemoteLoader({
                 <p className={style.names} title={names.join(', ') || undefined}>
                   {sample}
                 </p>
-              </button>
+              </div>
             );
           })}
         </div>
