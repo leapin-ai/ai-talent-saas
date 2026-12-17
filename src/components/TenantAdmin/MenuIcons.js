@@ -61,13 +61,72 @@ export const HomeMenuIcon = props => (
   </NavIcon>
 );
 
-/** 内部人才市场：双人轮廓，与其它描边图标同重量 */
+/** 内部人才市场 / AI入职·学员管理：双人轮廓，与其它描边图标同重量 */
 export const MarketMenuIcon = props => (
   <NavIcon {...props}>
     <circle cx="7.2" cy="6.6" r="2.1" {...strokeProps} />
     <path d="M3.4 15.4c.5-2.4 2-3.7 3.8-3.7s3.3 1.3 3.8 3.7" {...strokeProps} />
     <circle cx="13.2" cy="7" r="1.8" {...strokeProps} />
     <path d="M11.4 15.4c.3-1.7 1.3-2.7 2.8-2.7 1.4 0 2.4.9 2.8 2.5" {...strokeProps} />
+  </NavIcon>
+);
+
+/** AI入职·课程管理：对开书本 */
+export const CourseMenuIcon = props => (
+  <NavIcon {...props}>
+    <path d="M3.4 4.4h5c1.1 0 2 .6 2.6 1.4.6-.8 1.5-1.4 2.6-1.4h3v11.4h-3.4c-1 0-1.9.3-2.6.9-.7-.6-1.6-.9-2.6-.9H3.4V4.4Z" {...strokeProps} />
+    <path d="M10 5.6v10" {...strokeProps} />
+  </NavIcon>
+);
+
+/** AI入职·培训计划：书签页 */
+export const TrainingPlanMenuIcon = props => (
+  <NavIcon {...props}>
+    <rect x="4" y="2.8" width="12" height="14.4" rx="1.4" {...strokeProps} />
+    <path d="M12.2 2.8v4.2l1.9-1.2 1.9 1.2V2.8" {...strokeProps} />
+    <path d="M7 9.2h6M7 12.2h4" {...strokeProps} />
+  </NavIcon>
+);
+
+const moduleStrokeProps = { ...strokeProps, strokeWidth: 1.9 };
+
+const ModuleGlyph = ({ children }) => (
+  <svg width="16" height="16" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" style={svgStyle}>
+    {children}
+  </svg>
+);
+
+export const StrategyModuleIcon = () => (
+  <ModuleGlyph>
+    <circle cx="10" cy="10" r="6.8" {...moduleStrokeProps} />
+    <circle cx="10" cy="10" r="3.4" {...moduleStrokeProps} />
+    <circle cx="10" cy="10" r="0.6" fill="currentColor" stroke="currentColor" strokeWidth="1" />
+  </ModuleGlyph>
+);
+
+export const ManagementModuleIcon = () => (
+  <ModuleGlyph>
+    <circle cx="7.2" cy="6.6" r="2.3" {...moduleStrokeProps} />
+    <path d="M3 16c.5-2.6 2.1-4 4.2-4s3.7 1.4 4.2 4" {...moduleStrokeProps} />
+    <circle cx="13.6" cy="7.2" r="1.9" {...moduleStrokeProps} />
+    <path d="M12.6 12.4c.5-.3 1-.4 1.6-.4 1.6 0 2.7 1.1 3 3.4" {...moduleStrokeProps} />
+  </ModuleGlyph>
+);
+
+export const DevelopmentModuleIcon = () => (
+  <ModuleGlyph>
+    <path d="M10 17.2V9.6" {...moduleStrokeProps} />
+    <path d="M10 10.2c0-3.4 2.1-5.6 6-5.6 0 3.8-2.2 5.6-6 5.6Z" {...moduleStrokeProps} />
+    <path d="M10 12.6c0-2.6-1.7-4.2-5-4.2 0 2.9 1.7 4.2 5 4.2Z" {...moduleStrokeProps} />
+  </ModuleGlyph>
+);
+
+/** 个人档案：档案卡（头像 + 信息行） */
+export const ProfileMenuIcon = props => (
+  <NavIcon {...props}>
+    <rect x="2.8" y="4" width="14.4" height="12" rx="1.6" {...strokeProps} />
+    <circle cx="7.2" cy="9" r="1.7" {...strokeProps} />
+    <path d="M4.9 13.4c.4-1.3 1.2-2 2.3-2s1.9.7 2.3 2M11.6 8.4h3.2M11.6 11.4h2.2" {...strokeProps} />
   </NavIcon>
 );
 
@@ -101,6 +160,18 @@ export const AppCenterMenuIcon = props => (
     <rect x="3.4" y="11.2" width="5.4" height="5.4" rx="1.2" {...strokeProps} />
     <rect x="11.2" y="11.2" width="5.4" height="5.4" rx="1.2" {...strokeProps} />
   </NavIcon>
+);
+
+/** 劳动力战略 · 总览：仪表盘外框 + 概览块（实心，与就绪度柱状同重量） */
+export const WorkforceOverviewMenuIcon = props => (
+  <span className="anticon" style={iconStyle} {...props}>
+    <svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" style={svgStyle}>
+      <path
+        fill="currentColor"
+        d="M4.076 2.424h11.667c.458 0 .85.164 1.177.49.326.327.49.72.49 1.178v11.667c0 .458-.164.85-.49 1.177-.327.327-.719.49-1.177.49H4.076c-.458 0-.85-.163-1.177-.49A1.603 1.603 0 0 1 2.41 15.759V4.092c0-.458.163-.851.49-1.178.326-.326.719-.49 1.177-.49Zm0 1.667v11.666h11.667V4.091H4.076Zm1.667 2.083h8.333v1.25H5.743V6.174Zm0 2.917h3.75v5.416H5.743V9.091Zm5.417 0h2.916v5.416h-2.916V9.091Z"
+      />
+    </svg>
+  </span>
 );
 
 /** Figma Talent Review nav icons（Projects / Participants / AI Models） */
@@ -150,3 +221,110 @@ export const LogoutMenuIcon = props => (
     <path d="M9.6 10h7.4M14.8 7.8 17 10l-2.2 2.2" {...strokeProps} />
   </NavIcon>
 );
+
+const maskIconStyle = src => ({
+  display: 'block',
+  width: 20,
+  height: 20,
+  backgroundColor: 'currentColor',
+  WebkitMask: `url("${src}") center / contain no-repeat`,
+  mask: `url("${src}") center / contain no-repeat`
+});
+
+/**
+ * 宿主自有菜单（如 AI入职）的描边图标映射；子应用清单图标以 iconSvg 内联为主，勿为 hashed OSS 文件名扩此表。
+ */
+const SUB_APP_STROKE_ICON_BY_KEY = {
+  home: HomeMenuIcon,
+  home_line: HomeMenuIcon,
+  workspace: HomeMenuIcon,
+  'workspace.svg': HomeMenuIcon,
+  employee: MarketMenuIcon,
+  'employee.svg': MarketMenuIcon,
+  task: CourseMenuIcon,
+  'task.svg': CourseMenuIcon,
+  flow: TrainingPlanMenuIcon,
+  'flow.svg': TrainingPlanMenuIcon
+};
+
+const resolveStrokeIconByKey = icon => {
+  const raw = String(icon || '');
+  const fileName = raw.split(/[/?#]/).pop() || '';
+  const baseName = fileName.replace(/\.[^.]+$/, '');
+  const Icon = SUB_APP_STROKE_ICON_BY_KEY[raw] || SUB_APP_STROKE_ICON_BY_KEY[fileName] || SUB_APP_STROKE_ICON_BY_KEY[baseName] || SUB_APP_STROKE_ICON_BY_KEY[fileName.toLowerCase()] || SUB_APP_STROKE_ICON_BY_KEY[baseName.toLowerCase()];
+  return Icon ? <Icon /> : null;
+};
+
+const isSvgIconSrc = src => /\.svg(?:$|[?#])/i.test(String(src || '')) || /[?&]filename=[^&]*\.svg(?:&|$)/i.test(String(src || ''));
+
+const isInlineMenuSvg = iconSvg => typeof iconSvg === 'string' && /^\s*<svg\b/i.test(iconSvg);
+
+/**
+ * 子应用菜单图标：
+ * - 优先 menus[].iconSvg（宿主 cache 规范化后的内联 SVG，fill/stroke=currentColor）跟侧栏默认色/选中主题色
+ * - 宿主自有菜单可走描边 React 图标
+ * - 其余：iconfont / 同源相对 SVG 可暂用 mask 兜底；跨域绝对 URL 与位图用 img
+ * - 未声明：应用中心图标
+ */
+export const resolveSubAppMenuIcon = (icon, base, iconSvg) => {
+  if (isInlineMenuSvg(iconSvg)) {
+    return <span className="anticon" style={iconStyle} dangerouslySetInnerHTML={{ __html: iconSvg }} />;
+  }
+
+  if (!icon && !iconSvg) {
+    return <AppCenterMenuIcon />;
+  }
+
+  const strokeIcon = resolveStrokeIconByKey(icon);
+  if (strokeIcon) {
+    return strokeIcon;
+  }
+
+  if (!icon) {
+    return <AppCenterMenuIcon />;
+  }
+
+  if (!/[/.]/.test(icon)) {
+    return icon;
+  }
+
+  const baseStr = String(base || '').replace(/\/+$/, '');
+  const baseIsAbsolute = /^(https?:)?\/\//i.test(baseStr);
+  let src = icon;
+
+  // 已是应用中心同源路径：禁止剥成绝对前端域（否则 mask 跨域失败）
+  if (icon.startsWith('/app/') || icon.startsWith('/api/')) {
+    src = icon;
+  } else if (baseIsAbsolute) {
+    if (!/^(https?:)?\/\//i.test(icon) && !icon.startsWith('data:')) {
+      src = icon.startsWith('/') ? `${baseStr}${icon}` : `${baseStr}/${icon}`;
+    }
+  } else if (!/^(https?:)?\/\//i.test(icon) && !icon.startsWith('/') && !icon.startsWith('data:')) {
+    src = `${baseStr}/${icon}`;
+  }
+
+  const srcIsAbsolute = /^(https?:)?\/\//i.test(src);
+  const srcIsSameOriginAbsolute =
+    srcIsAbsolute && typeof window !== 'undefined' && (() => {
+      try {
+        return new URL(src, window.location.origin).origin === window.location.origin;
+      } catch (_) {
+        return false;
+      }
+    })();
+  // 旧 snapshot 无 iconSvg 时：同源 SVG 仍可用 mask 兜底
+  if (isSvgIconSrc(src) && (!srcIsAbsolute || srcIsSameOriginAbsolute)) {
+    const maskSrc = srcIsAbsolute ? src : src;
+    return (
+      <span className="anticon" style={iconStyle}>
+        <span style={maskIconStyle(maskSrc)} />
+      </span>
+    );
+  }
+
+  return (
+    <span className="anticon" style={iconStyle}>
+      <img src={src} alt="" width={20} height={20} draggable={false} style={{ display: 'block', objectFit: 'contain' }} />
+    </span>
+  );
+};

@@ -1,0 +1,17 @@
+<!-- subject -->
+{{ subject }}
+<!-- variables -->
+[{"name":"themeColor","label":"主题色","example":"#4183F0"},{"name":"companyName","label":"公司名称","example":"LeapIn"},{"name":"expiresText","label":"有效期","example":"2026-12-31 23:59（UTC+8）"},{"name":"items","label":"列表项","example":[{"name":"产品经理","url":"https://example.com/r/1","department":"产品部","positionName":"产品经理","initial":"产"}]},{"name":"subject","label":"邮件主题","example":"LeapIn 岗位洞察报告分享"}]
+<!-- html -->
+<div style="background-color:#f4f6fb;font-family:Arial,'PingFang SC','Microsoft YaHei',sans-serif;padding:24px 0;"><div style="background-color:#ffffff;border-radius:12px;margin:0 auto;max-width:600px;overflow:hidden;"><div style="background-color:{{themeColor}};color:#ffffff;font-size:22px;font-weight:bold;padding:24px;text-align:center;">岗位洞察报告</div><div style="color:#14142b;font-size:14px;line-height:1.8;padding:28px;"><p>您好，{% if companyName != blank %}{{ companyName }}{% else %}我们{% endif %} 与您分享了以下岗位的洞察报告，包含岗位受 AI 影响的变化趋势与团队就绪情况。</p>{% for item in items %}<div style="background-color:#f7f8fc;border-radius:8px;margin:12px 0;padding:14px 16px;"><div style="font-size:16px;font-weight:bold;color:#14142b;">{{ item.name }}</div><div style="margin-top:4px;color:{{themeColor}};font-size:12px;">{{ item.department }}</div><div style="margin-top:12px;text-align:center;"><div style="background-color:{{themeColor}};border-radius:24px;display:inline-block;padding:8px 18px;"><a href="{{ item.url }}" style="color:#ffffff;text-decoration:none;"><span style="color:#ffffff;text-decoration:none;">查看报告</span></a></div></div></div>{% endfor %}<div style="background-color:#f7f8fc;border-radius:8px;margin:16px 0;color:#5c5f73;font-size:12px;line-height:1.8;padding:12px 14px;">链接有效期至 <strong>{{ expiresText }}</strong>，仅供收件人查看，请勿转发。</div><p style="color:#5c5f73;font-size:12px;">此邮件由 {% if companyName != blank %}{{ companyName }}{% else %}LeapIn{% endif %} 发送，请勿直接回复。</p></div><div style="color:#999999;font-size:12px;padding:12px;text-align:center;">© LeapIn. All rights reserved.</div></div></div>
+<!-- signature -->
+LeapIn
+<!-- text -->
+您好，{% if companyName != blank %}{{ companyName }}{% else %}我们{% endif %} 与您分享了以下 {{ items.size }} 个岗位的洞察报告：
+{% for item in items %}
+{{ item.name }}{% if item.department != blank %}（{{ item.department }}）{% endif %}
+查看报告：{{ item.url }}
+{% endfor %}
+链接有效期至 {{ expiresText }}，仅供收件人查看，请勿转发。
+
+{{ companyName }}

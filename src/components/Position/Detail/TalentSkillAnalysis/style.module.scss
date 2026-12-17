@@ -22,13 +22,23 @@
 }
 
 .halo-card {
-  flex: 16 1 0;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
   min-width: 280px;
   max-width: 100%;
+
+  :global([data-slot='content']),
+  :global(.ant-card-body) {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-height: 0;
+  }
 }
 
 .gaps-wrap {
-  flex: 8 1 0;
+  flex: 1 1 0;
   min-width: 260px;
   max-width: 100%;
 }
@@ -40,9 +50,19 @@
 
 .halo-body {
   display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 20px;
+  height: 100%;
+  box-sizing: border-box;
+}
+
+.halo-main {
+  display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-start;
   gap: 26px;
+  min-width: 0;
 }
 
 .halo-copy {
@@ -96,9 +116,19 @@
   color: #161431;
 }
 
+/* 最大技能缺口：条目样式见 SkillGapList，这里只管在卡内占位 */
+.halo-gaps {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+}
+
 .halo-metrics {
   width: 100%;
-  padding-top: 4px;
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid #eef2f7;
+  box-sizing: border-box;
 }
 
 .halo-metric {
@@ -132,13 +162,8 @@
   cursor: help;
 }
 
-.halo-label-tip {
-  cursor: help;
-  border-bottom: 1px dashed currentColor;
-}
-
 .ring-label .halo-value-tip,
-.ring-label .halo-label-tip {
+.ring-caption {
   pointer-events: auto;
 }
 
@@ -155,6 +180,8 @@
 }
 
 .halo-metric-label {
+  display: inline-flex;
+  align-items: center;
   margin-top: 4px;
   font-size: 11.5px;
   line-height: 1.4;
@@ -172,9 +199,9 @@
 
 .ring {
   position: relative;
-  width: 132px;
-  height: 132px;
-  flex: 0 0 132px;
+  width: 160px;
+  height: 160px;
+  flex: 0 0 160px;
 }
 
 .ring-track {
@@ -206,26 +233,52 @@
 }
 
 .ring-caption {
-  font-size: 10.5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  max-width: calc(100% - 28px);
+  padding: 0 2px;
+  font-size: 10px;
   font-weight: 700;
-  letter-spacing: 0.09em;
+  letter-spacing: 0.04em;
+  line-height: 1.25;
+  text-align: center;
   text-transform: uppercase;
   color: #9997b8;
 }
 
 .gaps-card {
   height: 100%;
+
+  :global([data-slot='title']) {
+    color: #161431 !important;
+    font-size: 16px !important;
+    font-weight: 600 !important;
+    line-height: 24px !important;
+    letter-spacing: normal !important;
+  }
+}
+
+.gaps-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 
 .gaps-badge {
   display: inline-flex;
   align-items: center;
-  padding: 3px 8px;
+  height: 20px;
+  padding: 0 8px;
   border-radius: 6px;
   background: color-mix(in srgb, var(--card-accent, var(--primary-color, #4183f0)) 8%, transparent);
   color: var(--card-accent, var(--primary-color, #4183f0));
   font-size: 11px;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
+  line-height: 1;
+  white-space: nowrap;
 }
 
 .gap-item {
@@ -775,6 +828,11 @@
 
   .halo-body {
     gap: 16px;
+  }
+
+  /* 说明文字换到下一行时，圆环单独一行居中；并排时没有剩余空间，位置不变 */
+  .ring {
+    margin-inline: auto;
   }
 
   .halo-metric {

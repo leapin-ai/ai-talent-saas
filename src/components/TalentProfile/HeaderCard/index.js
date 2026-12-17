@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
 import { createWithRemoteLoader } from '@kne/remote-loader';
 import { Button, Drawer, Tooltip } from 'antd';
+import HintMark from '../../../commons/HintMark';
 import { useIsMobile } from '@kne/responsive-utils';
-import { Card } from '@kne/react-box';
-import '@kne/react-box/dist/index.css';
+import { Card, CARD_THEME } from '@kne/system-layout';
 import style from '../style.module.scss';
 import { MdOutlineEdit } from 'react-icons/md';
 import { EmployeeFormInner } from '@components/Employee';
@@ -52,9 +52,8 @@ const CompletionRing = ({ value, formatMessage }) => {
           </div>
         </Tooltip>
         <div className={style['ph-ring-caption']}>
-          <Tooltip placement="bottom" styles={{ root: { maxWidth: 440 } }} title={<div style={{ whiteSpace: 'pre-line', textAlign: 'justify' }}>{formatMessage({ id: 'talentProfile.completionTip' })}</div>}>
-            <span className={style['head-tip']}>{formatMessage({ id: 'talentProfile.completionCaption' })}</span>
-          </Tooltip>
+          {formatMessage({ id: 'talentProfile.completionCaption' })}
+          <HintMark title={formatMessage({ id: 'talentProfile.completionTip' })} />
         </div>
       </div>
     </div>
@@ -107,7 +106,7 @@ const HeaderCard = createWithRemoteLoader({
 
     return (
       <>
-        <Card className={style['profile-header-card']} theme="talentInfo" hover={false} border>
+        <Card className={style['profile-header-card']} theme={CARD_THEME.panel} hover={false}>
           <div className={style['ph-banner']}>
             <div className={style['ph-main']}>
               <div className={style['ph-avatar']}>

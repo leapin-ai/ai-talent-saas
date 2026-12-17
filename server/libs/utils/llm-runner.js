@@ -89,6 +89,102 @@ const requestCompletion = async (fastify, { configId, promptData }) => {
   return payload.data;
 };
 
+/**
+ * 阿里云百炼 OpenAI 兼容 Responses API（LLM_HOST / LLM_KEY / LLM_MODEL）
+ * 文档：https://docs.bailian.console.aliyun.com/zh/model-studio/qwen-api-via-openai-responses
+ */
+const extractResponsesText = payload => {
+  if (!payload || typeof payload !== 'object') {
+    return '';
+  }
+  if (typeof payload.output_text === 'string' && payload.output_text.trim()) {
+    return payload.output_text;
+  }
+  const chunks = [];
+  const output = Array.isArray(payload.output) ? payload.output : [];
+  output.forEach(item => {
+    if (!item || typeof item !== 'object') {
+      return;
+    }
+    if (item.type === 'message' && Array.isArray(item.content)) {
+      item.content.forEach(part => {
+        if (part && (part.type === 'output_text' || part.type === 'text') && typeof part.text === 'string') {
+          chunks.push(part.text);
+        }
+      });
+    }
+  });
+  return chunks.join('\n').trim();
+};
+
+const requestBailianResponsesJson = async (fastify, { system, user, model, maxOutputTokens } = {}) => {
+  const host = String(fastify.config.LLM_HOST || '')
+    .trim()
+    .replace(/\/$/, '');
+  const apiKey = String(fastify.config.LLM_KEY || '').trim();
+  const modelName = String(model || fastify.config.LLM_MODEL || 'qwen-plus').trim();
+
+  if (!host) {
+    throw new Error('未配置 LLM_HOST');
+  }
+  if (!apiKey) {
+    throw new Error('未配置 LLM_KEY');
+  }
+  if (!modelName) {
+    throw new Error('未配置 LLM_MODEL');
+  }
+
+  const url = `${host}/responses`;
+  const input = [];
+  if (system) {
+    input.push({ role: 'system', content: String(system) });
+  }
+  input.push({ role: 'user', content: String(user || '') });
+
+  const body = {
+    model: modelName,
+    input,
+    store: false,
+    text: {
+      format: {
+        type: 'json_object'
+      }
+    }
+  };
+  if (Number(maxOutputTokens) > 0) {
+    body.max_output_tokens = Number(maxOutputTokens);
+  }
+
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${apiKey}`,
+      Accept: 'application/json'
+    },
+    body: JSON.stringify(body)
+  });
+
+  let payload;
+  try {
+    payload = await response.json();
+  } catch (e) {
+    throw new Error(`百炼 Responses 返回非 JSON: HTTP ${response.status}`);
+  }
+
+  if (!response.ok) {
+    const message = payload?.error?.message || payload?.message || payload?.error_msg || `百炼 Responses 调用失败 HTTP ${response.status}`;
+    throw new Error(message);
+  }
+
+  const content = extractResponsesText(payload);
+  const parsed = parseJsonLoose(content);
+  if (!parsed || typeof parsed !== 'object') {
+    throw new Error('百炼 Responses 未返回有效 JSON');
+  }
+  return parsed;
+};
+
 const requestAzureChatJson = async (fastify, { system, user, maxTokens }) => {
   const apiKey = String(fastify.config.AZURE_OPENAI_API_KEY || '').trim();
   const resourceName = String(fastify.config.AZURE_OPENAI_RESOURCE_NAME || '').trim();
@@ -504,6 +600,7 @@ const repairDevelopmentPlanItems = async (fastify, plan, contextHint) => {
 
 module.exports = {
   requestCompletion,
+  requestBailianResponsesJson,
   requestAzureChatJson,
   requestPositionAnalysisFill,
   requestAssessmentProfileFill,

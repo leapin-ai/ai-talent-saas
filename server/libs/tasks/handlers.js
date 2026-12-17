@@ -1,0 +1,62 @@
+/**
+ * @kne/fastify-task 的 task 完成/失败/取消回调表（与 libs/tasks/<type>/ 执行器分离）。
+ * @param {object} fastify
+ * @param {object} options
+ * @param {string} options.name 业务 namespace，默认与宿主一致
+ */
+module.exports = (fastify, { name } = {}) => {
+  const projectName = name || 'project';
+  const projectServices = () => fastify[projectName].services;
+
+  return {
+    'parse-resume': target => {
+      return projectServices().resume.parseTaskRecord(target);
+    },
+    'sync-org': ({ task, result }) => {
+      return fastify.tenant.services.org.syncOrg(result);
+    },
+    'sync-org-send-message': ({ task, result }) => {
+      return result;
+    },
+    // invite-video-asr 只做转写；结果按发起方（task.targetType）在这里分发处理
+    'invite-video-asr': {
+      handler: ({ task, result }) => {
+        const services = projectServices();
+        if (task.targetType === 'talentCollectInvite') {
+          return services.talentCollectInvite.onVideoAsrSuccess({ task, result });
+        }
+        if (task.targetType === 'readiness-stage') {
+          return services.readinessSend.onVideoAsrSuccess({ task, result });
+        }
+        return result;
+      },
+      errorHandler: ({ task, error }) => {
+        const services = projectServices();
+        if (task.targetType === 'talentCollectInvite') {
+          return services.talentCollectInvite.onVideoAsrFailed({ task, error });
+        }
+        if (task.targetType === 'readiness-stage') {
+          return services.readinessSend.onVideoAsrFailed({ task, error });
+        }
+      }
+    },
+    // Readiness：上游服务调用统一走该类型，input={path,params}；结果与错误由 readiness 服务落到阶段数据
+    Readiness: {
+      handler: ({ task, result }) => projectServices().readiness.onTaskSuccess({ task, result }),
+      errorHandler: ({ task, error }) => projectServices().readiness.onTaskFailed({ task, error }),
+      cancelHandler: ({ task }) => projectServices().readiness.onTaskCanceled({ task })
+    },
+    // ReadinessPublish：问卷确认后写入 AI 面试（建题、转数字人、建项目并开启），结果同样落到阶段数据
+    ReadinessPublish: {
+      handler: ({ task, result }) => projectServices().readiness.onTaskSuccess({ task, result }),
+      errorHandler: ({ task, error }) => projectServices().readiness.onTaskFailed({ task, error }),
+      cancelHandler: ({ task }) => projectServices().readiness.onTaskCanceled({ task })
+    },
+    // ReadinessRoleApply：报告完成后写回岗位任务 / outlook / 策略与个人就绪度
+    ReadinessRoleApply: {
+      handler: ({ task, result }) => projectServices().readiness.onTaskSuccess({ task, result }),
+      errorHandler: ({ task, error }) => projectServices().readiness.onTaskFailed({ task, error }),
+      cancelHandler: ({ task }) => projectServices().readiness.onTaskCanceled({ task })
+    }
+  };
+};

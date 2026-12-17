@@ -4,6 +4,15 @@ $divider: #f0eef7;
 $label: #94a3b8;
 $value: #334155;
 
+.tab-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-height: calc(100vh - 240px);
+  padding: 48px 24px;
+}
+
 .panel {
   background: #fff;
   border: 1px solid rgba(15, 23, 42, 0.06);
@@ -55,6 +64,14 @@ $value: #334155;
   }
 }
 
+.section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 12px;
+}
+
 .section-title {
   display: flex;
   align-items: center;
@@ -64,6 +81,10 @@ $value: #334155;
   font-weight: 600;
   line-height: 22px;
   color: #0d4159;
+
+  .section-heading & {
+    margin-bottom: 0;
+  }
 
   &::after {
     content: none;
@@ -135,15 +156,102 @@ $value: #334155;
   height: 20px;
   margin: 0;
   padding: 0 8px;
-  border: 1px solid #cdd4ff;
+  border: 1px solid color-mix(in srgb, var(--primary-color, #4183f0) 30%, #fff);
   border-radius: 999px;
-  background: #f3f5ff;
-  color: #5b6cff;
+  background: var(--primary-color-06, color-mix(in srgb, var(--primary-color, #4183f0) 6%, #fff));
+  color: var(--primary-color, #4183f0);
   font-size: 12px;
   font-weight: 500;
   line-height: 16px;
   white-space: nowrap;
   box-sizing: border-box;
+}
+
+.title-manager {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  margin-left: 4px;
+  padding-left: 12px;
+  border-left: 1px solid rgba(20, 16, 60, 0.08);
+}
+
+/* 移动端：徽标与经理从标题栏挪到内容第一行 */
+.title-meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  min-width: 0;
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--primary-color, #4183f0) 14%, #fff);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--primary-color, #4183f0) 5%, #fff);
+  box-sizing: border-box;
+
+  // 底色已是主题浅色，徽标改白底才分得开
+  .badge {
+    background: #fff;
+  }
+
+  // 徽标在左、经理在右，不再需要标题栏里的竖线分隔
+  .title-manager {
+    margin-left: 0;
+    padding-left: 0;
+    border-left: 0;
+  }
+}
+
+.title-manager-label {
+  flex: 0 0 auto;
+  color: #94a3b8;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 20px;
+  white-space: nowrap;
+}
+
+.title-manager-name {
+  min-width: 0;
+  overflow: hidden;
+  color: #334155;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.title-manager-empty {
+  color: #94a3b8;
+  font-size: 13px;
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.title-manager-status {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+.title-manager-done {
+  background: color-mix(in srgb, var(--primary-color, #4183f0) 10%, #fff);
+  color: var(--primary-color, #4183f0);
+}
+
+.title-manager-pending {
+  background: #f1f5f9;
+  color: #64748b;
 }
 
 .meta-grid {

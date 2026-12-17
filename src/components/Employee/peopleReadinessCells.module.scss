@@ -1,0 +1,151 @@
+.person {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.person-avatar {
+  flex: 0 0 32px;
+}
+
+.person-text {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.person-name-link {
+  display: block;
+  max-width: 100%;
+  padding: 0;
+  overflow: hidden;
+  border: none;
+  background: none;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+  color: var(--primary-color, #4183f0);
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}
+
+.person-sub {
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 16px;
+  color: #94a3b8;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.initials {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  flex: 0 0 32px;
+  border-radius: 999px;
+  background: #eef2ff;
+  color: #4654d9;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.completion {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #334155;
+}
+
+.readiness {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+}
+
+.readiness-track {
+  flex: 1;
+  height: 6px;
+  border-radius: 999px;
+  background: #e2e8f0;
+  overflow: hidden;
+}
+
+.readiness-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--primary-color, #4183f0);
+}
+
+.readiness-value {
+  flex: 0 0 auto;
+  min-width: 36px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #334155;
+  text-align: right;
+}
+
+.readiness-empty {
+  color: #94a3b8;
+  font-size: 12px;
+}
+
+.progress {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+.progress-ready {
+  color: #1e3a8a;
+  background: #dbeafe;
+}
+
+.progress-updating {
+  color: #1d4ed8;
+  background: #eff6ff;
+}
+
+.progress-in-progress {
+  color: #1d4ed8;
+  background: #dbeafe;
+}
+
+.progress-submitted {
+  color: #166534;
+  background: #dcfce7;
+}
+
+.progress-updated {
+  color: #0f766e;
+  background: #ccfbf1;
+}
+
+.progress-not-started {
+  color: #475569;
+  background: #f1f5f9;
+}

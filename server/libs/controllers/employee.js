@@ -28,6 +28,16 @@ module.exports = fp(async (fastify, options) => {
             currentPage: {
               type: 'number',
               default: 1
+            },
+            sort: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: {
+                  name: { type: 'string', enum: ['readiness', 'profileCompletion', 'readinessUpdatedAt'] },
+                  sort: { type: 'string', enum: ['ASC', 'DESC'] }
+                }
+              }
             }
           }
         }
@@ -35,6 +45,56 @@ module.exports = fp(async (fastify, options) => {
     },
     async request => {
       return services.employee.list(request.tenantUserInfo, request.query);
+    }
+  );
+
+  fastify.get(
+    `${options.prefix}/tenant/employee/select-people`,
+    {
+      onRequest: [authenticate.user, tenantAuthenticate.tenantUser],
+      schema: {
+        'x-mcp-scenarios': ['员工档案'],
+        summary: '组织选雇员（与邀请同源，含未分配部门）',
+        query: {
+          type: 'object',
+          properties: {
+            filter: {
+              type: 'object',
+              default: {}
+            },
+            perPage: {
+              type: 'number',
+              default: 20
+            },
+            currentPage: {
+              type: 'number',
+              default: 1
+            }
+          }
+        }
+      }
+    },
+    async request => {
+      return services.employee.selectPeople(request.tenantUserInfo, request.query);
+    }
+  );
+
+  fastify.get(
+    `${options.prefix}/tenant/employee/workforce-people-summary`,
+    {
+      onRequest: [authenticate.user, tenantAuthenticate.tenantUser],
+      schema: {
+        summary: '人员就绪度：对齐构成与评估进度汇总',
+        query: {
+          type: 'object',
+          properties: {
+            readinessPublished: { type: 'string', description: '传 1 时只统计评估已完成的岗位上的人员，不看职位 status' }
+          }
+        }
+      }
+    },
+    async request => {
+      return services.workforce.workforcePeopleSummary(request.tenantUserInfo, request.query);
     }
   );
 
@@ -170,6 +230,7 @@ module.exports = fp(async (fastify, options) => {
     {
       onRequest: [authenticate.user, tenantAuthenticate.tenantUser],
       schema: {
+        tags: ['readiness'],
         summary: '未来任务就绪纠错反馈（It does not look right）',
         body: {
           type: 'object',
@@ -199,6 +260,7 @@ module.exports = fp(async (fastify, options) => {
     {
       onRequest: [authenticate.user, authenticate.admin],
       schema: {
+        tags: ['readiness'],
         summary: '平台管理-纠错反馈列表',
         query: {
           type: 'object',
@@ -223,6 +285,7 @@ module.exports = fp(async (fastify, options) => {
     {
       onRequest: [authenticate.user, authenticate.admin],
       schema: {
+        tags: ['readiness'],
         summary: '平台管理-纠错反馈详情',
         query: {
           type: 'object',
@@ -245,6 +308,7 @@ module.exports = fp(async (fastify, options) => {
     {
       onRequest: [authenticate.user, authenticate.admin],
       schema: {
+        tags: ['readiness'],
         summary: '平台管理-处理纠错反馈',
         body: {
           type: 'object',
@@ -441,6 +505,101 @@ module.exports = fp(async (fastify, options) => {
     }
   );
 
+  fastify.get(
+    `${options.prefix}/tenant/employee/import-template`,
+    {
+      onRequest: [authenticate.user, tenantAuthenticate.tenantUser],
+      schema: {
+        'x-mcp-scenarios': ['员工档案'],
+        summary: '下载员工 Excel 导入模板',
+        query: {
+          type: 'object',
+          properties: {
+            locale: {
+              type: 'string'
+            }
+          }
+        }
+      }
+    },
+    async request => {
+      return services.employee.importTemplate(request.query || {});
+    }
+  );
+
+  fastify.post(
+    `${options.prefix}/tenant/employee/import-preview`,
+    {
+      onRequest: [authenticate.user, tenantAuthenticate.tenantUser],
+      schema: {
+        'x-mcp-scenarios': ['员工档案'],
+        summary: '解析员工 Excel 并预览',
+        body: {
+          type: 'object',
+          properties: {
+            file: {
+              type: 'object',
+              properties: {
+                contentBase64: { type: 'string' },
+                filename: { type: 'string' }
+              },
+              required: ['contentBase64']
+            }
+          },
+          required: ['file']
+        }
+      }
+    },
+    async request => {
+      return services.employee.importPreview(request.tenantUserInfo, request.body);
+    }
+  );
+
+  fastify.post(
+    `${options.prefix}/tenant/employee/import-batch`,
+    {
+      onRequest: [authenticate.user, tenantAuthenticate.tenantUser],
+      schema: {
+        'x-mcp-scenarios': ['员工档案'],
+        summary: '批量导入员工',
+        body: {
+          type: 'object',
+          properties: {
+            rows: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: {
+                  rowNumber: { type: 'integer' },
+                  name: { type: 'string' },
+                  nameEn: { type: 'string' },
+                  email: { type: 'string' },
+                  phone: { type: 'string' },
+                  gender: { type: 'string' },
+                  status: { type: 'string' },
+                  department: { type: 'string' },
+                  position: { type: 'string' },
+                  hireDate: { type: ['string', 'null'] },
+                  tenantOrgIds: {
+                    type: 'array',
+                    items: { type: 'string' }
+                  },
+                  positionId: { type: ['string', 'null'] },
+                  warning: { type: ['string', 'null'] },
+                  error: { type: ['string', 'null'] }
+                }
+              }
+            }
+          },
+          required: ['rows']
+        }
+      }
+    },
+    async request => {
+      return services.employee.importBatch(request.tenantUserInfo, request.body);
+    }
+  );
+
   fastify.post(
     `${options.prefix}/tenant/employee/save`,
     {
@@ -607,6 +766,60 @@ module.exports = fp(async (fastify, options) => {
     },
     async request => {
       return services.employee.unlinkTenantUser(request.tenantUserInfo, request.body);
+    }
+  );
+
+  fastify.post(
+    `${options.prefix}/tenant/employee/auto-link-by-contact`,
+    {
+      onRequest: [authenticate.user, tenantAuthenticate.tenantUser],
+      schema: {
+        'x-mcp-scenarios': ['员工档案'],
+        summary: '按姓名+联系方式批量关联/可选建档员工',
+        body: {
+          type: 'object',
+          properties: {
+            createIfMissing: {
+              type: 'boolean',
+              default: false
+            },
+            tenantUserIds: {
+              type: 'array',
+              items: { type: 'string' }
+            }
+          }
+        }
+      }
+    },
+    async request => {
+      const createIfMissing = !!request.body?.createIfMissing;
+      const tenantUserIds = request.body?.tenantUserIds;
+      return services.employee.autoLinkByContactAndName(request.tenantUserInfo, { createIfMissing, tenantUserIds });
+    }
+  );
+
+  fastify.post(
+    `${options.prefix}/tenant/employee/reconcile-from-users`,
+    {
+      onRequest: [authenticate.user, tenantAuthenticate.tenantUser],
+      schema: {
+        'x-mcp-scenarios': ['员工档案'],
+        summary: '立即按租户用户同步员工档案（与 onChange reconcile 同逻辑；可传 tenantUserIds 只同步选中）',
+        body: {
+          type: 'object',
+          properties: {
+            tenantUserIds: {
+              type: 'array',
+              items: { type: 'string' }
+            }
+          }
+        }
+      }
+    },
+    async request => {
+      return services.employee.reconcileEmployeesForTenant(request.tenantUserInfo.tenantId, {
+        tenantUserIds: request.body?.tenantUserIds
+      });
     }
   );
 

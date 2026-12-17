@@ -1,0 +1,513 @@
+/* Ported from leapin-ui-drafts position-detail.css — skill flow（壳层走 CARD_THEME.section） */
+.pd-skill-flow-card[data-card-theme] [data-slot='header'] {
+  margin-bottom: 4px;
+}
+
+.pd-skill-flow-card {
+  --fw-panel-pad: 20px;
+  --fw-section-gap: 16px;
+  --color-primary: var(--primary-color, #4183f0);
+  --color-primary-soft: color-mix(in srgb, var(--color-primary) 12%, #fff);
+  --color-border: #e5e7eb;
+  --color-heading: #161431;
+  --color-muted: #6b7280;
+  --text-sm: 13px;
+  --text-xs: 12px;
+  --progress-unassessed-bg: #eef2f7;
+  /* 与左侧列标题块同高，让详情边框顶对齐首张 skill card */
+  --pd-skill-flow-canvas-pad-y: 4px;
+  --pd-skill-flow-col-title-size: 11px;
+  --pd-skill-flow-col-title-lh: 1.2;
+  --pd-skill-flow-col-title-gap: 12px;
+  --pd-skill-flow-detail-offset: calc(
+    var(--pd-skill-flow-canvas-pad-y) + (var(--pd-skill-flow-col-title-size) * var(--pd-skill-flow-col-title-lh)) +
+      var(--pd-skill-flow-col-title-gap)
+  );
+  /* SkillReadiness：antd colors 四色，圆点 / 文案 / 分段共用 */
+  --pd-readiness-not-yet: var(--ant-orange-6, var(--ant-color-warning, #fa8c16));
+  --pd-readiness-emerging: var(--ant-gold-6, #faad14);
+  --pd-readiness-developing: var(--ant-color-primary, var(--color-primary));
+  --pd-readiness-ready: var(--ant-color-success, var(--ant-green-6, #52c41a));
+  width: 100%;
+  min-width: 0;
+}
+
+.pd-skill-flow-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+.pd-skill-flow-dot.is-not_yet {
+  background: var(--pd-readiness-not-yet);
+}
+
+.pd-skill-flow-dot.is-emerging {
+  background: var(--pd-readiness-emerging);
+}
+
+.pd-skill-flow-dot.is-developing {
+  background: var(--pd-readiness-developing);
+}
+
+.pd-skill-flow-dot.is-ready {
+  background: var(--pd-readiness-ready);
+}
+
+.pd-skill-flow-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1.7fr) minmax(260px, 0.78fr);
+  gap: 18px;
+  align-items: stretch;
+}
+
+.pd-skill-flow-canvas {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 88px;
+  min-height: 320px;
+  padding: var(--pd-skill-flow-canvas-pad-y) 0;
+}
+
+.pd-skill-flow-ribbons {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  overflow: visible;
+}
+
+/*
+ * 选中时层叠（列不加 z-index，否则会困住子项，高亮线钻不到卡片之间）：
+ * 淡线 0 < 未选中卡片 1 < 高亮线 2 < 选中卡片 3
+ */
+.pd-skill-flow-ribbons.is-idle {
+  z-index: 0;
+}
+
+.pd-skill-flow-ribbons.is-active-layer {
+  z-index: 2;
+}
+
+.pd-skill-flow-col {
+  position: relative;
+  z-index: auto;
+}
+
+.pd-skill-flow-ribbon {
+  fill: color-mix(in srgb, var(--color-primary, var(--primary-color, #4183f0)) 16%, transparent);
+  stroke: none;
+  opacity: 1;
+}
+
+.pd-skill-flow-ribbon.is-dim {
+  fill: color-mix(in srgb, var(--color-primary, var(--primary-color, #4183f0)) 5%, transparent);
+}
+
+.pd-skill-flow-ribbon.is-active {
+  fill: color-mix(in srgb, var(--color-primary, var(--primary-color, #4183f0)) 42%, transparent);
+}
+
+.pd-skill-flow-ribbon-labels {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.pd-skill-flow-ribbon-kind {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--color-border);
+  background: #fff;
+  color: var(--color-muted);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  line-height: 1.2;
+  white-space: nowrap;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+}
+
+.pd-skill-flow-ribbon-kind.is-new {
+  color: var(--color-primary);
+  border-color: color-mix(in srgb, var(--color-primary) 35%, var(--color-border));
+  background: color-mix(in srgb, var(--color-primary-soft) 80%, #fff);
+}
+
+.pd-skill-flow-ribbon-kind.is-evolves {
+  color: var(--color-heading);
+}
+
+.pd-skill-flow-ribbon-kind.is-active {
+  color: var(--color-primary);
+  border-color: color-mix(in srgb, var(--color-primary) 45%, var(--color-border));
+  background: #fff;
+}
+
+.pd-skill-flow-ribbon-kind.is-dim {
+  opacity: 0.35;
+}
+
+.pd-skill-flow-today-list > li,
+.pd-skill-flow-future-list > li {
+  position: relative;
+  z-index: 1;
+}
+
+.pd-skill-flow-today-list > li.is-raised,
+.pd-skill-flow-future-list > li.is-raised {
+  z-index: 3;
+}
+
+.pd-skill-flow-col-title {
+  margin: 0 0 var(--pd-skill-flow-col-title-gap);
+  font-size: var(--pd-skill-flow-col-title-size);
+  line-height: var(--pd-skill-flow-col-title-lh);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-muted);
+  font-weight: 600;
+}
+
+.pd-skill-flow-today-list,
+.pd-skill-flow-future-list,
+.pd-skill-flow-grows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pd-skill-flow-today-pill,
+.pd-skill-flow-future-card {
+  position: relative;
+  width: 100%;
+  text-align: left;
+  border: 1px solid var(--color-border);
+  background: #fff;
+  color: var(--color-heading);
+  border-radius: 12px;
+  cursor: pointer;
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--color-heading) 4%, transparent);
+}
+
+.pd-skill-flow-today-pill {
+  padding: 10px 12px;
+  font-size: var(--text-sm);
+  line-height: 1.35;
+  font-weight: 500;
+}
+
+.pd-skill-flow-today-pill:hover:not(.is-active) {
+  border-color: color-mix(in srgb, var(--color-primary) 28%, var(--color-border));
+}
+
+.pd-skill-flow-today-pill.is-active {
+  border-color: color-mix(in srgb, var(--color-primary) 45%, #fff);
+  background: #eef4ff;
+  color: var(--color-primary);
+  box-shadow: none;
+}
+
+.pd-skill-flow-future-card {
+  padding: 12px 14px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.pd-skill-flow-future-card:hover:not(.is-active) {
+  border-color: color-mix(in srgb, var(--color-primary) 28%, var(--color-border));
+}
+
+.pd-skill-flow-future-card.is-related:not(.is-active) {
+  border-color: color-mix(in srgb, var(--color-primary) 45%, #fff);
+  background: #eef4ff;
+  color: var(--color-primary);
+  box-shadow: none;
+}
+
+.pd-skill-flow-future-card.is-active {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+  color: #fff;
+  box-shadow: 0 8px 20px color-mix(in srgb, var(--color-primary) 28%, transparent);
+}
+
+.pd-skill-flow-future-name {
+  font-size: var(--text-sm);
+  font-weight: 650;
+  line-height: 1.35;
+}
+
+.pd-skill-flow-future-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--color-muted);
+}
+
+.pd-skill-flow-future-card.is-active .pd-skill-flow-future-meta {
+  color: color-mix(in srgb, #fff 82%, transparent);
+}
+
+.pd-skill-flow-future-card.is-active .pd-skill-flow-dot {
+  box-shadow: 0 0 0 2px color-mix(in srgb, #fff 35%, transparent);
+}
+
+.pd-skill-flow-detail {
+  border: 1px solid var(--color-border);
+  border-radius: 16px;
+  padding: 0;
+  background: #fff;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
+  min-height: 0;
+  margin-top: var(--pd-skill-flow-detail-offset);
+  box-sizing: border-box;
+}
+
+.pd-skill-flow-detail-inner {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-height: 0;
+  flex: 1;
+  overflow: hidden;
+}
+
+.pd-skill-flow-detail-main {
+  flex: 1 1 auto;
+  min-height: 0;
+  /* 内容超出时纵向滚动；滚动条贴详情卡右边内侧，CTA 不进滚动区 */
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 18px 18px 12px;
+  box-sizing: border-box;
+}
+
+.pd-skill-flow-detail-kicker {
+  margin: 0;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-primary);
+  font-weight: 650;
+}
+
+.pd-skill-flow-detail-title {
+  margin: 6px 0 12px;
+  font-size: 1.35rem;
+  line-height: 1.25;
+  color: var(--color-heading);
+  font-weight: 700;
+}
+
+.pd-skill-flow-chips {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+
+.pd-skill-flow-chip {
+  border-radius: 999px;
+  border: 0;
+  padding: 4px 10px;
+  font-size: 11px;
+  font-weight: 600;
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+}
+
+.pd-skill-flow-chip.is-evolves,
+.pd-skill-flow-chip.is-new {
+  background: color-mix(in srgb, var(--color-primary) 16%, #fff);
+}
+
+.pd-skill-flow-block h4 {
+  margin: 0 0 8px;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--color-muted);
+  font-weight: 650;
+}
+
+.pd-skill-flow-block-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 8px;
+}
+
+.pd-skill-flow-block-head h4 {
+  margin: 0;
+}
+
+.pd-skill-flow-block {
+  margin-bottom: 16px;
+}
+
+.pd-skill-flow-grows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pd-skill-flow-grows li {
+  display: block;
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--progress-unassessed-bg) 88%, #fff);
+  font-size: var(--text-xs);
+  color: var(--color-heading);
+}
+
+.pd-skill-flow-readiness-label {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 650;
+  color: var(--pd-readiness-developing);
+  white-space: nowrap;
+}
+
+.pd-skill-flow-readiness-label.is-not_yet {
+  color: var(--pd-readiness-not-yet);
+}
+
+.pd-skill-flow-readiness-label.is-emerging {
+  color: var(--pd-readiness-emerging);
+}
+
+.pd-skill-flow-readiness-label.is-developing {
+  color: var(--pd-readiness-developing);
+}
+
+.pd-skill-flow-readiness-label.is-ready {
+  color: var(--pd-readiness-ready);
+}
+
+.pd-skill-flow-readiness {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+  height: 8px;
+}
+
+.pd-skill-flow-readiness-seg {
+  border-radius: 999px;
+  opacity: 0.22;
+  background: var(--color-border);
+}
+
+.pd-skill-flow-readiness-seg.is-current {
+  opacity: 1;
+}
+
+.pd-skill-flow-readiness-seg.is-not_yet.is-current {
+  background: var(--pd-readiness-not-yet);
+}
+
+.pd-skill-flow-readiness-seg.is-emerging.is-current {
+  background: var(--pd-readiness-emerging);
+}
+
+.pd-skill-flow-readiness-seg.is-developing.is-current {
+  background: var(--pd-readiness-developing);
+}
+
+.pd-skill-flow-readiness-seg.is-ready.is-current {
+  background: var(--pd-readiness-ready);
+}
+
+.pd-skill-flow-coaching {
+  border-radius: 12px;
+  padding: 12px 12px 10px;
+  background: color-mix(in srgb, var(--color-primary-soft) 72%, #fff);
+}
+
+.pd-skill-flow-coaching h4 {
+  margin: 0 0 6px;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--color-muted);
+  font-weight: 650;
+}
+
+.pd-skill-flow-coaching p {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  color: var(--color-heading);
+}
+
+.pd-skill-flow-detail-empty {
+  margin: 28px 18px;
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+  line-height: 1.45;
+}
+
+.pd-skill-flow-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: calc(100% - 24px);
+  margin: auto 12px 12px;
+  border: 1px solid color-mix(in srgb, var(--color-primary) 28%, #fff);
+  border-radius: 10px;
+  padding: 12px 14px;
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+  box-sizing: border-box;
+}
+
+.pd-skill-flow-cta:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--color-primary-soft) 70%, var(--color-primary) 12%);
+}
+
+.pd-skill-flow-cta:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.pd-skill-flow-cta-arrow {
+  flex: 0 0 auto;
+  font-weight: 700;
+  line-height: 1;
+}
+
+@media (max-width: 960px) {
+  .pd-skill-flow-body {
+    grid-template-columns: 1fr;
+  }
+  .pd-skill-flow-canvas {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 48px;
+  }
+}

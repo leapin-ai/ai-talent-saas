@@ -26,9 +26,10 @@ export const resolveCapacityCode = value => {
 };
 
 export const CapacityLabel = createWithRemoteLoader({
-  modules: ['components-core:Common@FunctionEnum']
+  modules: ['components-core:FormInfo@fields.FunctionSelect']
 })(({ remoteModules, value }) => {
-  const [FunctionEnum] = remoteModules;
+  const [FunctionSelect] = remoteModules;
+  const FunctionEnum = FunctionSelect?.Enum;
   const code = resolveCapacityCode(value);
   if (!code) {
     return '-';
@@ -90,13 +91,16 @@ const PositionInfoPanel = withLocale(({ data, extra = null }) => {
     .filter(Boolean);
 
   return (
-    <DetailPanel className={style['position-info']} extra={extra}>
+    <DetailPanel className={style['position-info']}>
       <div className={style.sections}>
         <section className={style.section}>
-          <h3 className={`${style['section-title']} ${style['section-title-overview']}`}>
-            <img className={style['section-icon']} src={iconRoleOverview} alt="" />
-            {formatMessage({ id: 'position.roleOverview' })}
-          </h3>
+          <div className={style['section-heading']}>
+            <h3 className={`${style['section-title']} ${style['section-title-overview']}`}>
+              <img className={style['section-icon']} src={iconRoleOverview} alt="" />
+              {formatMessage({ id: 'position.roleOverview' })}
+            </h3>
+            {extra}
+          </div>
           <MetaGrid
             items={[
               { label: formatMessage({ id: 'position.name' }), value: text(data?.name) },

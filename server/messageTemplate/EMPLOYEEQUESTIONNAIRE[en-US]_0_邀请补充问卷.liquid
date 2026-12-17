@@ -1,0 +1,24 @@
+<!-- subject -->
+{% if subject != blank %}{{ subject }}{% else %}{{ subjectText }}{% endif %}
+<!-- variables -->
+[{"name":"themeColor","label":"Theme color","example":"#4183F0"},{"name":"subject","label":"Subject","example":"LeapIn | Survey: Follow-up"},{"name":"name","label":"Recipient name","example":"Alex"},{"name":"projectName","label":"Survey name","example":"Follow-up Survey"},{"name":"orgName","label":"Organization","example":"LeapIn"},{"name":"inviteUrl","label":"Invite URL","example":"https://example.com/survey?code=demo"},{"name":"deadlineText","label":"Deadline","example":"2026-12-31 18:00"},{"name":"contactEmail","label":"Contact email","example":"support@example.com"},{"name":"teamDisplay","label":"Sign-off","example":"LeapIn Project Team"}]
+<!-- html -->
+<div style="background-color:#f4f6fb;font-family:Arial,'PingFang SC','Microsoft YaHei',sans-serif;padding:24px 0;"><div style="background-color:#ffffff;border-radius:12px;margin:0 auto;max-width:600px;overflow:hidden;"><div style="background-color:{{themeColor}};color:#ffffff;font-size:22px;font-weight:bold;padding:24px;text-align:center;">{{ projectName }}</div><div style="color:#14142b;font-size:14px;line-height:1.8;padding:28px;"><p>Dear {{ name }},</p><p>As part of the {{ orgName }} Workforce Readiness program, we invite you to complete the survey "{{ projectName }}".</p><p>Your answers will help complete your talent profile and role readiness analysis.</p><p>Please complete it{% if deadlineText != blank %} by {{ deadlineText }}{% endif %}.</p><div style="margin:24px 0;text-align:center;"><div style="background-color:{{themeColor}};border-radius:24px;display:inline-block;padding:12px 32px;"><a href="{{ inviteUrl }}" style="color:#ffffff;text-decoration:none;"><span style="color:#ffffff;text-decoration:none;">Start Survey</span></a></div></div><p><span style="color:#5c5f73;">If the button does not work, copy this link into your browser:</span></p><div style="background-color:#f7f8fc;border-radius:8px;margin:16px 0;color:{{themeColor}};font-size:16px;padding:14px 16px;text-align:center;word-break:break-all;">{{ inviteUrl }}</div><p>{% if contactEmail != blank %}If you have any questions, please contact {{ contactEmail }}.{% endif %}</p><p>Thank you for your participation.</p><p>{{ teamDisplay }}</p></div><div style="color:#999999;font-size:12px;padding:12px;text-align:center;">© LeapIn. All rights reserved.</div></div></div>
+<!-- signature -->
+LeapIn
+<!-- text -->
+Dear {{ name }},
+
+As part of the {{ orgName }} Workforce Readiness program, we invite you to complete the survey "{{ projectName }}".
+
+Your answers will help complete your talent profile and role readiness analysis.
+
+Please complete it{% if deadlineText != blank %} by {{ deadlineText }}{% endif %}.
+
+Start: {{ inviteUrl }}
+{% if contactEmail != blank %}
+If you have any questions, please contact {{ contactEmail }}.
+{% endif %}
+Thank you for your participation.
+
+{{ teamDisplay }}

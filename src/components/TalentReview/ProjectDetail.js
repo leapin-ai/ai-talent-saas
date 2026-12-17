@@ -1,7 +1,6 @@
-import { useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
-import { App, Button, Flex, Spin, Tabs, Tooltip } from 'antd';
-import { EditOutlined, MailOutlined, StopOutlined } from '@ant-design/icons';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { App, Button, Flex, Tabs, Tooltip } from 'antd';
+import { EditOutlined, FileTextOutlined, StopOutlined, UserAddOutlined } from '@ant-design/icons';
 import { createWithRemoteLoader } from '@kne/remote-loader';
 import { useIntl } from '@kne/react-intl';
 import Fetch from '@kne/react-fetch';
@@ -14,10 +13,20 @@ import InfoFields from './InfoFields';
 import StepAssessment from './ProjectCreate/StepAssessment';
 import { getDimensionList, getProjectStatus } from './constants';
 import { DimensionInfo, ObjectInfo } from './ProjectReadonly';
+import { ParticipantsPanel, isProjectNotEnded } from './Participants';
 import { useApiAction } from './useApiAction';
+import PageSpin from '../../commons/PageSpin';
 import style from './style.module.scss';
 
+const DETAIL_TABS = ['info', 'object', 'dimension', 'assessment', 'participants'];
+const DEFAULT_DETAIL_TAB = 'info';
+
 const toPercent = value => Math.round(Number(value || 0) * 100);
+
+const tabFromSearch = searchParams => {
+  const raw = searchParams.get('tab');
+  return DETAIL_TABS.includes(raw) ? raw : DEFAULT_DETAIL_TAB;
+};
 
 const InfoReadonly = createWithRemoteLoader({
   modules: ['components-core:FormInfo@Form']
@@ -29,26 +38,43 @@ const InfoReadonly = createWithRemoteLoader({
       data={{
         name: project.name,
         period: project.startTime && project.endTime ? [dayjs(project.startTime), dayjs(project.endTime)] : undefined,
+        reviewPeriod:
+          setting.options?.reviewPeriod?.startTime && setting.options?.reviewPeriod?.endTime
+            ? [dayjs(setting.options.reviewPeriod.startTime), dayjs(setting.options.reviewPeriod.endTime)]
+            : undefined,
         language: project.language,
-        owner: setting.owner ? { value: setting.owner.id, label: setting.owner.name } : undefined,
+        owner: setting.owner ? { id: setting.owner.id, name: setting.owner.name } : undefined,
         description: project.description
       }}
     >
-      <InfoFields disabled ownerOptions={setting.owner ? [{ value: setting.owner.id, label: setting.owner.name }] : []} />
+      <InfoFields disabled />
     </Form>
   );
 });
 
-const Detail = ({ project, baseUrl, reload, usePreset, canInvite, canEdit }) => {
+const Detail = ({ project, baseUrl, reload, usePreset, canInvite, canEdit, canViewPosition }) => {
   const { formatMessage, locale } = useIntl();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { modal } = App.useApp();
   const [run, loading] = useApiAction(usePreset);
   const { apis } = usePreset();
-  const [tab, setTab] = useState('info');
+  const tab = tabFromSearch(searchParams);
   const setting = project.setting || {};
   const status = getProjectStatus(project);
   const nineSquareGrid = setting.nineSquareGrid || {};
+
+  const setTab = nextTab => {
+    const key = DETAIL_TABS.includes(nextTab) ? nextTab : DEFAULT_DETAIL_TAB;
+    const next = new URLSearchParams(searchParams);
+    if (key === DEFAULT_DETAIL_TAB) {
+      next.delete('tab');
+    } else {
+      next.set('tab', key);
+    }
+    // 同页 Tab 切换用 replace，避免返回键只在 Tab 间打转
+    setSearchParams(next, { replace: true });
+  };
 
   const endReview = () =>
     modal.confirm({
@@ -59,6 +85,49 @@ const Detail = ({ project, baseUrl, reload, usePreset, canInvite, canEdit }) => 
       }
     });
 
+  const startReview = async () => {
+    const result = await run(apis.talentSaas.tenant.talentReview.projectStatus, { id: project.id, status: 'open' }, formatMessage({ id: 'startReviewSuccess' }));
+    result && reload();
+  };
+
+  // 多操作走 Page buttonProps（通用方案）：主操作露在前，「更多」在右侧；勿用 extra 自拼 ButtonGroup
+  const showStart = canEdit && status === 'draft';
+  const showInvite = canInvite && isProjectNotEnded(project);
+  const buttonProps = {
+    showLength: (showStart ? 1 : 0) + (showInvite ? 1 : 0),
+    list: [
+      showStart
+        ? {
+            type: 'primary',
+            children: formatMessage({ id: 'startReview' }),
+            loading,
+            onClick: startReview
+          }
+        : null,
+      showInvite
+        ? {
+            type: 'primary',
+            children: formatMessage({ id: 'addParticipant' }),
+            icon: <UserAddOutlined />,
+            onClick: () => navigate(`${baseUrl}/projects/${project.id}/invite`)
+          }
+        : null,
+      {
+        children: formatMessage({ id: 'viewReport' }),
+        icon: <FileTextOutlined />,
+        onClick: () => navigate(`${baseUrl}/projects/${project.id}/report`)
+      },
+      project.status === 'open'
+        ? {
+            children: formatMessage({ id: 'endReview' }),
+            icon: <StopOutlined />,
+            loading,
+            onClick: endReview
+          }
+        : null
+    ].filter(Boolean)
+  };
+
   return (
     <Page
       title={
@@ -68,20 +137,7 @@ const Detail = ({ project, baseUrl, reload, usePreset, canInvite, canEdit }) => 
         </Flex>
       }
       back
-      extra={
-        <Flex gap={8}>
-          {project.status === 'open' ? (
-            <Button icon={<StopOutlined />} loading={loading} onClick={endReview}>
-              {formatMessage({ id: 'endReview' })}
-            </Button>
-          ) : null}
-          {canInvite && project.status === 'open' ? (
-            <Button type="primary" icon={<MailOutlined />} onClick={() => navigate(`${baseUrl}/projects/${project.id}/invite`)}>
-              {formatMessage({ id: 'sendInvitation' })}
-            </Button>
-          ) : null}
-        </Flex>
-      }
+      buttonProps={buttonProps}
     >
       <div className={style['page']}>
         <Tabs
@@ -90,7 +146,12 @@ const Detail = ({ project, baseUrl, reload, usePreset, canInvite, canEdit }) => 
           tabBarExtraContent={
             canEdit ? (
               <Tooltip title={formatMessage({ id: status === 'draft' ? 'editProject' : 'editOnlyDraft' })}>
-                <Button type="text" icon={<EditOutlined />} disabled={status !== 'draft'} onClick={() => navigate(`${baseUrl}/projects/${project.id}/edit`)} />
+                <Button
+                  type="text"
+                  icon={<EditOutlined />}
+                  disabled={status !== 'draft'}
+                  onClick={() => navigate(`${baseUrl}/projects/${project.id}/edit`, { replace: true })}
+                />
               </Tooltip>
             ) : null
           }
@@ -98,7 +159,8 @@ const Detail = ({ project, baseUrl, reload, usePreset, canInvite, canEdit }) => 
             { key: 'info', label: formatMessage({ id: 'stepReviewInfo' }) },
             { key: 'object', label: formatMessage({ id: 'stepObjectInfo' }) },
             { key: 'dimension', label: formatMessage({ id: 'stepReviewDimension' }) },
-            { key: 'assessment', label: formatMessage({ id: 'stepAssessmentSetting' }) }
+            { key: 'assessment', label: formatMessage({ id: 'stepAssessmentSetting' }) },
+            { key: 'participants', label: formatMessage({ id: 'participants' }) }
           ]}
         />
         {tab === 'info' ? (
@@ -112,7 +174,7 @@ const Detail = ({ project, baseUrl, reload, usePreset, canInvite, canEdit }) => 
           </SectionCard>
         ) : null}
         {tab === 'dimension' ? (
-          <SectionCard title={formatMessage({ id: 'addReviewDimension' })}>
+          <SectionCard>
             <DimensionInfo project={project} />
           </SectionCard>
         ) : null}
@@ -120,7 +182,10 @@ const Detail = ({ project, baseUrl, reload, usePreset, canInvite, canEdit }) => 
           <StepAssessment
             readOnly
             locale={locale}
-            enablePerformance={!!setting.enablePerformance}
+            performance={{
+              enable: setting.enablePerformance !== false,
+              scoreScale: Number(setting.scoreScale) === 5 ? 5 : 100
+            }}
             dimensionTypes={getDimensionList(project).map(item => item.type)}
             value={{
               enableManualScore: !!setting.enableManualScore,
@@ -128,10 +193,14 @@ const Detail = ({ project, baseUrl, reload, usePreset, canInvite, canEdit }) => 
               manual: toPercent(get(setting, 'scoreSourceWeight.manual', 0)),
               superior: toPercent(get(setting, 'manualRoleWeight.superior')),
               peer: toPercent(get(setting, 'manualRoleWeight.peer')),
+              hr: toPercent(get(setting, 'manualRoleWeight.hr'), 0),
               gridType: Number(nineSquareGrid.type) === 4 ? 4 : 9,
               nineSquareGrid
             }}
           />
+        ) : null}
+        {tab === 'participants' ? (
+          <ParticipantsPanel project={project} baseUrl={baseUrl} canInvite={canInvite} canViewPosition={canViewPosition} />
         ) : null}
       </div>
     </Page>
@@ -147,12 +216,24 @@ const ProjectDetail = createWithRemoteLoader({
     const { id } = useParams();
     const canInvite = usePermissionsPass({ request: permissions.talentReviewInvite });
     const canEdit = usePermissionsPass({ request: permissions.talentReviewCreate });
+    const canViewPosition = usePermissionsPass({ request: [...(permissions.positionManagement || []), ...(permissions.marketPosition || [])] });
     return guard(
       <Fetch
         {...apis.talentSaas.tenant.talentReview.projectDetail}
         params={{ id }}
-        loading={<Spin style={{ display: 'block', padding: 80 }} />}
-        render={({ data, refresh }) => <Detail project={data} baseUrl={baseUrl} reload={refresh} usePreset={usePreset} canInvite={canInvite} canEdit={canEdit} />}
+        loading={<PageSpin />}
+        render={({ data, refresh }) => (
+          <Detail
+            project={data}
+            baseUrl={baseUrl}
+            reload={refresh}
+            usePreset={usePreset}
+            canInvite={canInvite}
+            canEdit={canEdit}
+            canViewPosition={canViewPosition}
+            permissions={permissions}
+          />
+        )}
       />
     );
   })

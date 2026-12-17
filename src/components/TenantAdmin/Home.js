@@ -2,7 +2,7 @@ import { useCallback } from 'react';
 import { Page } from '@kne/system-layout';
 import { Empty } from 'antd';
 import { createWithRemoteLoader } from '@kne/remote-loader';
-import TalentProfile from '@components/TalentProfile';
+import TalentProfileWithModules from './TalentProfileWithModules';
 import withLocale from './withLocale';
 import { useIntl } from '@kne/react-intl';
 import { TENANT_ADMIN_PERMISSIONS, TALENT_PROFILE_CARD_PERMISSIONS } from './constants';
@@ -24,7 +24,7 @@ const Home = createWithRemoteLoader({
     return (
       <Permissions request={TENANT_ADMIN_PERMISSIONS.home} type="error">
         <Page title={formatMessage({ id: 'tenantAdmin.myEmployeeProfile' })}>
-          <TalentProfile
+          <TalentProfileWithModules
             self
             readOnly
             baseUrl={baseUrl}

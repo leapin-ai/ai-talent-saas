@@ -1,3 +1,21 @@
+/*
+ * 分区卡标题左侧竖条读 --card-accent。色板算法丢掉 color 覆盖后，
+ * 这个变量被写成 #4183f0，竖条就不跟租户主题色。内联变量要用 !important 才能盖住。
+ * 只改 system-section：banner / panel 是另一套配色。
+ */
+[data-card-theme='system-section'] {
+  --card-accent: var(--primary-color, var(--sl-primary, #4183f0)) !important;
+  --card-accent-deep: var(--primary-color, var(--sl-primary, #4183f0)) !important;
+}
+
+/*
+ * 空 Spin（无嵌套内容）默认贴左；页面级 display:block 时水平居中。
+ * 嵌套 loading（.ant-spin-nested-loading）不改，避免影响按钮/局部 Spin。
+ */
+.ant-spin.ant-spin-spinning:not(.ant-spin-nested-loading) {
+  text-align: center;
+}
+
 body {
   * {
     box-sizing: border-box;
@@ -15,5 +33,79 @@ body {
   .ant-modal-body ._EF-mG:not(.bordered) > .ant-card-head {
     padding-left: 16px;
     padding-right: 16px;
+  }
+}
+
+/*
+ * @kne/search-input + antd 6 Space.Compact：
+ * 1) Input 默认 width:100% 会挤歪右侧按钮
+ * 2) 主题大圆角会把仅图标的 primary 按钮收成离谱圆钮
+ * 输入已防抖，弹层内直接隐藏搜索按钮，只留前缀图标。
+ */
+.select-cascader-content > .ant-space-compact,
+.select-table-search.ant-space-compact,
+.select-list-search.ant-space-compact,
+.select-tree-search.ant-space-compact {
+  width: 100%;
+  display: flex;
+  align-items: stretch;
+  margin-bottom: 8px;
+  padding: 0 4px;
+  box-sizing: border-box;
+
+  > .ant-input-affix-wrapper {
+    flex: 1 1 auto;
+    min-width: 0;
+    width: 100% !important;
+    border-radius: 10px !important;
+  }
+
+  > .ant-btn {
+    display: none !important;
+  }
+}
+
+/*
+ * 职能/行业级联末级：原 Space wrap 把长短文案排成参差网格，改成纵向列表。
+ */
+.select-cascader-content .ant-space.ant-space-horizontal.ant-space-wrap {
+  display: flex !important;
+  flex-direction: column !important;
+  flex-wrap: nowrap !important;
+  align-items: stretch !important;
+  width: 100%;
+  gap: 0 !important;
+  row-gap: 0 !important;
+  column-gap: 0 !important;
+  padding: 4px 0 !important;
+  box-sizing: border-box;
+
+  > .ant-space-item {
+    width: 100%;
+    max-width: 100%;
+  }
+
+  .ant-checkbox-wrapper {
+    display: flex !important;
+    align-items: flex-start;
+    width: 100%;
+    max-width: 100%;
+    margin-inline-end: 0 !important;
+    padding: 8px 12px;
+    box-sizing: border-box;
+    border-radius: 8px;
+    white-space: normal;
+    line-height: 1.45;
+
+    &:hover {
+      background: rgba(0, 0, 0, 0.04);
+    }
+
+    > span:last-child {
+      flex: 1;
+      min-width: 0;
+      white-space: normal;
+      word-break: break-word;
+    }
   }
 }

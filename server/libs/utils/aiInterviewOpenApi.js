@@ -44,11 +44,25 @@ const createSignedHeaders = ({ appId, secretKey }) => {
   };
 };
 
-const throwOpenApiError = message => {
-  const error = new Error(message || 'AI interview open-api request failed');
-  // 不透传 open-api 的业务 code / HTTP status，统一 500 + 错误信息
-  error.statusCode = 500;
-  error.code = 500;
+const formatOpenApiMessage = message => {
+  if (message == null || message === '') {
+    return 'AI interview open-api request failed';
+  }
+  if (typeof message === 'string') {
+    return message;
+  }
+  try {
+    return JSON.stringify(message);
+  } catch (e) {
+    return String(message);
+  }
+};
+
+/** 业务失败用 400，避免 Fastify 在 500 时把 message 藏成 Internal Server Error */
+const throwOpenApiError = (message, { statusCode = 400 } = {}) => {
+  const error = new Error(formatOpenApiMessage(message));
+  error.statusCode = statusCode;
+  error.code = statusCode;
   throw error;
 };
 
@@ -62,7 +76,7 @@ const openApiRequest = async (credentials, pathname, { method = 'GET', body, que
       body: body ? JSON.stringify(body) : undefined
     });
   } catch (e) {
-    throwOpenApiError(e.message || 'AI interview open-api 请求失败');
+    throwOpenApiError(e.message || 'AI interview open-api 请求失败', { statusCode: 500 });
   }
   const text = await response.text();
   let data = {};
@@ -70,7 +84,7 @@ const openApiRequest = async (credentials, pathname, { method = 'GET', body, que
     try {
       data = JSON.parse(text);
     } catch (e) {
-      throwOpenApiError(`AI interview open-api 返回非 JSON（status=${response.status}）requestUrl=${requestUrl} bodyPreview=${text.slice(0, 120)}`);
+      throwOpenApiError(`AI interview open-api 返回非 JSON（status=${response.status}）requestUrl=${requestUrl} bodyPreview=${text.slice(0, 120)}`, { statusCode: 500 });
     }
   }
   if (!response.ok) {

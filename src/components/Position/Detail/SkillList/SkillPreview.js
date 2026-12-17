@@ -65,7 +65,7 @@ const SkillPreview = createWithRemoteLoader({
       </div>
       <div className={style['preview-body']}>
         <SimpleBar style={{ height: '100%' }} autoHide>
-          {body}
+          <div className={style['preview-content']}>{body}</div>
         </SimpleBar>
       </div>
     </div>

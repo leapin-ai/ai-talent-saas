@@ -1,24 +1,28 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Card, Col, Empty, Flex, Row, Spin, Tooltip } from 'antd';
+import classnames from 'classnames';
 import { createWithRemoteLoader } from '@kne/remote-loader';
 import { useIntl } from '@kne/react-intl';
+import { useNavigate } from 'react-router-dom';
+import HintMark from '../../commons/HintMark';
 import withLocale from './withLocale';
+import { formatMixPercent, roundMixPercent } from './aiMixFormat';
 import style from './workforceAiMix.module.scss';
 
 // 未评估只计数，不参与占比
 const ASSESSED_KEYS = ['automated', 'augmented', 'humanLed'];
 const sumAssessed = mix => ASSESSED_KEYS.reduce((sum, key) => sum + (mix?.[key] || 0), 0);
-// @kne/react-box 标准色板：主色 #4F46E5、辅色 #22d3ee、warning #f59e0b
+// 标准色板：主色 #4F46E5、辅色 #22d3ee、warning #f59e0b
 const MIX_COLORS = {
   automated: '#4F46E5',
   augmented: '#22d3ee',
   humanLed: '#f59e0b',
   unassessed: 'rgba(79, 70, 229, 0.1)'
 };
-const STATUS_LIST = ['published', 'draft', 'closed'];
-const DEFAULT_STATUS = ['published'];
+// 与总览一致：按 readiness 评估完成，不按职位 status=published
+const DEFAULT_ASSESSMENT_STATUS = ['completed'];
 
-const toPercent = (count, total) => (total ? Math.round((count / total) * 1000) / 10 : 0);
+const toPercent = (count, total) => (total ? roundMixPercent((count / total) * 100) : 0);
 
 const MixLegend = ({ formatMessage }) => (
   <Flex wrap gap={12} className={style.legend}>
@@ -61,7 +65,7 @@ const Donut = ({ mix, total, formatMessage }) => {
                 top: `calc(50% - ${Math.cos(angle) * DONUT_LABEL_RADIUS}px)`
               }}
             >
-              {toPercent(mix[key], assessed)}%
+              {formatMixPercent(toPercent(mix[key], assessed))}%
             </span>
           );
         })}
@@ -81,9 +85,9 @@ const StackedBar = ({ role, formatMessage }) => (
         return null;
       }
       return (
-        <Tooltip key={key} title={`${formatMessage({ id: `position.aiMix.${key}` })} ${role[key]}（${percent}%）`}>
+        <Tooltip key={key} title={`${formatMessage({ id: `position.aiMix.${key}` })} ${role[key]}（${formatMixPercent(percent)}%）`}>
           <span className={style['stack-seg']} style={{ width: `${percent}%`, background: MIX_COLORS[key] }}>
-            {percent >= 12 ? `${percent}%` : ''}
+            {percent >= 12 ? `${formatMixPercent(percent)}%` : ''}
           </span>
         </Tooltip>
       );
@@ -91,20 +95,48 @@ const StackedBar = ({ role, formatMessage }) => (
   </div>
 );
 
-const WorkforceAiMix = createWithRemoteLoader({
-  modules: ['components-core:Global@usePreset', 'components-core:Common@SuperSelectField', 'components-core:Common@SuperSelectTreeField']
+const TopStrip = ({ mix, taskCount, capacityPercent, roleCount, formatMessage }) => (
+  <Row gutter={[12, 12]} align="stretch" className={style['top-strip']}>
+    <Col xs={24} lg={16} className={style['panel-col']}>
+      <div className={style.stats}>
+        <div className={style.stat}>
+          <div className={style['stat-value']}>{taskCount}</div>
+          <div className={style['stat-label']}>
+            {formatMessage({ id: 'position.aiMix.tasks' })}
+            {mix.unassessed > 0 && <span className={style['stat-hint']}>{formatMessage({ id: 'position.aiMix.unassessedHint' }, { count: mix.unassessed })}</span>}
+          </div>
+        </div>
+        {['automated', 'augmented', 'humanLed'].map(key => (
+          <div className={style.stat} key={key}>
+            <div className={style['stat-value']}>{formatMixPercent(toPercent(mix[key], sumAssessed(mix)))}%</div>
+            <div className={style['stat-label']}>
+              <i className={style['stat-dot']} style={{ background: MIX_COLORS[key] }} />
+              {formatMessage({ id: `position.aiMix.${key}` })}
+            </div>
+          </div>
+        ))}
+      </div>
+    </Col>
+    <Col xs={24} lg={8} className={style['panel-col']}>
+      <div className={style.capacity}>
+        <div className={style['capacity-label']}>{formatMessage({ id: 'position.aiMix.capacity' })}</div>
+        <div className={style['capacity-value']}>{capacityPercent == null ? '-' : formatMessage({ id: 'position.aiMix.capacityValue' }, { percent: capacityPercent })}</div>
+        <div className={style['capacity-hint']}>{formatMessage({ id: 'position.aiMix.capacityHint' }, { count: roleCount || 0 })}</div>
+      </div>
+    </Col>
+  </Row>
+);
+
+/** 纵览页顶部：任务数 + 构成占比 + 释放产能 */
+export const WorkforceAiMixTopStrip = createWithRemoteLoader({
+  modules: ['components-core:Global@usePreset']
 })(
   withLocale(({ remoteModules, apis }) => {
-    const [usePreset, SuperSelectField, SuperSelectTreeField] = remoteModules;
+    const [usePreset] = remoteModules;
     const { ajax } = usePreset();
     const { formatMessage } = useIntl();
-    const [orgValue, setOrgValue] = useState([]);
-    const [status, setStatus] = useState(DEFAULT_STATUS);
-    const isDefaultStatus = status.length === 1 && status[0] === DEFAULT_STATUS[0];
     const [data, setData] = useState(null);
     const [loading, setLoading] = useState(false);
-    const orgIds = useMemo(() => orgValue.map(item => item.id), [orgValue]);
-    const statusOptions = useMemo(() => STATUS_LIST.map(value => ({ value, label: formatMessage({ id: `positionStatus.${value}` }) })), [formatMessage]);
 
     useEffect(() => {
       if (!apis?.workforceAiMix) {
@@ -115,8 +147,8 @@ const WorkforceAiMix = createWithRemoteLoader({
       ajax(
         Object.assign({}, apis.workforceAiMix, {
           params: {
-            tenantOrgIds: orgIds.join(','),
-            status: status.join(',')
+            tenantOrgIds: '',
+            assessmentStatus: DEFAULT_ASSESSMENT_STATUS.join(',')
           }
         })
       )
@@ -134,11 +166,77 @@ const WorkforceAiMix = createWithRemoteLoader({
       return () => {
         cancelled = true;
       };
-    }, [ajax, apis?.workforceAiMix, orgIds, status]);
+    }, [ajax, apis?.workforceAiMix]);
 
-    const roles = useMemo(() => (data?.roles || []).filter(item => item.total > 0).sort((a, b) => b.total - a.total), [data]);
-    const capacityRoles = useMemo(() => (data?.roles || []).filter(item => item.aiEfficiencyGain != null).sort((a, b) => b.aiEfficiencyGain - a.aiEfficiencyGain), [data]);
-    const maxGain = capacityRoles[0]?.aiEfficiencyGain || 0;
+    if (!apis?.workforceAiMix) {
+      return null;
+    }
+
+    const mix = data?.mix || { automated: 0, augmented: 0, humanLed: 0, unassessed: 0 };
+    return (
+      <Spin spinning={loading} className={style.root}>
+        <TopStrip mix={mix} taskCount={data?.taskCount || 0} capacityPercent={data?.capacity?.percent} roleCount={data?.capacity?.roleCount || 0} formatMessage={formatMessage} />
+      </Spin>
+    );
+  })
+);
+
+const WorkforceAiMix = createWithRemoteLoader({
+  modules: ['components-core:Global@usePreset', 'components-core:Common@SuperSelectTreeField']
+})(
+  withLocale(({ remoteModules, apis, baseUrl = '', showTopStrip = false, sharedData = null, readinessPublished = '' }) => {
+    const [usePreset, SuperSelectTreeField] = remoteModules;
+    const { ajax } = usePreset();
+    const { formatMessage } = useIntl();
+    const navigate = useNavigate();
+    const [orgValue, setOrgValue] = useState([]);
+    const [data, setData] = useState(sharedData);
+    const [loading, setLoading] = useState(false);
+    const orgIds = useMemo(() => orgValue.map(item => item.id), [orgValue]);
+    const orgIdsKey = orgIds.join(',');
+    const useShared = !orgIdsKey && sharedData != null;
+    const positionDetailPath = id => `${String(baseUrl).replace(/\/$/, '')}/strategy/position/${id}`;
+
+    useEffect(() => {
+      // 总览页已拉过同参结果时复用，避免再打一遍 workforce-ai-mix
+      if (useShared) {
+        setData(sharedData);
+        setLoading(false);
+        return;
+      }
+      if (!apis?.workforceAiMix) {
+        return;
+      }
+      let cancelled = false;
+      setLoading(true);
+      ajax(
+        Object.assign({}, apis.workforceAiMix, {
+          params: {
+            tenantOrgIds: orgIdsKey,
+            assessmentStatus: DEFAULT_ASSESSMENT_STATUS.join(','),
+            ...(readinessPublished ? { readinessPublished } : {})
+          }
+        })
+      )
+        .then(({ data: resData }) => {
+          if (!cancelled && resData?.code === 0) {
+            setData(resData.data || null);
+          }
+        })
+        .catch(() => {})
+        .finally(() => {
+          if (!cancelled) {
+            setLoading(false);
+          }
+        });
+      return () => {
+        cancelled = true;
+      };
+    }, [ajax, apis?.workforceAiMix, orgIdsKey, readinessPublished, sharedData, useShared]);
+
+    // 按岗位列表只展示已评估；未评估仍计入整体 mix.unassessed，不出现在右侧行
+    const roles = useMemo(() => (data?.roles || []).filter(item => item.total > 0 && sumAssessed(item) > 0).sort((a, b) => (b.aiEfficiencyGain || 0) - (a.aiEfficiencyGain || 0) || b.total - a.total), [data]);
+    const maxGain = useMemo(() => roles.reduce((max, role) => Math.max(max, role.aiEfficiencyGain || 0), 0), [roles]);
 
     if (!apis?.workforceAiMix) {
       return null;
@@ -151,63 +249,30 @@ const WorkforceAiMix = createWithRemoteLoader({
 
     return (
       <Card className={style.root}>
-        <Flex justify="space-between" align="center" wrap gap={12} className={style.header}>
-          <div>
-            <div className={style.title}>{formatMessage({ id: 'position.aiMix.title' })}</div>
-            <div className={style.subtitle}>{formatMessage({ id: 'position.aiMix.subtitle' }, { count: data?.positionCount || 0 })}</div>
-          </div>
-          <Flex gap={8} wrap className={style.filters}>
-            <SuperSelectTreeField
-              className={style['filter-org']}
-              api={apis.orgList}
-              valueKey="id"
-              labelKey="name"
-              value={orgValue}
-              onChange={next => setOrgValue(next || [])}
-              allowClear
-              placeholder={formatMessage({ id: 'position.aiMix.orgPlaceholder' })}
-            />
-            <SuperSelectField
-              className={`${style['filter-status']}${isDefaultStatus ? ` ${style['filter-status-default']}` : ''}`}
-              options={statusOptions}
-              value={statusOptions.filter(item => status.includes(item.value))}
-              onChange={next => setStatus(next?.length ? next.map(item => item.value) : DEFAULT_STATUS)}
-              placeholder={formatMessage({ id: 'position.aiMix.statusPlaceholder' })}
-            />
-          </Flex>
-        </Flex>
         <Spin spinning={loading}>
+          {showTopStrip ? <TopStrip mix={mix} taskCount={taskCount} capacityPercent={capacityPercent} roleCount={data?.capacity?.roleCount || 0} formatMessage={formatMessage} /> : null}
+          <Flex justify="space-between" align="center" wrap gap={12} className={style.header}>
+            <div className={style.title}>{formatMessage({ id: 'position.roleAiMixTitle' })}</div>
+            <Flex gap={8} wrap className={style.filters}>
+              <SuperSelectTreeField
+                className={style['filter-org']}
+                api={apis.orgList}
+                valueKey="id"
+                labelKey="name"
+                value={orgValue}
+                onChange={next => setOrgValue(next || [])}
+                allowClear
+                placeholder={formatMessage({ id: 'position.aiMix.orgPlaceholder' })}
+              />
+            </Flex>
+          </Flex>
           <Row gutter={[12, 12]} align="stretch">
-            <Col xs={24} lg={16} className={style['panel-col']}>
-              <div className={style.stats}>
-                <div className={style.stat}>
-                  <div className={style['stat-value']}>{taskCount}</div>
-                  <div className={style['stat-label']}>
-                    {formatMessage({ id: 'position.aiMix.tasks' })}
-                    {mix.unassessed > 0 && <span className={style['stat-hint']}>{formatMessage({ id: 'position.aiMix.unassessedHint' }, { count: mix.unassessed })}</span>}
-                  </div>
-                </div>
-                {['automated', 'augmented', 'humanLed'].map(key => (
-                  <div className={style.stat} key={key}>
-                    <div className={style['stat-value']}>{toPercent(mix[key], sumAssessed(mix))}%</div>
-                    <div className={style['stat-label']}>
-                      <i className={style['stat-dot']} style={{ background: MIX_COLORS[key] }} />
-                      {formatMessage({ id: `position.aiMix.${key}` })}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </Col>
-            <Col xs={24} lg={8} className={style['panel-col']}>
-              <div className={style.capacity}>
-                <div className={style['capacity-label']}>{formatMessage({ id: 'position.aiMix.capacity' })}</div>
-                <div className={style['capacity-value']}>{capacityPercent == null ? '-' : formatMessage({ id: 'position.aiMix.capacityValue' }, { percent: capacityPercent })}</div>
-                <div className={style['capacity-hint']}>{formatMessage({ id: 'position.aiMix.capacityHint' }, { count: data?.capacity?.roleCount || 0 })}</div>
-              </div>
-            </Col>
             <Col xs={24} lg={7} className={style['panel-col']}>
               <div className={style.panel}>
-                <div className={style['panel-title']}>{formatMessage({ id: 'position.aiMix.overall' })}</div>
+                <div className={style['panel-title']}>
+                  {formatMessage({ id: 'position.aiMix.overall' })}
+                  <HintMark title={formatMessage({ id: 'position.aiMix.overallTip' })} />
+                </div>
                 {taskCount ? (
                   <Flex vertical align="center" gap={16} className={style['donut-wrap']}>
                     <Donut mix={mix} total={taskCount} formatMessage={formatMessage} />
@@ -218,44 +283,46 @@ const WorkforceAiMix = createWithRemoteLoader({
                 )}
               </div>
             </Col>
-            <Col xs={24} lg={10} className={style['panel-col']}>
-              <div className={style.panel}>
-                <div className={style['panel-title']}>{formatMessage({ id: 'position.aiMix.byRole' })}</div>
-                {roles.length ? (
-                  <>
-                    <div className={style['role-list']}>
-                      {roles.map(role => (
-                        <div className={style['role-row']} key={role.id}>
-                          <span className={style['role-name']} title={role.name}>
-                            {role.name}
-                          </span>
-                          <StackedBar role={role} formatMessage={formatMessage} />
-                        </div>
-                      ))}
-                    </div>
+            <Col xs={24} lg={17} className={style['panel-col']}>
+              <div className={classnames(style.panel, style['role-panel'])}>
+                <div className={style['role-panel-head']}>
+                  <div className={style['panel-title']}>
+                    {formatMessage({ id: 'position.aiMix.byRole' })}
+                    <HintMark title={formatMessage({ id: 'position.aiMix.byRoleTip' })} />
+                  </div>
+                  <Flex wrap gap={12} align="center">
                     <MixLegend formatMessage={formatMessage} />
-                  </>
-                ) : (
-                  empty
-                )}
-              </div>
-            </Col>
-            <Col xs={24} lg={7} className={style['panel-col']}>
-              <div className={style.panel}>
-                <div className={style['panel-title']}>{formatMessage({ id: 'position.aiMix.capacityByRole' })}</div>
-                {capacityRoles.length ? (
+                    <span className={classnames(style['legend-item'], style['legend-capacity'])}>
+                      <i className={style['legend-capacity-swatch']} />
+                      {formatMessage({ id: 'position.aiMix.capacityByRole' })}
+                    </span>
+                  </Flex>
+                </div>
+                {roles.length ? (
                   <div className={style['role-list']}>
-                    {capacityRoles.map(role => (
-                      <div className={style['capacity-row']} key={role.id}>
-                        <span className={style['role-name']} title={role.name}>
-                          {role.name}
-                        </span>
-                        <span className={style['capacity-track']}>
-                          <span className={style['capacity-bar']} style={{ width: `${maxGain ? (role.aiEfficiencyGain / maxGain) * 100 : 0}%` }} />
-                        </span>
-                        <span className={style['role-total']}>{role.aiEfficiencyGain}%</span>
-                      </div>
-                    ))}
+                    <div className={classnames(style['role-row'], style['role-row-head'])}>
+                      <span>{formatMessage({ id: 'position.aiMix.colRole' })}</span>
+                      <span>{formatMessage({ id: 'position.aiMix.colMix' })}</span>
+                      <span className={style['role-head-capacity']}>{formatMessage({ id: 'position.aiMix.colCapacity' })}</span>
+                    </div>
+                    {roles.map(role => {
+                      const hasGain = role.aiEfficiencyGain != null;
+                      return (
+                        <div className={style['role-row']} key={role.id}>
+                          <button type="button" className={style['role-name']} title={role.name} onClick={() => navigate(positionDetailPath(role.id))}>
+                            {role.name}
+                          </button>
+                          <StackedBar role={role} formatMessage={formatMessage} />
+                          <span className={style['capacity-cell']}>
+                            <span className={style['capacity-track']}>{hasGain ? <span className={style['capacity-bar']} style={{ width: `${maxGain ? (role.aiEfficiencyGain / maxGain) * 100 : 0}%` }} /> : null}</span>
+                            <span className={classnames(style['role-total'], hasGain && style['role-total-value'])}>
+                              {hasGain ? <span className={style['role-total-label']}>{formatMessage({ id: 'position.aiMix.capacityByRole' })}</span> : null}
+                              {hasGain ? `${role.aiEfficiencyGain}%` : '—'}
+                            </span>
+                          </span>
+                        </div>
+                      );
+                    })}
                   </div>
                 ) : (
                   empty

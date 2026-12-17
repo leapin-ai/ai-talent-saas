@@ -2,3 +2,31 @@
 .details-hidden {
   display: none;
 }
+
+.more-row {
+  /* 与上方 FormInfo part body(20px) + Col(12px) 右缘对齐 */
+  display: flex;
+  justify-content: flex-end;
+  box-sizing: border-box;
+  width: 100%;
+  margin: 0 0 8px;
+  padding-inline: 32px;
+}
+
+.more-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--primary-color, #4183f0);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+  cursor: pointer;
+
+  &:hover {
+    opacity: 0.85;
+  }
+}

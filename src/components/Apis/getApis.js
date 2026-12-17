@@ -8,41 +8,13 @@ const getApis = options => {
           url: `${prefix}/tenant-extra/admin/user-list`,
           method: 'GET'
         },
+        orgList: {
+          url: `${prefix}/tenant/admin/org-list`,
+          method: 'GET'
+        },
         sendOrgMessage: {
           url: `${prefix}/tenant/admin/send-org-message`,
           method: 'POST'
-        },
-        homeSetting: {
-          detail: {
-            url: `${prefix}/tenant/admin/home-setting`,
-            method: 'GET'
-          },
-          save: {
-            url: `${prefix}/tenant/admin/home-setting-save`,
-            method: 'POST'
-          }
-        },
-        aiInterview: {
-          detail: {
-            url: `${prefix}/tenant/admin/ai-interview-setting`,
-            method: 'GET'
-          },
-          save: {
-            url: `${prefix}/tenant/admin/ai-interview-setting-save`,
-            method: 'POST'
-          },
-          projects: {
-            url: `${prefix}/tenant/admin/ai-interview-projects`,
-            method: 'GET'
-          },
-          saveFeatureBinding: {
-            url: `${prefix}/tenant/admin/ai-interview-feature-binding-save`,
-            method: 'POST'
-          },
-          removeFeatureBinding: {
-            url: `${prefix}/tenant/admin/ai-interview-feature-binding-remove`,
-            method: 'POST'
-          }
         },
         talentReviewSetting: {
           detail: {
@@ -70,6 +42,10 @@ const getApis = options => {
           create: {
             url: `${prefix}/tenant/admin/position-create`,
             method: 'POST'
+          },
+          injectReadiness: {
+            url: `${prefix}/tenant/admin/position-inject-readiness`,
+            method: 'POST'
           }
         },
         readinessIssue: {
@@ -85,6 +61,35 @@ const getApis = options => {
             url: `${prefix}/tenant/admin/readiness-issue/resolve`,
             method: 'POST'
           }
+        },
+        readiness: {
+          list: { url: `${prefix}/tenant/admin/readiness/list`, method: 'POST' },
+          detail: { url: `${prefix}/tenant/admin/readiness/detail`, method: 'POST' },
+          stageDetail: { url: `${prefix}/tenant/admin/readiness/stage/detail`, method: 'POST' },
+          create: { url: `${prefix}/tenant/admin/readiness/create`, method: 'POST' },
+          cancel: { url: `${prefix}/tenant/admin/readiness/cancel`, method: 'POST' },
+          confirm: { url: `${prefix}/tenant/admin/readiness/manual/confirm`, method: 'POST' },
+          questionnaireEdit: { url: `${prefix}/tenant/admin/readiness/manual/questionnaire-edit`, method: 'POST' },
+          questionnaireUpdate: { url: `${prefix}/tenant/admin/readiness/manual/questionnaire-update`, method: 'POST' },
+          projectPreview: { url: `${prefix}/tenant/admin/readiness/manual/project-preview`, method: 'POST' },
+          confirmDigitals: { url: `${prefix}/tenant/admin/readiness/manual/digitals`, method: 'POST' },
+          confirmMailSend: { url: `${prefix}/tenant/admin/readiness/manual/confirm-mail/send`, method: 'POST' },
+          submitAnswers: { url: `${prefix}/tenant/admin/readiness/manual/submit-answers`, method: 'POST' },
+          advanceAnswers: { url: `${prefix}/tenant/admin/readiness/manual/advance-answers`, method: 'POST' },
+          reanswer: { url: `${prefix}/tenant/admin/readiness/manual/reanswer`, method: 'POST' },
+          skipReassessConfirm: { url: `${prefix}/tenant/admin/readiness/manual/skip-reassess-confirm`, method: 'POST' },
+          triggerReport: { url: `${prefix}/tenant/admin/readiness/trigger-report`, method: 'POST' },
+          publishPosition: { url: `${prefix}/tenant/admin/readiness/publish-position`, method: 'POST' },
+          rollback: { url: `${prefix}/tenant/admin/readiness/rollback`, method: 'POST' },
+          retry: { url: `${prefix}/tenant/admin/readiness/retry`, method: 'POST' },
+          stageApply: { url: `${prefix}/tenant/admin/readiness/stage/apply`, method: 'POST' },
+          sendPreview: { url: `${prefix}/tenant/admin/readiness/send/preview`, method: 'POST' },
+          sendDefaults: { url: `${prefix}/tenant/admin/readiness/send/defaults`, method: 'POST' },
+          sendBatch: { url: `${prefix}/tenant/admin/readiness/send/batch`, method: 'POST' },
+          resendInvite: { url: `${prefix}/tenant/admin/readiness/invite/resend`, method: 'POST' },
+          deleteInvite: { url: `${prefix}/tenant/admin/readiness/invite/delete`, method: 'POST' },
+          syncAnswers: { url: `${prefix}/tenant/admin/readiness/answers/sync`, method: 'POST' },
+          employeeOptions: { url: `${prefix}/tenant/admin/readiness/employee-options`, method: 'POST' }
         }
       },
       tenant: {
@@ -125,6 +130,13 @@ const getApis = options => {
             url: `${prefix}/tenant/talent-review/project/report`,
             method: 'GET'
           },
+          projectReportView: {
+            url: `${prefix}/tenant/talent-review/project/report-view`,
+            method: 'GET'
+          },
+          aiInterviewProxy: {
+            url: `${prefix}/tenant/talent-review/ai-interview/proxy`
+          },
           interviewReport: {
             url: `${prefix}/tenant/talent-review/interview-report`,
             method: 'GET'
@@ -133,12 +145,20 @@ const getApis = options => {
             url: `${prefix}/tenant/talent-review/project/invite`,
             method: 'POST'
           },
+          saveEvaluators: {
+            url: `${prefix}/tenant/talent-review/project/save-evaluators`,
+            method: 'POST'
+          },
           resendMember: {
             url: `${prefix}/tenant/talent-review/project/resend-member`,
             method: 'POST'
           },
           resendEvaluator: {
             url: `${prefix}/tenant/talent-review/project/resend-evaluator`,
+            method: 'POST'
+          },
+          removeMember: {
+            url: `${prefix}/tenant/talent-review/project/remove-member`,
             method: 'POST'
           },
           modelList: {
@@ -153,9 +173,33 @@ const getApis = options => {
             url: `${prefix}/tenant/talent-review/model/questions`,
             method: 'GET'
           },
+          digitalList: {
+            url: `${prefix}/tenant/talent-review/digital/list`,
+            method: 'GET'
+          },
           orgSource: {
             url: `${prefix}/tenant/talent-review/org-source`,
             method: 'GET'
+          },
+          performanceUpload: {
+            url: `${prefix}/tenant/talent-review/project/performance-upload`,
+            method: 'POST'
+          },
+          performanceUploadPreview: {
+            url: `${prefix}/tenant/talent-review/project/performance-upload-preview`,
+            method: 'POST'
+          },
+          exportPerformanceTemplate: {
+            url: `${prefix}/tenant/talent-review/project/export-performance-template`,
+            method: 'GET'
+          },
+          performanceList: {
+            url: `${prefix}/tenant/talent-review/project/performance-list`,
+            method: 'GET'
+          },
+          performanceSave: {
+            url: `${prefix}/tenant/talent-review/project/performance-save`,
+            method: 'POST'
           }
         },
         sendOrgMessage: {
@@ -179,13 +223,13 @@ const getApis = options => {
             url: `${prefix}/tenant/position/workforce-ai-mix`,
             method: 'GET'
           },
+          priorityActions: {
+            url: `${prefix}/tenant/position/priority-actions`,
+            method: 'GET'
+          },
           tasks: {
             url: `${prefix}/tenant/position/tasks`,
             method: 'GET'
-          },
-          replaceTasks: {
-            url: `${prefix}/tenant/position/tasks/replace`,
-            method: 'POST'
           },
           taskReadiness: {
             url: `${prefix}/tenant/position/task-readiness`,
@@ -223,24 +267,16 @@ const getApis = options => {
             url: `${prefix}/tenant/position/skill-analysis-save`,
             method: 'POST'
           },
-          startAnalysis: {
-            url: `${prefix}/tenant/position/start-analysis`,
-            method: 'POST'
-          },
-          lockAnalysis: {
-            url: `${prefix}/tenant/position/lock-analysis`,
-            method: 'POST'
-          },
-          analysisTaskContext: {
-            url: `${prefix}/tenant/position/analysis-task-context`,
+          similarityEdges: {
+            url: `${prefix}/tenant/position/similarity-edges`,
             method: 'GET'
           },
-          completeAnalysis: {
-            url: `${prefix}/tenant/position/complete-analysis`,
+          startReadiness: {
+            url: `${prefix}/tenant/position/start-readiness`,
             method: 'POST'
           },
-          analysisAiFill: {
-            url: `${prefix}/tenant/position/analysis-ai-fill`,
+          cancelReadiness: {
+            url: `${prefix}/tenant/position/cancel-readiness`,
             method: 'POST'
           }
         },
@@ -257,6 +293,14 @@ const getApis = options => {
         employee: {
           list: {
             url: `${prefix}/tenant/employee/list`,
+            method: 'GET'
+          },
+          selectPeople: {
+            url: `${prefix}/tenant/employee/select-people`,
+            method: 'GET'
+          },
+          workforcePeopleSummary: {
+            url: `${prefix}/tenant/employee/workforce-people-summary`,
             method: 'GET'
           },
           detail: {
@@ -289,6 +333,18 @@ const getApis = options => {
           },
           create: {
             url: `${prefix}/tenant/employee/create`,
+            method: 'POST'
+          },
+          importTemplate: {
+            url: `${prefix}/tenant/employee/import-template`,
+            method: 'GET'
+          },
+          importPreview: {
+            url: `${prefix}/tenant/employee/import-preview`,
+            method: 'POST'
+          },
+          importBatch: {
+            url: `${prefix}/tenant/employee/import-batch`,
             method: 'POST'
           },
           save: {
@@ -330,6 +386,20 @@ const getApis = options => {
           unlinkTenantUser: {
             url: `${prefix}/tenant/employee/unlink-tenant-user`,
             method: 'POST'
+          },
+          autoLinkByContact: {
+            url: `${prefix}/tenant/employee/auto-link-by-contact`,
+            method: 'POST'
+          },
+          reconcileFromUsers: {
+            url: `${prefix}/tenant/employee/reconcile-from-users`,
+            method: 'POST'
+          }
+        },
+        org: {
+          setLeaderPosition: {
+            url: `${prefix}/tenant/org/set-leader-position`,
+            method: 'POST'
           }
         },
         resume: {
@@ -346,29 +416,9 @@ const getApis = options => {
             method: 'GET'
           }
         },
-        homeSetting: {
-          detail: {
-            url: `${prefix}/tenant/home-setting`,
-            method: 'GET'
-          }
-        },
         aiInterview: {
           projects: {
             url: `${prefix}/tenant/ai-interview-projects`,
-            method: 'GET'
-          }
-        },
-        employeeQuestionnaire: {
-          projectList: {
-            url: `${prefix}/tenant/employee-questionnaire/project/list`,
-            method: 'GET'
-          },
-          send: {
-            url: `${prefix}/tenant/employee-questionnaire/send`,
-            method: 'POST'
-          },
-          list: {
-            url: `${prefix}/tenant/employee-questionnaire/list`,
             method: 'GET'
           }
         },
@@ -393,10 +443,6 @@ const getApis = options => {
             url: `${prefix}/tenant/position/talent-collect-invite/interview-result`,
             method: 'GET'
           },
-          startAnalysis: {
-            url: `${prefix}/tenant/position/talent-collect-invite/start-analysis`,
-            method: 'POST'
-          },
           cancel: {
             url: `${prefix}/tenant/position/talent-collect-invite/cancel`,
             method: 'POST'
@@ -413,68 +459,6 @@ const getApis = options => {
           },
           sendEmployee: {
             url: `${prefix}/tenant/share-report/employee/send`,
-            method: 'POST'
-          }
-        },
-        assessment: {
-          saveProfile: {
-            url: `${prefix}/tenant/assessment/save-profile`,
-            method: 'POST'
-          },
-          detail: {
-            url: `${prefix}/tenant/assessment/detail`,
-            method: 'GET'
-          },
-          ensureInvite: {
-            url: `${prefix}/tenant/assessment/ensure-invite`,
-            method: 'POST'
-          },
-          restart: {
-            url: `${prefix}/tenant/assessment/restart`,
-            method: 'POST'
-          },
-          acceptPrevious: {
-            url: `${prefix}/tenant/assessment/accept-previous`,
-            method: 'POST'
-          },
-          list: {
-            url: `${prefix}/tenant/assessment/list`,
-            method: 'GET'
-          },
-          getDetail: {
-            url: `${prefix}/tenant/assessment/get-detail`,
-            method: 'GET'
-          },
-          markSubmitted: {
-            url: `${prefix}/tenant/assessment/mark-submitted`,
-            method: 'POST'
-          },
-          saveReviewData: {
-            url: `${prefix}/tenant/assessment/save-review-data`,
-            method: 'POST'
-          },
-          approve: {
-            url: `${prefix}/tenant/assessment/approve`,
-            method: 'POST'
-          },
-          reject: {
-            url: `${prefix}/tenant/assessment/reject`,
-            method: 'POST'
-          },
-          generateTaskContext: {
-            url: `${prefix}/tenant/assessment/generate-task-context`,
-            method: 'GET'
-          },
-          completeGenerate: {
-            url: `${prefix}/tenant/assessment/complete-generate`,
-            method: 'POST'
-          },
-          generateAiFill: {
-            url: `${prefix}/tenant/assessment/generate-ai-fill`,
-            method: 'POST'
-          },
-          generateTalentInsight: {
-            url: `${prefix}/tenant/assessment/generate-talent-insight`,
             method: 'POST'
           }
         }
@@ -502,6 +486,20 @@ const getApis = options => {
             method: 'POST'
           }
         },
+        readinessConfirm: {
+          detail: {
+            url: `${prefix}/public/readiness-confirm`,
+            method: 'GET'
+          },
+          confirm: {
+            url: `${prefix}/public/readiness-confirm`,
+            method: 'POST'
+          },
+          reject: {
+            url: `${prefix}/public/readiness-confirm/reject`,
+            method: 'POST'
+          }
+        },
         shareReport: {
           detail: {
             url: `${prefix}/public/share-report`,
@@ -526,6 +524,42 @@ const getApis = options => {
           evidence: {
             url: `${prefix}/public/share-report/evidence`,
             method: 'GET'
+          }
+        }
+      },
+      platformAdmin: {
+        trainingPlanRef: {
+          list: {
+            url: `${prefix}/admin/training-plan-ref/list`,
+            method: 'GET'
+          },
+          tags: {
+            url: `${prefix}/admin/training-plan-ref/tags`,
+            method: 'GET'
+          },
+          detail: {
+            url: `${prefix}/admin/training-plan-ref/detail`,
+            method: 'GET'
+          },
+          create: {
+            url: `${prefix}/admin/training-plan-ref/create`,
+            method: 'POST'
+          },
+          save: {
+            url: `${prefix}/admin/training-plan-ref/save`,
+            method: 'POST'
+          },
+          remove: {
+            url: `${prefix}/admin/training-plan-ref/remove`,
+            method: 'POST'
+          },
+          importPreview: {
+            url: `${prefix}/admin/training-plan-ref/import-preview`,
+            method: 'POST'
+          },
+          importBatch: {
+            url: `${prefix}/admin/training-plan-ref/import-batch`,
+            method: 'POST'
           }
         }
       }

@@ -7,14 +7,15 @@ import TenantThemeProvider from '../../commons/TenantThemeProvider';
 import { resolveTenantThemeColor } from '../../commons/themeColor';
 import { withPublicUrl } from '../../commons/publicUrl';
 import { getOidcClient } from '../../commons/oidcClient';
+import { layoutAvatar, layoutLogo } from '../../commons/layoutMedia';
 import { useIntl } from '@kne/react-intl';
 import withLocale from '../../withLocale';
 
 const Layout = createWithRemoteLoader({
-  modules: ['components-admin:Tenant@Authenticate', 'components-core:Permissions', 'components-core:Global@SetGlobal']
+  modules: ['components-admin:Tenant@Authenticate', 'components-core:Permissions', 'components-core:Global@SetGlobal', 'components-core:Image']
 })(
   withLocale(({ remoteModules, baseUrl, children }) => {
-    const [Authenticate, Permissions, SetGlobal] = remoteModules;
+    const [Authenticate, Permissions, SetGlobal, Image] = remoteModules;
     const { formatMessage } = useIntl();
     const logout = () => getOidcClient().logout();
     return (
@@ -27,8 +28,11 @@ const Layout = createWithRemoteLoader({
               <Permissions request={['tenant-portal']} type="error">
                 <SystemLayout
                   background={'linear-gradient(180deg, #E8DCDF, #E1D1E3, #DED7EF, #D5E0F1)'}
-                  logo={{ id: tenant?.logo }}
-                  userInfo={tenantUserInfo}
+                  logo={layoutLogo(Image, tenant?.logo)}
+                  userInfo={{
+                    ...tenantUserInfo,
+                    avatar: layoutAvatar(Image, tenantUserInfo?.avatar, { gender: tenantUserInfo?.gender })
+                  }}
                   menu={{
                     base: baseUrl,
                     items: [

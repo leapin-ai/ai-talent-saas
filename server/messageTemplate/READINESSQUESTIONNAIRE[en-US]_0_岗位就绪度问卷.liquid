@@ -1,0 +1,17 @@
+<!-- subject -->
+{{ subject }}
+<!-- variables -->
+[{"name":"themeColor","label":"Theme color","example":"#4183F0"},{"name":"companyName","label":"Company","example":"LeapIn"},{"name":"expiresText","label":"Expires","example":"2026-12-31 23:59 (UTC+8)"},{"name":"items","label":"Items","example":[{"name":"Product Manager","url":"https://example.com/r/1","initial":"P"}]},{"name":"subject","label":"Subject","example":"Role readiness survey"},{"name":"kind","label":"Kind","example":"manager"},{"name":"recipientName","label":"Recipient","example":"Alex"}]
+<!-- html -->
+<div style="background-color:#f4f6fb;font-family:Arial,'PingFang SC','Microsoft YaHei',sans-serif;padding:24px 0;"><div style="background-color:#ffffff;border-radius:12px;margin:0 auto;max-width:600px;overflow:hidden;"><div style="background-color:{{themeColor}};color:#ffffff;font-size:22px;font-weight:bold;padding:24px;text-align:center;">{% if kind == 'manager' %}AI-era Role Task &amp; Impact Assessment (Manager){% else %}AI-era Role Task &amp; Impact Assessment (Employee){% endif %}</div><div style="color:#14142b;font-size:14px;line-height:1.8;padding:28px;"><p>{% if recipientName != blank %}{{ recipientName }}, {% endif %}hello. To scientifically assess how AI affects business models and daily workflows, and to explore paths for future productivity and team enablement, you are invited to this role-task confirmation and impact assessment. Your insights will guide how we improve ways of working and provide targeted support.</p>{% for item in items %}<div style="background-color:#f7f8fc;border-radius:8px;margin:12px 0;padding:14px 16px;"><div style="font-size:16px;font-weight:bold;color:#14142b;">{{ item.name }}</div><div style="margin-top:12px;text-align:center;"><div style="background-color:{{themeColor}};border-radius:24px;display:inline-block;padding:8px 18px;"><a href="{{ item.url }}" style="color:#ffffff;text-decoration:none;"><span style="color:#ffffff;text-decoration:none;">Start assessment</span></a></div></div></div>{% endfor %}<div style="background-color:#f7f8fc;border-radius:8px;margin:16px 0;color:#5c5f73;font-size:12px;line-height:1.8;padding:12px 14px;">This assessment channel closes at <strong>{{ expiresText }}</strong>. This link is for the recipient only. Please do not forward it.</div><p style="color:#5c5f73;font-size:12px;">This email was sent by the {% if companyName != blank %}{{ companyName }}{% else %}LeapIn{% endif %} project team via the system.</p></div><div style="color:#999999;font-size:12px;padding:12px;text-align:center;">© LeapIn. All rights reserved.</div></div></div>
+<!-- signature -->
+LeapIn
+<!-- text -->
+{% if recipientName != blank %}{{ recipientName }}, {% endif %}hello. To scientifically assess how AI is reshaping business models and day-to-day workflows, and to explore paths for productivity and team enablement, you are invited to this Role Task Confirmation & Impact Assessment. Your professional insights will guide how we improve ways of working and provide targeted support.
+{% for item in items %}
+{{ item.name }}
+Start assessment: {{ item.url }}
+{% endfor %}
+This assessment channel closes at {{ expiresText }}. This link is for the recipient only. Please do not forward it.
+
+This email was sent by the {% if companyName != blank %}{{ companyName }}{% else %}LeapIn{% endif %} project team via the system. Contact the project team if you have questions.

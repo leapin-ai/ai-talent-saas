@@ -1,8 +1,7 @@
 import React from 'react';
 import { preset as fetchPreset } from '@kne/react-fetch';
-import { Spin, Empty, message } from 'antd';
+import { Empty, message } from 'antd';
 import { preset as remoteLoaderPreset, loadModule } from '@kne/remote-loader';
-import { preset as boxPreset } from '@kne/react-box';
 import createAjax from '@kne/axios-fetch';
 import localStorage from '@kne/local-storage';
 import transform from 'lodash/transform';
@@ -10,19 +9,17 @@ import loadable from '@loadable/component';
 import { getApis } from '@components/Apis';
 import { enums as talentEnums } from '@components/EnumLoader';
 import ensureSlash from '@kne/ensure-slash';
+import cloudUpload from '@kne/cloud-upload';
 import TenantUserPlugin, { personalCard, getUserListColumns, enhanceUserData, getUserListActions } from '@components/TenantUserPlugin';
-import reactBoxCardPreset from './commons/reactBoxCardThemes';
+import { OrgFormInner, OrgLeaderFormInner } from '@components/TenantUserPlugin/OrgFormPlugins';
+import getUserListBatchActions from '@components/TenantUserPlugin/getUserListBatchActions';
 import { normalizeOidcClientLogout, setOidcClient } from './commons/oidcClient';
-import '@kne/react-box/dist/index.css';
+import PageSpin from './commons/PageSpin';
 import './locale/registerRemoteMessages';
 
 window.PUBLIC_URL = window.runtimePublicUrl || process.env.PUBLIC_URL;
 
 const baseApiUrl = window.runtimeApiUrl || '';
-
-boxPreset({
-  card: reactBoxCardPreset
-});
 
 const loadOidcConfig = async () => {
   try {
@@ -57,20 +54,10 @@ export const globalInit = async () => {
     //url: 'http://localhost:3001',
     //tpl: '{{url}}',
     remote: 'components-core',
-    defaultVersion: '0.6.13'
+    defaultVersion: '0.7.17'
   };
   remoteLoaderPreset({
-    fallback: (
-      <Spin
-        delay={500}
-        style={{
-          position: 'absolute',
-          left: '50%',
-          padding: '10px',
-          transform: 'translateX(-50%)'
-        }}
-      />
-    ),
+    fallback: null,
     error: <Empty description="Failed to load remote module" />,
     remotes: {
       default: componentsCoreRemote,
@@ -78,31 +65,33 @@ export const globalInit = async () => {
       'components-iconfont': {
         ...registry,
         remote: 'components-iconfont',
-        defaultVersion: '0.2.1'
+        defaultVersion: '0.3.3'
       },
       'components-file-manager': {
         ...registry,
         remote: 'components-file-manager',
-        defaultVersion: '0.1.9'
+        defaultVersion: '0.1.16'
       },
       'components-admin': {
         ...registry,
+        //url: 'http://localhost:3016',
+        //tpl: '{{url}}',
         remote: 'components-admin',
-        defaultVersion: '1.1.118'
+        defaultVersion: '1.1.176'
       },
       'components-thirdparty': {
         ...registry,
-        //url: 'http://localhost:3010',
+        //url: 'http://localhost:3015',
         //tpl: '{{url}}',
         remote: 'components-thirdparty',
-        defaultVersion: '0.1.54'
+        defaultVersion: '0.1.80'
       },
       'components-app-manager': {
         ...registry,
         //url: 'http://localhost:3012',
         //tpl: '{{url}}',
         remote: 'components-app-manager',
-        defaultVersion: '0.1.1'
+        defaultVersion: '0.1.12'
       },
       // AI 面试远程组件：url/version 由租户设置在运行时 applyAiInterviewRemote 写入
       'ai-interview-flowup': {
@@ -151,17 +140,7 @@ export const globalInit = async () => {
 
   fetchPreset({
     ajax,
-    loading: (
-      <Spin
-        delay={500}
-        style={{
-          position: 'absolute',
-          left: '50%',
-          padding: '10px',
-          transform: 'translateX(-50%)'
-        }}
-      />
-    ),
+    loading: <PageSpin delay={500} />,
     error: null,
     empty: <Empty />,
     transformResponse: response => {
@@ -208,8 +187,50 @@ export const globalInit = async () => {
 
   const enums = Object.assign({}, await safeLoadApis('components-admin:Task@enums'), await safeLoadApis('components-admin:MessageManger@enums'), talentEnums);
 
+  // MCP 安装弹窗 buildMcpUrl 依赖绝对 api 根；同源部署时 baseApiUrl 常为空，用当前 origin 补全
+  const resolvedApiOrigin = String(baseApiUrl || (typeof window !== 'undefined' ? window.location.origin : '')).replace(/\/+$/, '');
+  const apiUrl = resolvedApiOrigin ? `${resolvedApiOrigin}/api/v1` : '/api/v1';
+
+  const uploadByForm = ({ file, path }) =>
+    ajax.postForm({
+      url: '/api/v1/static/upload',
+      params: path ? { path } : undefined,
+      data: { file }
+    });
+
+  const uploadByCloud = ({ file, path, type, namespace, language, onProgress }) =>
+    cloudUpload({
+      file,
+      path,
+      type,
+      namespace,
+      language,
+      onProgress,
+      prepare: async payload => {
+        const response = await ajax({
+          url: '/api/v1/static/upload-direct/prepare',
+          method: 'POST',
+          data: payload
+        });
+        const body = response && response.data;
+        if (!body || body.code !== 0) {
+          throw new Error((body && body.msg) || '签发上传失败');
+        }
+        return body.data;
+      },
+      complete: payload =>
+        ajax({
+          url: '/api/v1/static/upload-direct/complete',
+          method: 'POST',
+          data: payload
+        })
+    });
+
+  const uploadFile = process.env.NODE_ENV === 'development' ? uploadByForm : uploadByCloud;
+
   return {
     ajax,
+    apiUrl,
     oidc: oidcClient,
     oidcMode: oidcConfig?.mode,
     capabilities,
@@ -221,19 +242,15 @@ export const globalInit = async () => {
         tenant: {
           appendSettingMenus: [
             {
-              key: 'home',
-              label: '首页设置',
-              component: loadable(() => import('@components/HomeSetting'))
-            },
-            {
               key: 'ai-interview',
               label: 'AI面试设置',
-              component: loadable(() => import('@components/AIInterviewSetting'))
-            },
-            {
-              key: 'talent-review',
-              label: '人才盘点设置',
               component: loadable(() => import('@components/TalentReviewSetting'))
+            },
+            // 超级管理员配置各租户的应用展示方式（左菜单 / 应用中心），追加在设置菜单末尾
+            {
+              key: 'app-display',
+              label: '应用展示方式',
+              component: loadable(() => import('@components/Admin/AppDisplaySetting'))
             }
           ],
           appendTabDetails: [
@@ -243,6 +260,20 @@ export const globalInit = async () => {
               // 插在「用户列表」之后、「设置」之前
               index: 4,
               component: loadable(() => import('@components/Admin/ReadinessIssues'))
+            },
+            {
+              key: 'readiness-flow',
+              tab: '就绪度流程',
+              // 紧跟「就绪纠错反馈」之后、「设置」之前
+              index: 5,
+              component: loadable(() => import('@components/Admin/ReadinessFlowTab'))
+            },
+            {
+              key: 'training-plan-ref',
+              tab: '培训计划参考',
+              // 紧跟「就绪度流程」之后、「设置」之前。暂不对租户端开放
+              index: 6,
+              component: loadable(() => import('@components/Admin/TrainingPlanRefTab'))
             }
           ]
         }
@@ -252,12 +283,16 @@ export const globalInit = async () => {
       },
       tenantAdmin: {
         UserFormInner: TenantUserPlugin,
+        OrgFormInner,
+        OrgLeaderFormInner,
         getUserListColumns,
+        getUserListBatchActions,
         personalCard,
         enhanceUserData,
         getUserApis: ({ tenantId, apis }) => {
           const positionList = apis.talentSaas?.tenantAdmin?.position?.list;
           const positionCreate = apis.talentSaas?.tenantAdmin?.position?.create;
+          const positionDetail = apis.talentSaas?.tenantAdmin?.position?.detail || apis.talentSaas?.tenant?.position?.detail;
           const userList = apis.talentSaas?.tenantAdmin?.userList;
           const result = {};
           if (userList) {
@@ -275,11 +310,19 @@ export const globalInit = async () => {
               data: Object.assign({ tenantId }, positionCreate.data || {})
             });
           }
+          if (positionDetail) {
+            result.positionDetail = Object.assign({}, positionDetail, {
+              params: Object.assign({ tenantId }, positionDetail.params || {})
+            });
+          }
           return result;
         }
       }
     },
     apis: Object.assign({}, getAccountApis(), remoteApis, talentApis, {
+      admin: Object.assign({}, getAccountApis().admin, {
+        trainingPlanRef: talentApis.talentSaas.platformAdmin.trainingPlanRef
+      }),
       tenant: Object.assign({}, getAccountApis().tenant, talentApis.tenant, {
         parseJoinToken: {
           url: '/api/v1/tenant-extra/parse-join-token',
@@ -294,27 +337,15 @@ export const globalInit = async () => {
           paramsType: 'urlParams',
           ignoreSuccessState: true
         },
-        uploadForEditor: ({ file, path }) => {
-          return ajax
-            .postForm({
-              url: `/api/v1/static/upload`,
-              params: path ? { path } : undefined,
-              data: { file }
-            })
-            .then(response => {
-              if (response.data.code === 0) {
-                response.data.data = `${ensureSlash(baseApiUrl)}/api/v1/static/file-id/${response.data.data.id}`;
-              }
-              return response;
-            });
-        },
-        upload: ({ file, path }) => {
-          return ajax.postForm({
-            url: `/api/v1/static/upload`,
-            params: path ? { path } : undefined,
-            data: { file }
+        uploadForEditor: options => {
+          return uploadFile(options).then(response => {
+            if (response.data.code === 0) {
+              response.data.data = `${ensureSlash(baseApiUrl)}/api/v1/static/file-id/${response.data.data.id}`;
+            }
+            return response;
           });
-        }
+        },
+        upload: options => uploadFile(options)
       }
     }),
     themeToken: {

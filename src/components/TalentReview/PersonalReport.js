@@ -1,12 +1,13 @@
 import { useMemo, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { Empty, Spin } from 'antd';
+import { Empty } from 'antd';
 import get from 'lodash/get';
 import { createWithRemoteLoader } from '@kne/remote-loader';
 import { useIntl } from '@kne/react-intl';
 import { useFetch } from '@kne/react-fetch';
 import { Page } from '@kne/system-layout';
 import { applyAiInterviewRemote } from '../../preset';
+import PageSpin from '../../commons/PageSpin';
 import withLocale from './withLocale';
 
 /** 与 AI 面试分享页（Project/ShareReport）一致的报告数据组装 */
@@ -58,7 +59,7 @@ const PersonalReport = createWithRemoteLoader({
 
     const renderBody = () => {
       if (!isComplete) {
-        return <Spin style={{ display: 'block', padding: 80 }} />;
+        return <PageSpin />;
       }
       if (!data?.interview?.report) {
         return <Empty description={formatMessage({ id: 'reportNotReady' })} />;

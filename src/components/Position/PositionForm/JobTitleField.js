@@ -3,7 +3,6 @@ import { App, Button } from 'antd';
 import { MdOutlineEdit } from 'react-icons/md';
 import { useIntl } from '@kne/react-intl';
 import { isMobile } from '@kne/system-layout';
-import SparkIcon from './SparkIcon';
 import { createPaySalary } from './PAY_SALARY';
 import { buildDetailsFields } from './detailsFields';
 import { pickDetailsFormData, toSavePayload } from './payload';
@@ -12,14 +11,7 @@ import style from './jobTitleField.module.scss';
 
 const FORM_INFO_CLASS = 'position-form-info';
 
-const TaxonomyLink = ({ onClick, children }) => (
-  <button type="button" className={style['taxonomy-link']} onClick={onClick}>
-    <SparkIcon className={style['taxonomy-icon']} size={11} />
-    <span>{children}</span>
-  </button>
-);
-
-const JobTitleField = ({ FormInfo, formModal, apis, isEdit, ajax, recordData }) => {
+const JobTitleField = ({ FormInfo, formModal, apis, isEdit, ajax, recordData, basicsInline = false }) => {
   const { useFormContext, fields } = FormInfo;
   const FormInfoList = FormInfo;
   const { Input } = fields;
@@ -65,10 +57,6 @@ const JobTitleField = ({ FormInfo, formModal, apis, isEdit, ajax, recordData }) 
     });
   }, [ajax, apis, formModal, formatMessage, FormInfo, FormInfoList, getFormSnapshot, isEdit, message, mobile, openApi, recordData]);
 
-  const onTaxonomyClick = () => {
-    message.info(formatMessage({ id: 'position.matchedInTaxonomyComingSoon' }));
-  };
-
   return (
     <div className={style.field} data-job-title-field>
       <div className={style['label-row']}>
@@ -76,13 +64,12 @@ const JobTitleField = ({ FormInfo, formModal, apis, isEdit, ajax, recordData }) 
           {jobTitleLabel}
           <span className={style.required}>*</span>
         </div>
-        <Button type="text" className={style['edit-btn']} icon={<MdOutlineEdit size={18} />} aria-label={formatMessage({ id: 'position.editBasicsTitle' })} onClick={openDetailsModal} />
+        {!basicsInline ? <Button type="text" className={style['edit-btn']} icon={<MdOutlineEdit size={18} />} aria-label={formatMessage({ id: 'position.editBasicsTitle' })} onClick={openDetailsModal} /> : null}
       </div>
       <div className={style['input-wrapper']}>
         <div className={style['input-area']}>
           <div className={style['input-row']}>
             <Input name="name" label={jobTitleLabel} labelHidden rule="REQ LEN-0-200" variant="borderless" />
-            <TaxonomyLink onClick={onTaxonomyClick}>{formatMessage({ id: 'position.matchedInTaxonomy' })}</TaxonomyLink>
           </div>
         </div>
       </div>

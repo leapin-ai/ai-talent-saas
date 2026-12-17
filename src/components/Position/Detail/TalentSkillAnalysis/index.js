@@ -1,22 +1,21 @@
 import { useMemo } from 'react';
 import { Button, Empty, Flex } from 'antd';
 import Tooltip from '../../../../commons/ResponsiveTooltip';
+import HintMark from '../../../../commons/HintMark';
 import { createWithRemoteLoader } from '@kne/remote-loader';
 import { useIntl } from '@kne/react-intl';
 import { useNavigate, useParams } from 'react-router-dom';
 import Fetch from '@kne/react-fetch';
-import { Card } from '@kne/react-box';
-import '@kne/react-box/dist/index.css';
+import { Card, BOX_THEME } from '@kne/system-layout';
 import { useIsMobile } from '@kne/responsive-utils';
 import withLocale from '../../withLocale';
+import SkillGapList from '../SkillGapList';
 import style from './style.module.scss';
 import iconSpark from './assets/icon-spark.svg';
 import iconClipboard from './assets/icon-clipboard.svg';
 import iconPlan from './assets/icon-plan.svg';
 
 const DEFAULT_PRIMARY = '#4183F0';
-
-const padRank = rank => String(rank).padStart(2, '0');
 
 const resolveSkillStatus = skill => {
   if (skill?.status) {
@@ -55,7 +54,7 @@ const statusDotClass = {
 const ReadinessRing = ({ value, name, formatMessage }) => {
   const pct = Math.min(100, Math.max(0, Number(value) || 0));
   const hasValue = value != null && value !== '' && Number.isFinite(Number(value));
-  const size = 132;
+  const size = 160;
   const stroke = 10;
   const radius = (size - stroke) / 2;
   const circumference = 2 * Math.PI * radius;
@@ -88,9 +87,8 @@ const ReadinessRing = ({ value, name, formatMessage }) => {
           <div className={`${style['ring-value']} ${style['halo-value-tip']}`}>{formatMessage({ id: 'position.talentSkillReadinessPercent' }, { percent: pct })}</div>
         </Tooltip>
         <div className={style['ring-caption']}>
-          <Tooltip placement="bottom" styles={{ root: { maxWidth: 440 } }} title={<div style={{ whiteSpace: 'pre-line', textAlign: 'justify' }}>{formatMessage({ id: 'position.talentSkillReadinessTip' })}</div>}>
-            <span className={style['halo-label-tip']}>{readinessLabel}</span>
-          </Tooltip>
+          {readinessLabel}
+          <HintMark title={formatMessage({ id: 'position.talentSkillReadinessTip' })} />
         </div>
       </div>
     </div>
@@ -161,47 +159,11 @@ const HaloMetrics = ({ metrics, formatMessage, activeMetric, onMetricClick }) =>
           </Tooltip>
         </div>
         <div className={style['halo-metric-label']}>
-          <Tooltip placement="bottom" styles={{ root: { maxWidth: 440 } }} title={<div style={{ whiteSpace: 'pre-line', textAlign: 'justify' }}>{formatMessage({ id: 'position.talentSkillToCloseTip' })}</div>}>
-            <span className={style['halo-label-tip']}>{formatMessage({ id: 'position.talentSkillToClose' })}</span>
-          </Tooltip>
+          {formatMessage({ id: 'position.talentSkillToClose' })}
+          <HintMark title={formatMessage({ id: 'position.talentSkillToCloseTip' })} />
         </div>
       </div>
     </Flex>
-  );
-};
-
-const PriorityGapsPanel = ({ gaps, formatMessage, cardColor }) => {
-  return (
-    <Card
-      className={style['gaps-card']}
-      theme="inset"
-      color={cardColor}
-      hover={false}
-      title={formatMessage({ id: 'position.talentSkillPriorityGaps' })}
-      extra={<span className={style['gaps-badge']}>{formatMessage({ id: 'position.talentSkillTopGaps' }, { count: Math.min(3, gaps.length || 3) })}</span>}
-    >
-      {gaps.length === 0 ? (
-        <Empty description={formatMessage({ id: 'position.talentSkillNoGaps' })} />
-      ) : (
-        <Flex vertical gap={10}>
-          {gaps.slice(0, 3).map((gap, index) => {
-            const hasScore = gap.current != null && gap.required != null;
-            return (
-              <div key={`${gap.rank}-${gap.title}-${index}`} className={style['gap-item']}>
-                <div className={style['gap-rank']}>{padRank(gap.rank || index + 1)}</div>
-                <div className={style['gap-body']}>
-                  <div className={style['gap-title-row']}>
-                    <div className={style['gap-title']}>{gap.title}</div>
-                    {hasScore ? <div className={style['gap-score']}>{formatMessage({ id: 'position.talentSkillGapScore' }, { current: gap.current, required: gap.required })}</div> : null}
-                  </div>
-                  {gap.description ? <div className={style['gap-desc']}>{gap.description}</div> : null}
-                </div>
-              </div>
-            );
-          })}
-        </Flex>
-      )}
-    </Card>
   );
 };
 
@@ -220,7 +182,7 @@ const SkillsTable = ({ skills, firstName, formatMessage, cardColor, isMobile }) 
   return (
     <Card
       className={style['skills-card']}
-      theme="inset"
+      theme={BOX_THEME.inset}
       color={cardColor}
       hover={false}
       title={
@@ -276,7 +238,29 @@ const SkillsTable = ({ skills, firstName, formatMessage, cardColor, isMobile }) 
                   <span className={`${style['status-pill']} ${style[statusToneClass[status] || 'status-gap']}`}>{statusLabel(status)}</span>
                 </div>
                 <div className={style['skill-evidence']}>
-                  <span>{skill.evidence || formatMessage({ id: 'position.talentSkillEmptyValue' })}</span>
+                  <span>
+                    {(() => {
+                      const evidence = skill.evidence;
+                      if (!evidence) {
+                        return formatMessage({ id: 'position.talentSkillEmptyValue' });
+                      }
+                      if (typeof evidence === 'string') {
+                        return evidence.trim() || formatMessage({ id: 'position.talentSkillEmptyValue' });
+                      }
+                      if (Array.isArray(evidence)) {
+                        const text = evidence
+                          .map(item => (typeof item === 'string' ? item : item?.summary || item?.title || ''))
+                          .map(item => String(item || '').trim())
+                          .filter(Boolean)
+                          .join('；');
+                        return text || formatMessage({ id: 'position.talentSkillEmptyValue' });
+                      }
+                      if (typeof evidence === 'object') {
+                        return evidence.summary || evidence.title || formatMessage({ id: 'position.talentSkillEmptyValue' });
+                      }
+                      return formatMessage({ id: 'position.talentSkillEmptyValue' });
+                    })()}
+                  </span>
                   <span className={`${style['evidence-dot']} ${style[statusDotClass[status] || 'dot-gap']}`} />
                 </div>
               </div>
@@ -297,7 +281,7 @@ const DevelopmentPlan = ({ plan, formatMessage, cardColor }) => {
   return (
     <Card
       className={style['plan-card']}
-      theme="inset"
+      theme={BOX_THEME.inset}
       color={cardColor}
       hover={false}
       title={
@@ -345,29 +329,35 @@ const DevelopmentPlan = ({ plan, formatMessage, cardColor }) => {
   );
 };
 
-const CapabilityStatusCard = withLocale(({ name, readiness, summary, metrics, themeColor, extra = null, activeMetric = null, onMetricClick }) => {
+/** 能力现状卡内「最大技能缺口」：与岗位「结果与行动」共用 SkillGapList */
+const HaloMaxGaps = ({ gaps }) => <SkillGapList gaps={gaps} className={style['halo-gaps']} />;
+
+const CapabilityStatusCard = withLocale(({ name, readiness, summary, metrics, themeColor, extra = null, activeMetric = null, onMetricClick, priorityGaps = null }) => {
   const { formatMessage } = useIntl();
   const displayName = name || formatMessage({ id: 'position.talentSkillEmptyValue' });
   const firstName = String(displayName).split(/\s+/).filter(Boolean)[0] || displayName;
   const cardColor = themeColor || DEFAULT_PRIMARY;
 
   return (
-    <Card className={style['halo-card']} theme="halo" color={cardColor} hover={false}>
+    <Card className={style['halo-card']} theme={BOX_THEME.halo} color={cardColor} hover={false}>
       <div className={style['halo-body']}>
-        <ReadinessRing value={readiness} name={displayName} formatMessage={formatMessage} />
-        <div className={style['halo-copy']}>
-          <div className={style['halo-title-row']}>
-            <div className={style['halo-title']}>
-              <span className={style['halo-title-icon']}>
-                <img src={iconSpark} alt="" />
-              </span>
-              {formatMessage({ id: 'position.talentSkillWhereStands' }, { name: firstName })}
+        <div className={style['halo-main']}>
+          <ReadinessRing value={readiness} name={displayName} formatMessage={formatMessage} />
+          <div className={style['halo-copy']}>
+            <div className={style['halo-title-row']}>
+              <div className={style['halo-title']}>
+                <span className={style['halo-title-icon']}>
+                  <img src={iconSpark} alt="" />
+                </span>
+                {formatMessage({ id: 'position.talentSkillWhereStands' }, { name: firstName })}
+              </div>
+              {extra}
             </div>
-            {extra}
+            <div className={style['halo-summary']}>{summary || formatMessage({ id: 'position.talentSkillNoSummary' })}</div>
           </div>
-          <div className={style['halo-summary']}>{summary || formatMessage({ id: 'position.talentSkillNoSummary' })}</div>
-          <HaloMetrics metrics={metrics} formatMessage={formatMessage} activeMetric={activeMetric} onMetricClick={onMetricClick} />
         </div>
+        <HaloMaxGaps gaps={priorityGaps} />
+        <HaloMetrics metrics={metrics} formatMessage={formatMessage} activeMetric={activeMetric} onMetricClick={onMetricClick} />
       </div>
     </Card>
   );
@@ -386,7 +376,7 @@ const TalentSkillAnalysisContent = ({ data, formatMessage, isMobile, themeColor 
   if (!analysis) {
     return (
       <div className={style.root}>
-        <Card theme="ribbon" color={cardColor} hover={false}>
+        <Card theme={BOX_THEME.ribbon} color={cardColor} hover={false}>
           <Empty description={formatMessage({ id: 'position.talentSkillEmptyDesc' })} />
         </Card>
       </div>
@@ -396,11 +386,7 @@ const TalentSkillAnalysisContent = ({ data, formatMessage, isMobile, themeColor 
   return (
     <div className={style.root}>
       <div className={style.top}>
-        <CapabilityStatusCard name={displayName} readiness={analysis.readiness} summary={analysis.summary} metrics={analysis.metrics} themeColor={cardColor} />
-
-        <div className={style['gaps-wrap']}>
-          <PriorityGapsPanel gaps={priorityGaps} formatMessage={formatMessage} cardColor={cardColor} />
-        </div>
+        <CapabilityStatusCard name={displayName} readiness={analysis.readiness} summary={analysis.summary} metrics={analysis.metrics} themeColor={cardColor} priorityGaps={priorityGaps} />
       </div>
 
       <div className={style['full-width']}>
@@ -455,7 +441,7 @@ const TalentSkillAnalysis = createWithRemoteLoader({
           );
           const targetEmployeeId = data?.employee?.id || employeeId;
           const extra = targetEmployeeId ? (
-            <Button type="primary" onClick={() => navigate(`${baseUrl}/profile/${targetEmployeeId}`)}>
+            <Button type="primary" onClick={() => navigate(`${baseUrl}/strategy/employee/${targetEmployeeId}`)}>
               {formatMessage({ id: 'position.talentSkillViewEmployee' })}
             </Button>
           ) : null;

@@ -12,7 +12,7 @@ const ViewEmployeeAction = withLocale(({ data, baseUrl, ...props }) => {
       {...props}
       onClick={() => {
         const query = new URLSearchParams({ id: String(data.employee.id) });
-        navigate(`${baseUrl}/employee?${query.toString()}`);
+        navigate(`${baseUrl}/strategy/employee?${query.toString()}`);
       }}
     >
       {formatMessage({ id: 'employee.viewEmployee' })}

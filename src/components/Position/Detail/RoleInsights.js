@@ -1,75 +1,17 @@
 import { useEffect, useMemo, useState } from 'react';
 import Tooltip from '../../../commons/ResponsiveTooltip';
+import HintMark from '../../../commons/HintMark';
 import { createWithRemoteLoader } from '@kne/remote-loader';
 import { useIntl } from '@kne/react-intl';
 import withLocale from '../withLocale';
 import RoleInsightsContent from './RoleInsightsContent';
+import { outlookToVerdict, skillsFromPositionTasks } from './roleInsightsModel';
 import style from './RoleInsights.module.scss';
-
-const TAG_TO_CHANGE = {
-  critical_to_build: 'must_build',
-  ai_emerging: 'ai_emerging',
-  new: 'new',
-  increasing: 'enhanced',
-  stable: 'stable',
-  decreasing: 'declining'
-};
-
-const taskToSkill = task => {
-  const detail = task?.detail && typeof task.detail === 'object' ? task.detail : {};
-  const fromItems = Array.isArray(detail.contentItems) ? detail.contentItems : Array.isArray(detail.evidence) ? detail.evidence : Array.isArray(detail.evidenceItems) ? detail.evidenceItems : null;
-
-  let contentItems = [];
-  if (fromItems) {
-    contentItems = fromItems
-      .map(item => {
-        if (!item || typeof item !== 'object') {
-          return null;
-        }
-        const title = typeof item.title === 'string' ? item.title.trim() : typeof item.sourceType === 'string' ? item.sourceType.trim() : '';
-        const description = typeof item.description === 'string' ? item.description.trim() : typeof item.summary === 'string' ? item.summary.trim() : typeof item.desc === 'string' ? item.desc.trim() : '';
-        const source = typeof item.source === 'string' ? item.source.trim() : typeof item.sourceReference === 'string' ? item.sourceReference.trim() : typeof item.reference === 'string' ? item.reference.trim() : '';
-        if (!title && !description && !source) {
-          return null;
-        }
-        return { title, description, source };
-      })
-      .filter(Boolean);
-  }
-
-  const activityGroup = task.activityGroup || '';
-  const activityMatch = String(activityGroup).match(/^([A-Za-z]?\d{1,3})\s*[·.\-–—:]?\s*(.*)$/);
-  return {
-    id: String(task.id),
-    name: task.title || '',
-    activityGroup,
-    activityCode: activityMatch?.[1] ? activityMatch[1].toUpperCase() : '',
-    activityTitle: activityMatch?.[2] ? activityMatch[2].trim() : activityGroup,
-    origin: task.changeTag === 'new' || task.changeTag === 'ai_emerging' ? 'new' : 'existing',
-    importanceNow: task.importanceNow,
-    importanceYear: task.importanceFuture,
-    change: TAG_TO_CHANGE[task.changeTag] || 'stable',
-    confidence: task.confidence || 'medium',
-    aiExposure: detail.aiExposure || 'medium',
-    contentItems
-  };
-};
-
-const outlookToVerdict = outlook => {
-  const data = outlook && typeof outlook === 'object' ? outlook : {};
-  const today = Array.isArray(data.drivesSuccessNow) ? data.drivesSuccessNow.filter(Boolean).join('\n') : data.today || '';
-  const future = Array.isArray(data.howRoleChanging) ? data.howRoleChanging.filter(Boolean).join('\n') : data.future || '';
-  return {
-    summary: data.summary || '',
-    today,
-    future
-  };
-};
 
 const RoleInsights = createWithRemoteLoader({
   modules: ['components-core:Global@usePreset']
 })(
-  withLocale(({ remoteModules, apis, position }) => {
+  withLocale(({ remoteModules, apis, position, onOpenTalent }) => {
     const [usePreset] = remoteModules;
     const { ajax } = usePreset();
     const { formatMessage } = useIntl();
@@ -132,14 +74,8 @@ const RoleInsights = createWithRemoteLoader({
       };
     }, [ajax, apis?.employeeList, position?.id]);
 
-    const skills = useMemo(() => {
-      if (!Array.isArray(tasks) || !tasks.length) {
-        return [];
-      }
-      return tasks.map(taskToSkill);
-    }, [tasks]);
+    const skills = useMemo(() => skillsFromPositionTasks(tasks, position?.skill), [tasks, position?.skill]);
 
-    const strategies = Array.isArray(position?.workforceStrategy) ? position.workforceStrategy : [];
     const magnitude = position?.changeMagnitude || 'low';
     const assessed = talentMetrics?.assessed || 0;
     const total = talentMetrics?.total || 0;
@@ -152,9 +88,8 @@ const RoleInsights = createWithRemoteLoader({
 
     const renderCaption = (captionId, tipId) => (
       <div className={style['impact-caption']}>
-        <Tooltip placement="bottom" styles={{ root: { maxWidth: 440 } }} title={<div style={{ whiteSpace: 'pre-line', textAlign: 'justify' }}>{formatMessage({ id: tipId })}</div>}>
-          <span className={style['impact-caption-tip']}>{formatMessage({ id: captionId })}</span>
-        </Tooltip>
+        {formatMessage({ id: captionId })}
+        {tipId ? <HintMark title={formatMessage({ id: tipId })} /> : null}
       </div>
     );
 
@@ -191,12 +126,20 @@ const RoleInsights = createWithRemoteLoader({
         <div className={style['impact-divider']} />
         <div className={style['impact-item']}>
           <div className={style['impact-value']}>{formatMessage({ id: 'position.assessedValue' }, { assessed, total })}</div>
-          <div className={style['impact-caption']}>{formatMessage({ id: 'position.assessedCaption' })}</div>
+          {renderCaption('position.assessedCaption', 'position.assessedTip')}
         </div>
       </div>
     );
 
-    return <RoleInsightsContent skill={skills} verdict={outlookToVerdict(position?.outlook)} impact={impact} strategies={strategies} />;
+    return (
+      <RoleInsightsContent
+        skill={skills}
+        verdict={outlookToVerdict(position?.outlook)}
+        impact={impact}
+        skillChange={position?.outlook?.skillChange || position?.outlook?.skill_change || []}
+        onOpenTalent={onOpenTalent}
+      />
+    );
   })
 );
 

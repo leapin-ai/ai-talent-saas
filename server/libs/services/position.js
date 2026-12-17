@@ -1,20 +1,17 @@
 const fp = require('fastify-plugin');
 const omit = require('lodash/omit');
-const { requestPositionAnalysisFill, repairDevelopmentPlanItems } = require('../utils/llm-runner');
+const { repairDevelopmentPlanItems } = require('../utils/llm-runner');
 const { resolveEmployeeTargetTasks, alignSkillsToTargetTasks } = require('../utils/employee-tasks');
 const { normalizeKeySkillGaps } = require('../utils/key-skill-gaps');
-
-const ANALYSIS_TASK_TYPE = 'position-ai-analysis';
-/** 经理邀请触发：完善岗位分析（不改职位 assessmentStatus / analysisStatus） */
-const REFINE_TASK_TYPE = 'position-analysis-review';
-const ANALYSIS_PROGRESS_START = 18;
-const AI_FILL_STEPS = ['org', 'position', 'person'];
-const isAnalysisRunning = status => status === 'generating' || status === 'locked';
-const isPositionAnalysisTaskType = type => type === ANALYSIS_TASK_TYPE || type === REFINE_TASK_TYPE;
+const { deriveAiMixPercents } = require('../utils/role-ai-mix');
+const { climbOrgLeaderEmployees, buildLeaderLookupMaps } = require('../utils/resolve-org-leader-employees');
+const { buildPositionListOrder } = require('../utils/position-list-sort');
+const { isReadinessPublishedQuery, readinessPublishedIdWhere } = require('../utils/readiness-published-positions');
 
 module.exports = fp(async (fastify, options) => {
   const { models, services } = fastify[options.name];
   const { Op } = fastify.sequelize.Sequelize;
+  const tenantModels = () => fastify.tenant?.models;
 
   // 组织已删除/关闭时按「未设置部门」处理，不抛错
   const resolveTenantOrgId = async (authenticatePayload, tenantOrgId) => {
@@ -30,37 +27,38 @@ module.exports = fp(async (fastify, options) => {
     return tenantOrgId;
   };
 
-  const create = async (authenticatePayload, { name, language, locationType, tenantOrgId, ...data }) => {
-    const { tenantId } = authenticatePayload;
-
-    if (!name) {
+  /** 租户内岗位名称唯一（后台 / tenant / readiness 建岗共用）；excludeId 用于编辑时排除自身 */
+  const assertUniqueName = async ({ tenantId, name, excludeId }) => {
+    const trimmed = String(name || '').trim();
+    if (!trimmed) {
       throw new Error('名称不能为空');
     }
-
-    if (!language) {
-      throw new Error('语言要求不能为空');
+    const where = { name: trimmed, tenantId };
+    if (excludeId != null && excludeId !== '') {
+      where.id = { [Op.not]: String(excludeId) };
     }
-
-    if (!locationType) {
-      throw new Error('工作地点类型不能为空');
+    if ((await models.position.count({ where })) > 0) {
+      throw new Error('名称不能重复');
     }
+    return trimmed;
+  };
+
+  const create = async (authenticatePayload, { name, language, locationType, tenantOrgId, ...data }) => {
+    const { tenantId } = authenticatePayload;
+    const uniqueName = await assertUniqueName({ tenantId, name });
 
     const resolvedTenantOrgId = await resolveTenantOrgId(authenticatePayload, tenantOrgId);
     if (!resolvedTenantOrgId) {
       throw new Error('组织部门不能为空');
     }
 
-    if ((await models.position.count({ where: { name, tenantId } })) > 0) {
-      throw new Error('名称不能重复');
-    }
-
     return await models.position.create(
       Object.assign({}, data, {
         tenantId,
         tenantOrgId: resolvedTenantOrgId,
-        name,
-        language,
-        locationType,
+        name: uniqueName,
+        language: language || 'zh-CN',
+        locationType: locationType || 'on-site',
         status: data.status || 'draft',
         capacity: data.capacity || '',
         salary: data.salary || {},
@@ -117,23 +115,17 @@ module.exports = fp(async (fastify, options) => {
       }
     }
 
-    if (
-      (await models.position.count({
-        where: {
-          name,
-          tenantId,
-          id: { [Op.not]: position.id }
-        }
-      })) > 0
-    ) {
-      throw new Error('名称不能重复');
+    // 仅在本次请求带了 name 时校验重名（避免未传 name 时误查）
+    let nextName;
+    if (name !== undefined && name !== null) {
+      nextName = await assertUniqueName({ tenantId, name, excludeId: position.id });
     }
 
     // 基础编辑表单不含 skill/verdict/分析态；禁止被请求体里的空值或脏字段覆盖
     const nextData = Object.assign(
       {},
       omit(data, ['tenantId', 'publishAt', 'orgEnums', 'analysisStatus', 'analysisProgress', 'analysisTaskId', 'id', 'createdAt', 'updatedAt', 'deletedAt']),
-      name && { name },
+      nextName !== undefined && { name: nextName },
       language && { language },
       locationType && { locationType },
       tenantOrgId !== undefined && { tenantOrgId: resolvedTenantOrgId }
@@ -166,16 +158,48 @@ module.exports = fp(async (fastify, options) => {
         nextData.verdict = normalizePositionVerdict(nextData.verdict);
       }
     }
+    // draft 423 评估失败：补充岗位信息保存后回到待启动，并清掉失败中的就绪度流程
+    if (position.assessmentStatus === 'error') {
+      nextData.assessmentStatus = 'pending';
+      const readiness = fastify[options.name].services.readiness;
+      if (typeof readiness?.cancelByPosition === 'function') {
+        try {
+          await readiness.cancelByPosition({ tenantId }, { positionId: String(position.id) });
+        } catch (e) {
+          fastify.log.warn({ err: e, positionId: position.id }, 'clear failed readiness after position save');
+        }
+      }
+    }
+    const prevOrgId = position.tenantOrgId != null && position.tenantOrgId !== '' ? String(position.tenantOrgId) : null;
     await position.update(nextData);
+    const nextOrgId =
+      nextData.tenantOrgId !== undefined
+        ? nextData.tenantOrgId != null && nextData.tenantOrgId !== ''
+          ? String(nextData.tenantOrgId)
+          : null
+        : prevOrgId;
+    if (prevOrgId && nextOrgId !== prevOrgId && services.orgLeaderPosition?.clearLeaderPositionRefs) {
+      // 岗位迁出原组织树：清掉仍指向本岗的 org.options.leaderPositionId（精确按 positionId）
+      await services.orgLeaderPosition.clearLeaderPositionRefs({
+        tenantId: authenticatePayload.tenantId,
+        positionId: position.id
+      });
+    }
     return position;
   };
 
   const remove = async (authenticatePayload, { id }) => {
     const position = await detail(authenticatePayload, { id });
+    if (services.orgLeaderPosition?.clearLeaderPositionRefs) {
+      await services.orgLeaderPosition.clearLeaderPositionRefs({
+        tenantId: authenticatePayload.tenantId,
+        positionId: position.id
+      });
+    }
     await position.destroy();
   };
 
-  const setStatus = async (authenticatePayload, { id, status }) => {
+  const setStatus = async (authenticatePayload, { id, status }, { skipSimilarity = false } = {}) => {
     const position = await detail(authenticatePayload, { id });
     const validStatuses = ['draft', 'published', 'closed'];
     if (!validStatuses.includes(status)) {
@@ -184,21 +208,37 @@ module.exports = fp(async (fastify, options) => {
 
     if (status === 'published') {
       await position.update({ status, publishAt: new Date() });
+      // 列表「发布」才算相似度。就绪度流程的任务发布会自己进入 role_similarity，传入 skipSimilarity
+      if (!skipSimilarity && services.readiness?.enqueuePositionSimilarity) {
+        try {
+          await services.readiness.enqueuePositionSimilarity({
+            tenantId: authenticatePayload.tenantId,
+            positionId: String(position.id),
+            language: position.language
+          });
+        } catch (error) {
+          fastify.log.warn({ err: error, positionId: position.id }, 'publish enqueue role similarity failed');
+        }
+      }
     } else {
       await position.update({ status });
     }
     return position;
   };
 
-  const list = async (authenticatePayload, { filter = {}, perPage = 20, currentPage = 1 }) => {
+  const list = async (authenticatePayload, { filter = {}, perPage = 20, currentPage = 1, sort } = {}) => {
     const { tenantId } = authenticatePayload;
     const whereQuery = {};
 
-    ['status', 'language', 'locationType', 'tenantOrgId'].forEach(name => {
+    ['status', 'language', 'locationType', 'tenantOrgId', 'assessmentStatus'].forEach(name => {
       if (filter[name]) {
         whereQuery[name] = filter[name];
       }
     });
+
+    if (isReadinessPublishedQuery(filter.readinessPublished)) {
+      whereQuery.id = await readinessPublishedIdWhere(models, Op, tenantId);
+    }
 
     const changeMagnitudeRaw = filter.changeMagnitude;
     const changeMagnitudePick = Array.isArray(changeMagnitudeRaw) ? changeMagnitudeRaw[0] : changeMagnitudeRaw;
@@ -207,12 +247,39 @@ module.exports = fp(async (fastify, options) => {
       whereQuery.changeMagnitude = changeMagnitudeValue;
     }
 
-    // 与 workforce.workforceSummary 的 KPI 口径保持一致，改一处需同步另一处
+    // 列表状态筛选（与 ListStatusCell 一致）
+    // 优先级：error → interviews_in_progress(评估) → completed+published(已发布) → completed(完成) → 未评估
+    const listStatusRaw = filter.listStatus;
+    const listStatusPick = Array.isArray(listStatusRaw) ? listStatusRaw[0] : listStatusRaw;
+    const listStatusValue = listStatusPick && typeof listStatusPick === 'object' ? listStatusPick.value || listStatusPick.id || null : listStatusPick;
+    if (listStatusValue === 'publish' || listStatusValue === 'published') {
+      whereQuery.status = 'published';
+      whereQuery.assessmentStatus = 'completed';
+    } else if (listStatusValue === 'complete') {
+      whereQuery.assessmentStatus = 'completed';
+      whereQuery.status = { [Op.ne]: 'published' };
+    } else if (listStatusValue === 'assess' || listStatusValue === 'assessing') {
+      whereQuery.assessmentStatus = 'interviews_in_progress';
+    } else if (listStatusValue === 'unassessed') {
+      whereQuery[Op.and] = [
+        ...(whereQuery[Op.and] || []),
+        {
+          [Op.or]: [{ assessmentStatus: null }, { assessmentStatus: { [Op.notIn]: ['completed', 'interviews_in_progress', 'error'] } }]
+        }
+      ];
+    }
+
+    // 与 workforce.workforceSummary 预览卡口径一致（高/中/低/未发布）
     const kpiWhere = {
+      high: { assessmentStatus: 'completed', changeMagnitude: 'high' },
+      medium: { assessmentStatus: 'completed', changeMagnitude: 'medium' },
+      low: { assessmentStatus: 'completed', changeMagnitude: 'low' },
+      unpublished: { [Op.or]: [{ assessmentStatus: null }, { assessmentStatus: { [Op.ne]: 'completed' } }] },
+      // 旧 key 兼容
       rolesInScope: {},
       rolesRequiringChange: { assessmentStatus: 'completed', changeMagnitude: { [Op.in]: ['medium', 'high'] } },
       highChangeRoles: { assessmentStatus: 'completed', changeMagnitude: 'high' },
-      assessmentsRemaining: { assessmentStatus: { [Op.in]: ['pending', 'interviews_in_progress'] } }
+      assessmentsRemaining: { [Op.or]: [{ assessmentStatus: null }, { assessmentStatus: { [Op.ne]: 'completed' } }] }
     }[filter.kpi];
     if (kpiWhere) {
       whereQuery[Op.and] = [Object.assign({ status: { [Op.ne]: 'closed' } }, kpiWhere)];
@@ -239,16 +306,31 @@ module.exports = fp(async (fastify, options) => {
       ];
     }
 
+    // 与 ListStatusCell 展示态一致：已发布 → 完成 → 评估中 → 失败 → 未评估；同态内按更新时间倒序
+    const { Sequelize } = fastify.sequelize;
+    const listStatusOrder = Sequelize.literal(`CASE
+      WHEN assessment_status = 'completed' AND status = 'published' THEN 0
+      WHEN assessment_status = 'completed' THEN 1
+      WHEN assessment_status = 'interviews_in_progress' THEN 2
+      WHEN assessment_status = 'error' THEN 3
+      ELSE 4
+    END`);
+    const requestedOrder = buildPositionListOrder(sort, sql => Sequelize.literal(sql));
+    const order =
+      requestedOrder.kind === 'default'
+        ? [
+            [listStatusOrder, 'ASC'],
+            ['updatedAt', 'DESC'],
+            ['id', 'DESC']
+          ]
+        : requestedOrder.order;
     const { count, rows } = await models.position.findAndCountAll({
       where: Object.assign({}, whereQuery, {
         tenantId
       }),
       offset: perPage * (currentPage - 1),
       limit: perPage,
-      order: [
-        ['createdAt', 'DESC'],
-        ['id', 'DESC']
-      ]
+      order
     });
 
     const allOrgIds = [...new Set(rows.map(item => item.tenantOrgId).filter(id => id != null && id !== ''))];
@@ -294,13 +376,96 @@ module.exports = fp(async (fastify, options) => {
       });
     }
 
+    // 与详情 RoleInsights teamReadiness 同口径：已有就绪度分析记录的员工 readiness 平均值（四舍五入到整数）
+    const readinessAvgMap = new Map();
+    if (positionIds.length > 0 && models.positionEmployeeSkillAnalysis) {
+      const analyses = await models.positionEmployeeSkillAnalysis.findAll({
+        where: { tenantId, positionId: { [Op.in]: positionIds } },
+        attributes: ['positionId', 'readiness'],
+        raw: true
+      });
+      const buckets = new Map();
+      analyses.forEach(row => {
+        if (row.readiness == null || row.readiness === '') {
+          return;
+        }
+        const num = Number(row.readiness);
+        if (!Number.isFinite(num)) {
+          return;
+        }
+        const key = String(row.positionId);
+        const cur = buckets.get(key) || { sum: 0, count: 0 };
+        cur.sum += Math.min(100, Math.max(0, Math.round(num)));
+        cur.count += 1;
+        buckets.set(key, cur);
+      });
+      buckets.forEach((cur, key) => {
+        if (cur.count) {
+          readinessAvgMap.set(key, Math.round(cur.sum / cur.count));
+        }
+      });
+    }
+
+    const orgById = new Map();
+    const orgModel = tenantModels()?.org;
+    if (orgModel) {
+      const orgs = await orgModel.findAll({
+        where: { tenantId },
+        attributes: ['id', 'parentId', 'leaderUserId', 'options']
+      });
+      orgs.forEach(org => {
+        const plain = org.toJSON ? org.toJSON() : org;
+        orgById.set(String(plain.id), {
+          id: String(plain.id),
+          parentId: plain.parentId != null && plain.parentId !== '' ? String(plain.parentId) : null,
+          leaderUserId: plain.leaderUserId != null && plain.leaderUserId !== '' ? String(plain.leaderUserId) : null,
+          options: plain.options && typeof plain.options === 'object' ? plain.options : {}
+        });
+      });
+    }
+    const activeEmployees = await models.employee.findAll({
+      where: { tenantId, status: { [Op.notIn]: ['RESIGN', 'RETIRE'] } },
+      attributes: ['id', 'name', 'nameEn', 'tenantUserId', 'options']
+    });
+    const leaderLookup = buildLeaderLookupMaps(activeEmployees.map(item => (item.toJSON ? item.toJSON() : item)));
+
     const pageData = rows.map(row => {
       const plain = row.toJSON ? row.toJSON() : row;
       const tenantOrgId = plain.tenantOrgId != null && plain.tenantOrgId !== '' && validOrgIdSet.has(String(plain.tenantOrgId)) ? plain.tenantOrgId : null;
+      const hasResults = plain.assessmentStatus === 'completed';
+      const timeReleased = hasResults ? normalizeAiEfficiencyGain(plain.outlook?.aiEfficiencyGain ?? plain.verdict?.aiEfficiencyGain) : null;
+      const readiness = readinessAvgMap.has(String(plain.id)) ? readinessAvgMap.get(String(plain.id)) : null;
+      const impactScore = hasResults
+        ? normalizeImpactScore(plain.outlook?.impactScore ?? plain.outlook?.impact_score ?? plain.verdict?.impactScore ?? plain.verdict?.impact_score)
+        : null;
+      let leaderName = '';
+      let leaderEmployeeId = null;
+      if (tenantOrgId) {
+        const climbed = climbOrgLeaderEmployees({
+          orgId: String(tenantOrgId),
+          orgById,
+          ctx: leaderLookup,
+          skipEmployeeId: null
+        });
+        if (climbed.employee) {
+          leaderName = climbed.employee.name || climbed.employee.nameEn || '';
+          leaderEmployeeId = climbed.employee.id != null ? String(climbed.employee.id) : null;
+        }
+      }
+      if (!leaderName) {
+        const options = plain.options && typeof plain.options === 'object' ? plain.options : {};
+        leaderName = options.managerName || options.manager || '';
+      }
       return Object.assign({}, plain, {
         tenantOrgId,
         employeeCount: employeeCountMap.get(String(plain.id)) || 0,
-        changeMagnitude: CHANGE_MAGNITUDE_VALUES.includes(plain.changeMagnitude) ? plain.changeMagnitude : deriveChangeMagnitude(plain.skill)
+        changeMagnitude: CHANGE_MAGNITUDE_VALUES.includes(plain.changeMagnitude) ? plain.changeMagnitude : deriveChangeMagnitude(plain.skill),
+        aiMix: hasResults ? deriveAiMix(plain.skill) : null,
+        timeReleased,
+        readiness,
+        impactScore,
+        leaderName: leaderName || '',
+        leaderEmployeeId
       });
     });
 
@@ -513,10 +678,46 @@ module.exports = fp(async (fastify, options) => {
       .filter(Boolean);
   };
 
+  const normalizeRecommendedActions = list =>
+    (Array.isArray(list) ? list : [])
+      .map((item, index) => {
+        if (!item || typeof item !== 'object') {
+          return null;
+        }
+        const title = typeof item.title === 'string' ? item.title.trim() : typeof item.name === 'string' ? item.name.trim() : '';
+        if (!title) {
+          return null;
+        }
+        const rank = Number(item.rank);
+        const summary =
+          typeof item.summary === 'string'
+            ? item.summary.trim()
+            : typeof item.description === 'string'
+              ? item.description.trim()
+              : typeof item.detail === 'string'
+                ? item.detail.trim()
+                : '';
+        const cta = typeof item.cta === 'string' ? item.cta.trim() : typeof item.action === 'string' ? item.action.trim() : '';
+        return {
+          rank: Number.isFinite(rank) ? Math.round(rank) : index + 1,
+          type: String(item.type || '')
+            .trim()
+            .toLowerCase()
+            .slice(0, 40),
+          title: title.slice(0, 200),
+          summary: summary.slice(0, 1000),
+          cta: cta.slice(0, 200)
+        };
+      })
+      .filter(Boolean)
+      .sort((a, b) => a.rank - b.rank)
+      .slice(0, 12);
+
   const normalizeDevelopmentPlan = plan => {
     if (!plan || typeof plan !== 'object' || Array.isArray(plan)) {
       return null;
     }
+    const recommendedActions = normalizeRecommendedActions(plan.recommendedActions || plan.recommended_actions);
     const horizons = Array.isArray(plan.horizons) ? plan.horizons : [];
     const normalizedHorizons = horizons
       .map((item, index) => {
@@ -555,13 +756,15 @@ module.exports = fp(async (fastify, options) => {
       })
       .filter(Boolean);
 
-    if (normalizedHorizons.length === 0) {
+    // 允许仅有 recommendedActions（行动计划）而无 horizons
+    if (normalizedHorizons.length === 0 && !recommendedActions.length) {
       return null;
     }
 
     return {
       subtitle: typeof plan.subtitle === 'string' ? plan.subtitle.slice(0, 80) : '',
-      horizons: normalizedHorizons
+      horizons: normalizedHorizons,
+      ...(recommendedActions.length ? { recommendedActions } : {})
     };
   };
 
@@ -569,6 +772,9 @@ module.exports = fp(async (fastify, options) => {
     const normalized = normalizeDevelopmentPlan(plan);
     if (!normalized) {
       return null;
+    }
+    if (!normalized.horizons.length) {
+      return normalized;
     }
     const horizons = normalized.horizons.map(horizon => {
       if (Array.isArray(horizon.items) && horizon.items.length >= 2) {
@@ -598,14 +804,16 @@ module.exports = fp(async (fastify, options) => {
     if (!normalized) {
       return null;
     }
+    if (!normalized.horizons.length) {
+      return normalized;
+    }
     const incomplete = normalized.horizons.some(h => !h.items || h.items.length < 2);
     if (incomplete) {
       const repaired = await repairDevelopmentPlanItems(fastify, normalized, contextHint);
-      normalized = normalizeDevelopmentPlan(repaired) || normalized;
+      normalized = normalizeDevelopmentPlan(Object.assign({}, repaired || {}, { recommendedActions: normalized.recommendedActions })) || normalized;
     }
     return fillEmptyHorizonItems(normalized);
   };
-
   const normalizeMetrics = metrics => {
     if (!metrics || typeof metrics !== 'object') {
       return {};
@@ -735,6 +943,16 @@ module.exports = fp(async (fastify, options) => {
       }
       return (c || t).slice(0, 200);
     };
+    const clampTaskAxis = value => {
+      if (value == null || value === '') {
+        return null;
+      }
+      const num = Number(value);
+      if (!Number.isFinite(num)) {
+        return null;
+      }
+      return Math.min(100, Math.max(0, num));
+    };
     return {
       id: typeof raw.id === 'string' && raw.id ? raw.id : `skill-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
       name: name.slice(0, 200),
@@ -744,6 +962,8 @@ module.exports = fp(async (fastify, options) => {
       origin,
       importanceNow,
       importanceYear,
+      value: clampTaskAxis(raw.value),
+      investment: clampTaskAxis(raw.investment),
       change,
       aiExposure: levelValues.includes(raw.aiExposure) ? raw.aiExposure : 'medium',
       confidence: levelValues.includes(raw.confidence) ? raw.confidence : 'medium',
@@ -820,6 +1040,9 @@ module.exports = fp(async (fastify, options) => {
     return 'low';
   };
 
+  /** 列表 AI 构成：与详情 buildRoleAiMix / 总览 workforceAiMix 共用 role-ai-mix（缺省不回落 medium） */
+  const deriveAiMix = skill => deriveAiMixPercents(normalizePositionSkills(skill));
+
   const normalizeAiEfficiencyGain = value => {
     if (value == null || value === '') {
       return null;
@@ -831,16 +1054,28 @@ module.exports = fp(async (fastify, options) => {
     return Math.max(0, Math.min(100, Math.round(num)));
   };
 
+  const normalizeImpactScore = value => {
+    if (value == null || value === '') {
+      return null;
+    }
+    const num = Number(value);
+    if (!Number.isFinite(num)) {
+      return null;
+    }
+    return Math.min(100, Math.max(0, Math.round(num * 10) / 10));
+  };
+
   const normalizePositionVerdict = raw => {
     if (!raw || typeof raw !== 'object') {
-      return { summary: '', today: '', future: '', futureLabel: '', aiEfficiencyGain: null };
+      return { summary: '', today: '', future: '', futureLabel: '', aiEfficiencyGain: null, impactScore: null };
     }
     return {
       summary: typeof raw.summary === 'string' ? raw.summary : '',
       today: typeof raw.today === 'string' ? raw.today : '',
       future: typeof raw.future === 'string' ? raw.future : '',
       futureLabel: typeof raw.futureLabel === 'string' ? raw.futureLabel : '',
-      aiEfficiencyGain: normalizeAiEfficiencyGain(raw.aiEfficiencyGain)
+      aiEfficiencyGain: normalizeAiEfficiencyGain(raw.aiEfficiencyGain),
+      impactScore: normalizeImpactScore(raw.impactScore ?? raw.impact_score)
     };
   };
 
@@ -896,10 +1131,34 @@ module.exports = fp(async (fastify, options) => {
       throw new Error('岗位与员工不能为空');
     }
 
-    await detail(authenticatePayload, { id: positionId });
+    const position = await detail(authenticatePayload, { id: positionId });
     const employee = await models.employee.findByPk(employeeId);
     if (!employee || employee.tenantId !== tenantId) {
       throw new Error('未找到员工');
+    }
+
+    // 无岗位归属时补上，租户「人员」Tab 才能列出写回后的就绪度
+    const currentPos = (() => {
+      const raw = employee.options && typeof employee.options === 'object' ? employee.options.position : null;
+      if (raw == null || raw === '') {
+        return null;
+      }
+      if (typeof raw === 'object') {
+        return raw.id != null ? String(raw.id) : null;
+      }
+      return String(raw);
+    })();
+    if (!currentPos) {
+      const nextOptions = Object.assign({}, employee.options || {}, { position: String(positionId) });
+      employee.set('options', nextOptions);
+      employee.changed('options', true);
+      if (position.tenantOrgId) {
+        const orgIds = Array.isArray(employee.tenantOrgIds) ? employee.tenantOrgIds.map(String) : [];
+        if (!orgIds.includes(String(position.tenantOrgId))) {
+          employee.tenantOrgIds = [...orgIds, String(position.tenantOrgId)];
+        }
+      }
+      await employee.save();
     }
 
     const payload = {
@@ -960,1127 +1219,6 @@ module.exports = fp(async (fastify, options) => {
     };
   };
 
-  const listRelatedEmployees = async (authenticatePayload, positionId) => {
-    const result = await services.employee.list(authenticatePayload, {
-      positionId: String(positionId),
-      perPage: 200,
-      currentPage: 1,
-      filter: { withTalentAnalysis: true }
-    });
-    return result?.pageData || [];
-  };
-
-  const ensureAnalysisTask = async (authenticatePayload, position, options = {}) => {
-    const { skipAssessmentStatusUpdate = false, collectInviteId = null, triggeredBy = null, forceNew = false } = options;
-
-    if (position.analysisTaskId) {
-      try {
-        const existing = await fastify.task.services.detail({ id: position.analysisTaskId });
-        if (existing && ['pending', 'running', 'waiting'].includes(existing.status)) {
-          if (!forceNew) {
-            return existing;
-          }
-          if (['pending', 'running'].includes(existing.status) && fastify.task?.services?.cancel) {
-            try {
-              await fastify.task.services.cancel({ id: position.analysisTaskId });
-            } catch (e) {
-              fastify.log.warn({ err: e, taskId: position.analysisTaskId }, 'cancel position analysis task failed');
-            }
-          }
-        }
-      } catch (e) {
-        // 任务不存在则重建
-      }
-    }
-
-    const orgEnums = position.getDataValue?.('orgEnums') || [];
-    const department = orgEnums.find(item => String(item.value) === String(position.tenantOrgId))?.description || '';
-    const employees = await listRelatedEmployees(authenticatePayload, position.id);
-    const analyses = await models.positionEmployeeSkillAnalysis.findAll({
-      where: {
-        tenantId: position.tenantId,
-        positionId: String(position.id)
-      }
-    });
-    const analysisMap = new Map(analyses.map(item => [String(item.employeeId), item]));
-
-    const skillAnalysis = {
-      org: {
-        tenantOrgId: position.tenantOrgId || null,
-        department
-      },
-      position: {
-        id: position.id,
-        name: position.name || '',
-        description: position.description || '',
-        requirement: position.requirement || '',
-        developmentGoal: position.developmentGoal || '',
-        skill: Array.isArray(position.skill) ? position.skill : [],
-        verdict: position.verdict && typeof position.verdict === 'object' ? position.verdict : {},
-        workforceStrategy: Array.isArray(position.getDataValue?.('workforceStrategy') || position.workforceStrategy) ? position.getDataValue?.('workforceStrategy') || position.workforceStrategy : [],
-        changeMagnitude: position.changeMagnitude || null,
-        language: position.language || null
-      },
-      employees: employees.map(item => {
-        const analysis = analysisMap.get(String(item.id));
-        return {
-          id: item.id,
-          name: item.name || item.nameEn || '',
-          nameEn: item.nameEn || '',
-          avatar: item.avatar || null,
-          analysis: analysis
-            ? {
-                readiness: analysis.readiness,
-                summary: analysis.summary || '',
-                metrics: analysis.metrics || {},
-                skills: analysis.skills || [],
-                priorityGaps: analysis.priorityGaps || [],
-                developmentPlan: analysis.developmentPlan || null
-              }
-            : null
-        };
-      })
-    };
-
-    const task = await fastify.task.services.create({
-      type: ANALYSIS_TASK_TYPE,
-      targetId: String(position.id),
-      targetType: 'position',
-      runnerType: 'manual',
-      input: {
-        name: position.name ? `AI岗位分析：${position.name}` : `AI岗位分析：${position.id}`,
-        positionId: position.id,
-        tenantId: position.tenantId,
-        tenantOrgId: position.tenantOrgId || null,
-        department,
-        employeeIds: employees.map(item => String(item.id)),
-        employees: employees.map(item => ({
-          id: item.id,
-          name: item.name || item.nameEn || '',
-          nameEn: item.nameEn || '',
-          avatar: item.avatar || null
-        })),
-        skillAnalysis,
-        // 经理邀请触发：完成分析时不改职位 assessmentStatus
-        skipAssessmentStatusUpdate: !!skipAssessmentStatusUpdate,
-        collectInviteId: collectInviteId ? String(collectInviteId) : null,
-        triggeredBy: triggeredBy || null,
-        // 取消任务时用于恢复开跑前的分析状态
-        analysisStateBefore: {
-          analysisStatus: position.analysisStatus || 'idle',
-          analysisProgress: Number.isFinite(Number(position.analysisProgress)) ? Number(position.analysisProgress) : 0,
-          analysisTaskId: position.analysisTaskId || null
-        }
-      }
-    });
-
-    await position.update({
-      analysisTaskId: task.id,
-      analysisStatus: 'generating',
-      analysisProgress: ANALYSIS_PROGRESS_START
-    });
-    return task;
-  };
-
-  const startAnalysis = async (authenticatePayload, { id, forceNew = false, skipAssessmentStatusUpdate = false, collectInviteId = null, triggeredBy = null } = {}) => {
-    const position = await detail(authenticatePayload, { id });
-    if (!forceNew && isAnalysisRunning(position.analysisStatus) && position.analysisTaskId) {
-      try {
-        const existing = await fastify.task.services.detail({ id: position.analysisTaskId });
-        if (existing && ['pending', 'running', 'waiting'].includes(existing.status)) {
-          return {
-            position,
-            task: existing
-          };
-        }
-      } catch (e) {
-        // fallthrough recreate
-      }
-    }
-
-    const task = await ensureAnalysisTask(authenticatePayload, position, {
-      forceNew: !!forceNew,
-      skipAssessmentStatusUpdate: !!skipAssessmentStatusUpdate,
-      collectInviteId,
-      triggeredBy
-    });
-    await position.reload();
-    return { position, task };
-  };
-
-  /**
-   * 经理邀请：创建「完善岗位分析」手动任务。
-   * 不改职位 analysisStatus / assessmentStatus，仅落任务中心。
-   */
-  const startRefineAnalysis = async (authenticatePayload, { id, forceNew = true, collectInviteId = null } = {}) => {
-    const position = await detail(authenticatePayload, { id });
-    const { tenantId } = position;
-
-    if (forceNew && fastify.task?.models?.task) {
-      const pending = await fastify.task.models.task.findAll({
-        where: {
-          type: REFINE_TASK_TYPE,
-          targetId: String(position.id),
-          targetType: 'position',
-          status: { [Op.in]: ['pending', 'running', 'waiting'] }
-        }
-      });
-      for (const existing of pending) {
-        if (collectInviteId && existing.input?.collectInviteId && String(existing.input.collectInviteId) !== String(collectInviteId)) {
-          continue;
-        }
-        try {
-          await fastify.task.services.cancel({ id: existing.id });
-        } catch (e) {
-          fastify.log.warn({ err: e, taskId: existing.id }, 'cancel refine position analysis task failed');
-        }
-      }
-    }
-
-    const orgEnums = position.getDataValue?.('orgEnums') || [];
-    const department = orgEnums.find(item => String(item.value) === String(position.tenantOrgId))?.description || '';
-    const employees = await listRelatedEmployees(authenticatePayload, position.id);
-    const analyses = await models.positionEmployeeSkillAnalysis.findAll({
-      where: {
-        tenantId,
-        positionId: String(position.id)
-      }
-    });
-    const analysisMap = new Map(analyses.map(item => [String(item.employeeId), item]));
-    const skillAnalysis = {
-      org: {
-        tenantOrgId: position.tenantOrgId || null,
-        department
-      },
-      position: {
-        id: position.id,
-        name: position.name || '',
-        description: position.description || '',
-        requirement: position.requirement || '',
-        developmentGoal: position.developmentGoal || '',
-        skill: Array.isArray(position.skill) ? position.skill : [],
-        verdict: position.verdict && typeof position.verdict === 'object' ? position.verdict : {},
-        workforceStrategy: Array.isArray(position.getDataValue?.('workforceStrategy') || position.workforceStrategy) ? position.getDataValue?.('workforceStrategy') || position.workforceStrategy : [],
-        changeMagnitude: position.changeMagnitude || null,
-        language: position.language || null
-      },
-      employees: employees.map(item => {
-        const analysis = analysisMap.get(String(item.id));
-        return {
-          id: item.id,
-          name: item.name || item.nameEn || '',
-          nameEn: item.nameEn || '',
-          avatar: item.avatar || null,
-          analysis: analysis
-            ? {
-                readiness: analysis.readiness,
-                summary: analysis.summary || '',
-                metrics: analysis.metrics || {},
-                skills: analysis.skills || [],
-                priorityGaps: analysis.priorityGaps || [],
-                developmentPlan: analysis.developmentPlan || null
-              }
-            : null
-        };
-      })
-    };
-
-    const task = await fastify.task.services.create({
-      type: REFINE_TASK_TYPE,
-      targetId: String(position.id),
-      targetType: 'position',
-      runnerType: 'manual',
-      input: {
-        name: position.name ? `完善岗位分析：${position.name}` : `完善岗位分析：${position.id}`,
-        positionId: position.id,
-        tenantId,
-        tenantOrgId: position.tenantOrgId || null,
-        department,
-        employeeIds: employees.map(item => String(item.id)),
-        employees: employees.map(item => ({
-          id: item.id,
-          name: item.name || item.nameEn || '',
-          nameEn: item.nameEn || '',
-          avatar: item.avatar || null
-        })),
-        skillAnalysis,
-        skipAssessmentStatusUpdate: true,
-        skipAnalysisStatusUpdate: true,
-        collectInviteId: collectInviteId ? String(collectInviteId) : null,
-        triggeredBy: 'manager-invite'
-      }
-    });
-
-    return { position, task };
-  };
-
-  const lockAnalysis = async (authenticatePayload, { id }) => {
-    const position = await detail(authenticatePayload, { id });
-    if (position.analysisStatus === 'locked' || position.analysisStatus === 'completed') {
-      return position;
-    }
-    if (position.analysisStatus !== 'generating') {
-      throw new Error('当前状态无法锁定分析卡片');
-    }
-    await position.update({
-      analysisStatus: 'locked',
-      analysisProgress: 100
-    });
-    return position;
-  };
-
-  const getAnalysisTaskContext = async (userInfo, { taskId }) => {
-    if (!taskId) {
-      throw new Error('任务ID不能为空');
-    }
-    const task = await fastify.task.services.detail({ id: taskId });
-    if (!task) {
-      throw new Error('任务不存在');
-    }
-    if (!isPositionAnalysisTaskType(task.type)) {
-      throw new Error('任务类型不正确');
-    }
-
-    const tenantId = task.input?.tenantId;
-    const positionId = task.input?.positionId || task.targetId;
-    if (!tenantId || !positionId) {
-      throw new Error('任务缺少岗位信息');
-    }
-
-    const auth = { tenantId };
-    const position = await detail(auth, { id: positionId });
-    const employees = await listRelatedEmployees(auth, positionId);
-    const analyses = await models.positionEmployeeSkillAnalysis.findAll({
-      where: {
-        tenantId,
-        positionId: String(positionId)
-      }
-    });
-    const analysisMap = new Map(analyses.map(item => [String(item.employeeId), item]));
-
-    let company = null;
-    try {
-      const companyRow = await fastify.tenant.services.company.detail({ tenantId });
-      if (companyRow) {
-        company = {
-          id: companyRow.id,
-          name: companyRow.name || '',
-          fullName: companyRow.fullName || '',
-          logo: companyRow.logo || null,
-          industry: companyRow.industry || '',
-          scale: companyRow.scale || '',
-          address: companyRow.address || '',
-          phone: companyRow.phone || '',
-          email: companyRow.email || '',
-          website: companyRow.website || '',
-          foundedDate: companyRow.foundedDate || null,
-          description: companyRow.description || '',
-          companyTags: companyRow.companyTags || []
-        };
-      }
-    } catch (e) {
-      company = null;
-    }
-
-    const inputSkillAnalysis = task.input?.skillAnalysis && typeof task.input.skillAnalysis === 'object' ? task.input.skillAnalysis : null;
-    let previousOutput = null;
-    if (task.status === 'success') {
-      previousOutput = task.output || null;
-    } else if (!inputSkillAnalysis?.position) {
-      try {
-        previousOutput = await fastify.task.models.task.findOne({
-          where: {
-            type: { [Op.in]: [ANALYSIS_TASK_TYPE, REFINE_TASK_TYPE] },
-            targetId: String(positionId),
-            targetType: 'position',
-            status: 'success',
-            id: { [Op.ne]: task.id }
-          },
-          order: [['completedAt', 'DESC']]
-        });
-        previousOutput = previousOutput?.output || null;
-      } catch (e) {
-        previousOutput = null;
-      }
-    }
-
-    const snapshotPos =
-      (inputSkillAnalysis?.position && typeof inputSkillAnalysis.position === 'object' && inputSkillAnalysis.position) || (previousOutput?.position && typeof previousOutput.position === 'object' && previousOutput.position) || null;
-    const snapshotOrg = (inputSkillAnalysis?.org && typeof inputSkillAnalysis.org === 'object' && inputSkillAnalysis.org) || (previousOutput?.org && typeof previousOutput.org === 'object' && previousOutput.org) || null;
-    const snapshotEmployees = Array.isArray(inputSkillAnalysis?.employees) ? inputSkillAnalysis.employees : Array.isArray(previousOutput?.employees) ? previousOutput.employees : [];
-    const prevEmployeeMap = new Map(snapshotEmployees.map(item => [String(item.employeeId || item.id), item.analysis || item]));
-
-    const positionSkill = Array.isArray(position.skill) && position.skill.length ? position.skill : snapshotPos?.skill || [];
-    const positionVerdict = position.verdict && typeof position.verdict === 'object' && Object.keys(position.verdict).length > 0 ? position.verdict : snapshotPos?.verdict || {};
-    const positionDescription = position.description || snapshotPos?.description || '';
-    const positionRequirement = position.requirement || snapshotPos?.requirement || '';
-    const positionDevelopmentGoal = position.developmentGoal || snapshotPos?.developmentGoal || '';
-    const positionTenantOrgId = position.tenantOrgId != null ? position.tenantOrgId : (snapshotOrg?.tenantOrgId ?? null);
-
-    let workforceStrategy = Array.isArray(snapshotPos?.workforceStrategy) ? snapshotPos.workforceStrategy : [];
-    try {
-      const strategyRows = await models.positionWorkforceStrategy.findAll({
-        where: { tenantId, positionId: position.id },
-        order: [['sortOrder', 'ASC']]
-      });
-      if (strategyRows.length) {
-        workforceStrategy = strategyRows.map(row => (row.toJSON ? row.toJSON() : row));
-      }
-    } catch (e) {
-      // table may not exist in older envs
-    }
-
-    // 完善岗位分析：侧栏展示经理邀请的 AI 面试采集结果（不依赖员工档案）
-    let interview = null;
-    let interviewError = null;
-    let apiHost = '';
-    let cdnUrl = '';
-    let version = '';
-    let collectInvite = null;
-    let videoTranscripts = null;
-    let videoAsrStatus = null;
-    const collectInviteId = task.input?.collectInviteId || null;
-    const isRefineTask = task.type === REFINE_TASK_TYPE;
-    if (isRefineTask && collectInviteId && services.talentCollectInvite?.getInterviewResult) {
-      try {
-        const result = await services.talentCollectInvite.getInterviewResult(auth, { id: String(collectInviteId) });
-        interview = result?.interview || null;
-        collectInvite = result?.invite || null;
-        videoTranscripts = result?.videoTranscripts || null;
-        videoAsrStatus = result?.videoAsrStatus || null;
-        cdnUrl = result?.cdnUrl || '';
-        version = result?.version || '';
-        apiHost = result?.ajaxBaseUrl || result?.apiUrl || '';
-        if (!interview) {
-          interviewError = '暂无面试数据';
-        }
-      } catch (error) {
-        interviewError = error?.message || '拉取面试详情失败';
-      }
-    } else if (isRefineTask && !collectInviteId) {
-      interviewError = '任务缺少采集邀请记录';
-    }
-
-    return {
-      task: {
-        id: task.id,
-        type: task.type,
-        status: task.status,
-        input: task.input,
-        output: task.output || null
-      },
-      previousSubmit:
-        inputSkillAnalysis || previousOutput
-          ? {
-              org: snapshotOrg,
-              position: snapshotPos,
-              employees: snapshotEmployees
-            }
-          : null,
-      company,
-      collectInvite,
-      interview,
-      interviewError,
-      videoTranscripts,
-      videoAsrStatus,
-      apiHost,
-      cdnUrl,
-      version,
-      position: {
-        id: position.id,
-        name: position.name,
-        description: positionDescription,
-        requirement: positionRequirement,
-        developmentGoal: positionDevelopmentGoal,
-        tenantOrgId: positionTenantOrgId,
-        language: position.language,
-        locationType: position.locationType || null,
-        location: position.location || {},
-        capacity: position.capacity || '',
-        salary: position.salary || {},
-        status: position.status || null,
-        changeMagnitude: position.changeMagnitude || snapshotPos?.changeMagnitude || null,
-        skill: positionSkill,
-        verdict: positionVerdict,
-        workforceStrategy,
-        analysisStatus: position.analysisStatus,
-        analysisProgress: position.analysisProgress,
-        orgEnums: position.getDataValue('orgEnums') || []
-      },
-      employees: employees.map(item => {
-        const analysis = analysisMap.get(String(item.id));
-        const prevAnalysis = prevEmployeeMap.get(String(item.id));
-        const resolvedAnalysis = analysis
-          ? {
-              readiness: analysis.readiness,
-              summary: analysis.summary || '',
-              metrics: analysis.metrics || {},
-              skills: analysis.skills || [],
-              priorityGaps: analysis.priorityGaps || [],
-              developmentPlan: analysis.developmentPlan || null
-            }
-          : prevAnalysis && typeof prevAnalysis === 'object'
-            ? {
-                readiness: prevAnalysis.readiness,
-                summary: prevAnalysis.summary || '',
-                metrics: prevAnalysis.metrics || {},
-                skills: prevAnalysis.skills || [],
-                priorityGaps: prevAnalysis.priorityGaps || [],
-                developmentPlan: prevAnalysis.developmentPlan || null
-              }
-            : null;
-        return {
-          id: item.id,
-          name: item.name || item.nameEn || '',
-          nameEn: item.nameEn || '',
-          avatar: item.avatar || null,
-          gender: item.gender || null,
-          email: item.email || '',
-          personalEmail: item.personalEmail || '',
-          phone: item.phone || '',
-          city: item.city || '',
-          address: item.address || '',
-          status: item.status || null,
-          hireDate: item.hireDate || null,
-          tenantOrgIds: item.tenantOrgIds || [],
-          analysis: resolvedAnalysis
-        };
-      })
-    };
-  };
-
-  const completeAnalysis = async (userInfo, { taskId, org, position: positionPayload, employees: employeePayloads }) => {
-    if (!taskId) {
-      throw new Error('任务ID不能为空');
-    }
-    const task = await fastify.task.services.detail({ id: taskId });
-    if (!task) {
-      throw new Error('任务不存在');
-    }
-    if (!isPositionAnalysisTaskType(task.type)) {
-      throw new Error('任务类型不正确');
-    }
-    if (task.status !== 'pending') {
-      throw new Error('任务已处理，请勿重复完成');
-    }
-
-    const tenantId = task.input?.tenantId;
-    const positionId = task.input?.positionId || task.targetId;
-    const auth = { tenantId };
-    const position = await detail(auth, { id: positionId });
-
-    const orgPart = org && typeof org === 'object' ? org : {};
-    const posPart = positionPayload && typeof positionPayload === 'object' ? positionPayload : {};
-    const employeeList = Array.isArray(employeePayloads) ? employeePayloads : [];
-
-    const updateFields = {};
-    if (orgPart.tenantOrgId !== undefined) {
-      updateFields.tenantOrgId = await resolveTenantOrgId(auth, orgPart.tenantOrgId);
-    }
-    if (posPart.description !== undefined) {
-      updateFields.description = posPart.description;
-    }
-    if (posPart.requirement !== undefined) {
-      updateFields.requirement = posPart.requirement;
-    }
-    if (posPart.developmentGoal !== undefined) {
-      updateFields.developmentGoal = posPart.developmentGoal;
-    }
-    if (posPart.skill !== undefined) {
-      updateFields.skill = normalizePositionSkills(posPart.skill);
-      updateFields.changeMagnitude = deriveChangeMagnitude(updateFields.skill);
-    } else if (posPart.changeMagnitude !== undefined) {
-      updateFields.changeMagnitude = normalizeChangeMagnitude(posPart.changeMagnitude);
-    } else if (Array.isArray(position.skill) && position.skill.length) {
-      updateFields.changeMagnitude = deriveChangeMagnitude(position.skill);
-    }
-    if (posPart.verdict !== undefined) {
-      updateFields.verdict = normalizePositionVerdict(posPart.verdict);
-    }
-
-    if (!task.input?.skipAnalysisStatusUpdate) {
-      updateFields.analysisStatus = 'completed';
-      updateFields.analysisProgress = 100;
-      updateFields.analysisTaskId = task.id;
-    }
-
-    if (Object.keys(updateFields).length > 0) {
-      await position.update(updateFields);
-    }
-
-    if (services.workforce?.replaceTasksFromAnalysis) {
-      await services.workforce.replaceTasksFromAnalysis(auth, {
-        position,
-        positionPayload: posPart,
-        skipAssessmentStatusUpdate: !!task.input?.skipAssessmentStatusUpdate
-      });
-    }
-
-    const savedEmployees = [];
-    for (const item of employeeList) {
-      if (!item?.employeeId) {
-        continue;
-      }
-      const saved = await skillAnalysisSave(auth, {
-        positionId,
-        employeeId: item.employeeId,
-        readiness: item.readiness,
-        summary: item.summary,
-        metrics: item.metrics,
-        skills: item.skills,
-        priorityGaps: item.priorityGaps,
-        developmentPlan: item.developmentPlan
-      });
-      savedEmployees.push(
-        Object.assign(
-          {
-            employeeId: item.employeeId
-          },
-          saved && typeof saved === 'object'
-            ? {
-                readiness: saved.readiness,
-                summary: saved.summary || '',
-                metrics: saved.metrics || {},
-                skills: saved.skills || [],
-                priorityGaps: saved.priorityGaps || [],
-                developmentPlan: saved.developmentPlan || null
-              }
-            : {
-                readiness: item.readiness,
-                summary: item.summary || '',
-                metrics: item.metrics || {},
-                skills: item.skills || [],
-                priorityGaps: item.priorityGaps || [],
-                developmentPlan: item.developmentPlan || null
-              }
-        )
-      );
-      if (services.workforce?.importSkillReadiness) {
-        await services.workforce.importSkillReadiness(auth, {
-          positionId,
-          employeeId: item.employeeId,
-          skills: item.skills
-        });
-      }
-    }
-
-    const submittedOrg = {
-      tenantOrgId: updateFields.tenantOrgId !== undefined ? updateFields.tenantOrgId : position.tenantOrgId || null
-    };
-    const submittedPosition = {
-      description: updateFields.description !== undefined ? updateFields.description : position.description || '',
-      requirement: updateFields.requirement !== undefined ? updateFields.requirement : position.requirement || '',
-      developmentGoal: updateFields.developmentGoal !== undefined ? updateFields.developmentGoal : position.developmentGoal || '',
-      skill: updateFields.skill !== undefined ? updateFields.skill : position.skill || [],
-      verdict: updateFields.verdict !== undefined ? updateFields.verdict : position.verdict || {},
-      changeMagnitude: updateFields.changeMagnitude !== undefined ? updateFields.changeMagnitude : position.changeMagnitude || null
-    };
-
-    await fastify.task.services.complete({
-      id: task.id,
-      userId: userInfo?.id,
-      status: 'success',
-      output: {
-        positionId,
-        tenantId,
-        employeeCount: savedEmployees.length,
-        org: submittedOrg,
-        position: submittedPosition,
-        employees: savedEmployees
-      }
-    });
-
-    try {
-      const collectInviteId = task.input?.collectInviteId;
-      if (collectInviteId && models.talentCollectInvite) {
-        const invite = await models.talentCollectInvite.findOne({
-          where: { id: String(collectInviteId), tenantId }
-        });
-        if (invite && (invite.status === 'done' || invite.status === 'ended')) {
-          invite.status = 'ended';
-          invite.interviewData = Object.assign({}, invite.interviewData || {}, {
-            analysisCompletedAt: new Date().toISOString()
-          });
-          invite.changed('interviewData', true);
-          await invite.save();
-        }
-      }
-    } catch (error) {
-      fastify.log.warn({ err: error }, 'mark talent collect invite ended after position analysis failed');
-    }
-
-    return detail(auth, { id: positionId });
-  };
-
-  const buildPositionOverviewSchemaHint = () => ({
-    verdict: { summary: 'string', today: 'string', future: 'string', futureLabel: 'string', aiEfficiencyGain: 'number 0-100 (AI Efficiency Gain percent, e.g. 12 means 12%)' },
-    description: 'string(html ok)',
-    requirement: 'string(html ok)',
-    developmentGoal: 'string(optional, future business goals for this role)',
-    skill: [
-      {
-        id: 'string',
-        name: 'string (Task title)',
-        origin: 'existing|new',
-        activityCode: 'string (Activity code, e.g. A01)',
-        activityTitle: 'string (Activity title, e.g. Customer Focus)'
-      }
-    ], // REQUIRED: Task list only (at least 3 items); no detail fields here
-    workforceStrategy: [
-      { action: 'BUILD', title: 'string', detail: 'string' },
-      { action: 'MOVE', title: 'string', detail: 'string' },
-      { action: 'BUY', title: 'string', detail: 'string' },
-      { action: 'AUGMENT', title: 'string', detail: 'string' }
-    ] // REQUIRED: Gap Recommendations, preferably one card per action BUILD|MOVE|BUY|AUGMENT
-  });
-
-  const buildPositionSkillDetailSchemaHint = () => ({
-    skill: [
-      {
-        id: 'string(keep input)',
-        name: 'string(keep input, Task title)',
-        origin: 'existing|new',
-        activityCode: 'string(keep or fill Activity code)',
-        activityTitle: 'string(keep or fill Activity title)',
-        importanceNow: '1-5',
-        importanceYear: '1-5',
-        change: 'must_build|ai_emerging|new|enhanced|stable|declining',
-        aiExposure: 'high|medium|low',
-        confidence: 'high|medium|low',
-        contentItems: [
-          { title: 'string(custom basis title for THIS task)', description: 'string', source: 'string' },
-          { title: 'string(another basis title)', description: 'string', source: 'string' }
-        ] // REQUIRED: >=2 依据 for THIS task only; free-form title/description/source; no jd/shockReport
-      }
-    ] // REQUIRED: exactly 1 task; never return other tasks
-  });
-
-  /** 从单次 position-skill 响应中抽出目标技能（兼容 skill 为对象 / 根对象 / 误返回多条） */
-  const pickPositionSkillDetailFromRaw = (raw, skillStub) => {
-    const candidates = [];
-    const pushCandidate = value => {
-      if (!value || typeof value !== 'object' || Array.isArray(value)) {
-        return;
-      }
-      candidates.push(value);
-    };
-
-    if (Array.isArray(raw?.skill)) {
-      raw.skill.forEach(pushCandidate);
-    } else {
-      pushCandidate(raw?.skill);
-    }
-    if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
-      if (raw.name || raw.contentItems || raw.importanceNow != null || raw.change) {
-        pushCandidate(raw);
-      }
-    }
-
-    if (candidates.length === 0) {
-      return null;
-    }
-
-    const stubId = skillStub?.id != null ? String(skillStub.id) : '';
-    const stubName = typeof skillStub?.name === 'string' ? skillStub.name.trim() : '';
-    const matchesTarget = item => {
-      if (stubId && item.id != null && String(item.id) === stubId) {
-        return true;
-      }
-      if (stubName && typeof item.name === 'string' && item.name.trim() === stubName) {
-        return true;
-      }
-      return false;
-    };
-    const contentCount = item => (normalizePositionSkillItem(item)?.contentItems || []).length;
-
-    // 只在目标技能候选里选，避免把其它技能的依据合并过来
-    let pool = candidates.filter(matchesTarget);
-    if (pool.length === 0 && candidates.length === 1) {
-      pool = candidates;
-    }
-    if (pool.length === 0) {
-      return null;
-    }
-
-    pool.sort((a, b) => contentCount(b) - contentCount(a));
-    return pool[0];
-  };
-
-  const requestOnePositionSkillDetail = async ({ promptContext, skillStub, draftItem, index, total, language }) => {
-    const draftContentItems = Array.isArray(draftItem.contentItems) ? draftItem.contentItems.filter(item => item && (item.title || item.description || item.source)) : [];
-    const singleSkillDraft = Object.assign({}, draftItem, skillStub, {
-      id: skillStub.id || draftItem.id,
-      name: skillStub.name || draftItem.name,
-      origin: skillStub.origin || draftItem.origin || 'existing',
-      activityCode: skillStub.activityCode || draftItem.activityCode || '',
-      activityTitle: skillStub.activityTitle || draftItem.activityTitle || ''
-    });
-    delete singleSkillDraft.contentItems;
-    delete singleSkillDraft.jd;
-    delete singleSkillDraft.shockReport;
-    if (draftContentItems.length) {
-      singleSkillDraft.contentItems = draftContentItems;
-    }
-
-    const singleDraft = { skill: [singleSkillDraft] };
-    const singleContext = Object.assign({}, promptContext, {
-      targetSkill: {
-        id: skillStub.id,
-        name: skillStub.name,
-        origin: skillStub.origin || 'existing',
-        activityCode: skillStub.activityCode || draftItem.activityCode || '',
-        activityTitle: skillStub.activityTitle || draftItem.activityTitle || '',
-        index: index + 1,
-        total
-      }
-    });
-
-    const callOnce = async () => {
-      const raw = await requestPositionAnalysisFill(fastify, {
-        step: 'position-skill',
-        schema: buildPositionSkillDetailSchemaHint(),
-        context: singleContext,
-        draft: singleDraft,
-        language
-      });
-      const picked = pickPositionSkillDetailFromRaw(raw, skillStub);
-      return (
-        normalizePositionSkillItem(
-          Object.assign({}, singleSkillDraft, picked || {}, {
-            id: skillStub.id || picked?.id || draftItem.id,
-            name: skillStub.name || picked?.name || draftItem.name
-          })
-        ) || normalizePositionSkillItem(Object.assign({}, draftItem, skillStub))
-      );
-    };
-
-    let filled = await callOnce();
-    // 无依据时再请求一次，避免模型误返回空 contentItems / 整表 skill
-    if (!(filled?.contentItems && filled.contentItems.length)) {
-      filled = await callOnce();
-    }
-    return Object.assign({}, filled, {
-      id: skillStub.id || filled.id,
-      name: skillStub.name || filled.name,
-      origin: skillStub.origin || filled.origin,
-      activityCode: skillStub.activityCode || filled.activityCode || draftItem.activityCode || '',
-      activityTitle: skillStub.activityTitle || filled.activityTitle || draftItem.activityTitle || ''
-    });
-  };
-
-  const buildPersonEmployeeSchemaHint = () => ({
-    employees: [
-      {
-        employeeId: 'string(keep input)',
-        employeeName: 'string(keep input)',
-        readiness: '0-100',
-        summary: 'string',
-        metrics: { criticalGaps: 'number', atOrAbove: 'number', monthsToClose: 'number|null' },
-        skills: [
-          {
-            id: 'string',
-            name: 'string',
-            current: '0-5',
-            required: '0-5',
-            status: 'critical|gap|onTarget|above',
-            confidence: 'high|medium|low (REQUIRED)',
-            evidence: '[{ source: string REQUIRED, title: string REQUIRED, summary: string REQUIRED }] — every item must include all three'
-          }
-        ],
-        priorityGaps: [{ rank: 'number', title: 'string', description: 'string', current: '0-5', required: '0-5' }],
-        developmentPlan: {
-          subtitle: 'string',
-          horizons: [
-            {
-              key: 'short|mid|long',
-              label: '短期|中期|长期',
-              period: '0-3个月|3-6个月|6-12个月',
-              title: 'string(required)',
-              tone: 'primary|cyan|rose',
-              target: 'string(required)',
-              items: [
-                {
-                  tag: 'string(required, skill or focus name)',
-                  title: 'string(required, action)',
-                  meta: 'string(required, detail)'
-                }
-              ] // REQUIRED: 2-3 items for EVERY horizon; never empty
-            }
-          ] // REQUIRED: exactly 3 horizons
-        }
-      }
-    ] // REQUIRED: exactly 1 employee in this response
-  });
-
-  const buildAiFillSchemaHint = step => {
-    if (step === 'org') {
-      return {
-        departmentName: 'string',
-        tenantOrgId: 'string|null'
-      };
-    }
-    if (step === 'position') {
-      return buildPositionOverviewSchemaHint();
-    }
-    if (step === 'position-skill') {
-      return buildPositionSkillDetailSchemaHint();
-    }
-    if (step === 'person') {
-      return buildPersonEmployeeSchemaHint();
-    }
-    return {};
-  };
-
-  const fillPersonEmployeesIndividually = async ({ promptContext, context, draft, language }) => {
-    const contextEmployees = Array.isArray(context?.employees) ? context.employees : [];
-    const draftEmployees = Array.isArray(draft?.employees) ? draft.employees : [];
-
-    if (contextEmployees.length === 0) {
-      return { employees: [] };
-    }
-    const targetTasks = resolveEmployeeTargetTasks(promptContext?.position?.skill);
-
-    const employees = await Promise.all(
-      contextEmployees.map(async employee => {
-        const draftItem = draftEmployees.find(item => String(item?.employeeId) === String(employee.id)) || draftEmployees[contextEmployees.indexOf(employee)] || {};
-        const employeeName = employee.name || employee.nameEn || employee.id;
-        const singleDraft = {
-          employees: [
-            Object.assign({}, draftItem, {
-              employeeId: employee.id,
-              employeeName: draftItem.employeeName || employeeName
-            })
-          ]
-        };
-        const singleContext = Object.assign({}, promptContext, {
-          targetTasks,
-          employees: [
-            {
-              id: employee.id,
-              name: employee.name,
-              nameEn: employee.nameEn,
-              analysis: employee.analysis
-            }
-          ]
-        });
-
-        const raw = await requestPositionAnalysisFill(fastify, {
-          step: 'person',
-          schema: buildPersonEmployeeSchemaHint(),
-          context: singleContext,
-          draft: singleDraft,
-          language
-        });
-        const normalized = normalizeAiFillResult('person', raw, singleDraft, { employees: [employee] });
-        const item = normalized.employees[0];
-        return Object.assign({}, item, {
-          skills: alignSkillsToTargetTasks(item.skills, targetTasks),
-          developmentPlan: fillEmptyHorizonItems(normalizeDevelopmentPlan(item.developmentPlan)) || item.developmentPlan
-        });
-      })
-    );
-
-    return { employees };
-  };
-
-  const fillPositionSkillsIndividually = async ({ promptContext, skillList, draft, language }) => {
-    const draftSkills = Array.isArray(draft?.skill) ? draft.skill : [];
-
-    if (skillList.length === 0) {
-      return [];
-    }
-
-    return Promise.all(
-      skillList.map(async (skillStub, index) => {
-        const draftItem = (skillStub?.id && draftSkills.find(item => String(item?.id) === String(skillStub.id))) || draftSkills[index] || {};
-        return requestOnePositionSkillDetail({
-          promptContext,
-          skillStub,
-          draftItem,
-          index,
-          total: skillList.length,
-          language
-        });
-      })
-    );
-  };
-
-  const fillPositionStepIndividually = async ({ promptContext, context, draft, language }) => {
-    const listRaw = await requestPositionAnalysisFill(fastify, {
-      step: 'position',
-      schema: buildPositionOverviewSchemaHint(),
-      context: promptContext,
-      draft: draft || {},
-      language
-    });
-
-    const verdict = normalizePositionVerdict(listRaw?.verdict || draft?.verdict || context.position?.verdict || {});
-    const description = typeof listRaw?.description === 'string' ? listRaw.description : draft?.description || context.position?.description || '';
-    const requirement = typeof listRaw?.requirement === 'string' ? listRaw.requirement : draft?.requirement || context.position?.requirement || '';
-    const developmentGoal = typeof listRaw?.developmentGoal === 'string' ? listRaw.developmentGoal : draft?.developmentGoal || context.position?.developmentGoal || '';
-    const workforceStrategy = normalizeWorkforceStrategyCards(listRaw?.workforceStrategy || draft?.workforceStrategy || context.position?.workforceStrategy || []);
-
-    const skillList = normalizePositionSkills(listRaw?.skill || draft?.skill || context.position?.skill || []).map(item => ({
-      id: item.id,
-      name: item.name,
-      origin: item.origin,
-      activityCode: item.activityCode,
-      activityTitle: item.activityTitle
-    }));
-
-    if (skillList.length === 0) {
-      return {
-        verdict,
-        description,
-        requirement,
-        developmentGoal,
-        skill: normalizePositionSkills(context.position?.skill || []),
-        workforceStrategy
-      };
-    }
-
-    const skill = await fillPositionSkillsIndividually({
-      promptContext: Object.assign({}, promptContext, { verdict, description, requirement, developmentGoal }),
-      skillList,
-      draft: draft || {},
-      language
-    });
-
-    return {
-      verdict,
-      description,
-      requirement,
-      developmentGoal,
-      skill: skill.length ? skill : normalizePositionSkills(context.position?.skill || []),
-      workforceStrategy
-    };
-  };
-
-  const normalizeAiFillResult = (step, raw, draft, context) => {
-    const data = raw && typeof raw === 'object' ? raw : {};
-    if (step === 'org') {
-      return {
-        departmentName: data.departmentName || draft?.departmentName || context.position?.orgEnums?.[0]?.description || '-',
-        tenantOrgId: data.tenantOrgId !== undefined ? data.tenantOrgId : (draft?.tenantOrgId ?? context.position?.tenantOrgId ?? null)
-      };
-    }
-    if (step === 'position') {
-      const skill = normalizePositionSkills(data.skill || draft?.skill || context.position?.skill || []);
-      return {
-        verdict: normalizePositionVerdict(data.verdict || draft?.verdict || context.position?.verdict || {}),
-        description: typeof data.description === 'string' ? data.description : draft?.description || context.position?.description || '',
-        requirement: typeof data.requirement === 'string' ? data.requirement : draft?.requirement || context.position?.requirement || '',
-        developmentGoal: typeof data.developmentGoal === 'string' ? data.developmentGoal : draft?.developmentGoal || context.position?.developmentGoal || '',
-        skill: skill.length ? skill : normalizePositionSkills(context.position?.skill || []),
-        workforceStrategy: normalizeWorkforceStrategyCards(data.workforceStrategy || draft?.workforceStrategy || context.position?.workforceStrategy || [])
-      };
-    }
-
-    const draftEmployees = Array.isArray(draft?.employees) ? draft.employees : [];
-    const contextEmployees = Array.isArray(context.employees) ? context.employees : [];
-    const aiEmployees = Array.isArray(data.employees) ? data.employees : [];
-
-    return {
-      employees: contextEmployees.map((employee, index) => {
-        const draftItem = draftEmployees[index] || {};
-        const aiItem = aiEmployees.find(item => String(item.employeeId) === String(employee.id)) || aiEmployees[index] || {};
-        const merged = Object.assign({}, draftItem, aiItem, {
-          employeeId: employee.id,
-          employeeName: employee.name || employee.nameEn || employee.id
-        });
-        return {
-          employeeId: merged.employeeId,
-          employeeName: merged.employeeName,
-          readiness: normalizeReadiness(merged.readiness),
-          summary: typeof merged.summary === 'string' ? merged.summary : '',
-          metrics: normalizeMetrics(merged.metrics),
-          skills: normalizeSkillRows(merged.skills),
-          priorityGaps: normalizePriorityGaps(merged.priorityGaps),
-          developmentPlan: normalizeDevelopmentPlan(merged.developmentPlan)
-        };
-      })
-    };
-  };
-
-  const aiFillAnalysis = async (userInfo, { taskId, step, draft, language }) => {
-    if (!taskId) {
-      throw new Error('任务ID不能为空');
-    }
-    if (!AI_FILL_STEPS.includes(step)) {
-      throw new Error('不支持的填充步骤');
-    }
-
-    const context = await getAnalysisTaskContext(userInfo, { taskId });
-    const outputLanguage = language === 'en-US' ? 'en-US' : language === 'zh-CN' ? 'zh-CN' : context.position?.language === 'en-US' ? 'en-US' : 'zh-CN';
-    const promptContext = {
-      outputLanguage,
-      position: {
-        id: context.position?.id,
-        name: context.position?.name,
-        description: context.position?.description,
-        requirement: context.position?.requirement,
-        developmentGoal: context.position?.developmentGoal,
-        language: context.position?.language,
-        tenantOrgId: context.position?.tenantOrgId,
-        orgEnums: context.position?.orgEnums,
-        skill: context.position?.skill,
-        verdict: context.position?.verdict,
-        workforceStrategy: context.position?.workforceStrategy
-      },
-      employees: (context.employees || []).map(item => ({
-        id: item.id,
-        name: item.name,
-        nameEn: item.nameEn,
-        analysis: item.analysis
-      }))
-    };
-
-    const raw =
-      step === 'person' || step === 'position'
-        ? null
-        : await requestPositionAnalysisFill(fastify, {
-            step,
-            schema: buildAiFillSchemaHint(step),
-            context: promptContext,
-            draft: draft || {},
-            language: outputLanguage
-          });
-
-    let data =
-      step === 'person'
-        ? await fillPersonEmployeesIndividually({
-            promptContext,
-            context,
-            draft: draft || {},
-            language: outputLanguage
-          })
-        : step === 'position'
-          ? await fillPositionStepIndividually({
-              promptContext,
-              context,
-              draft: draft || {},
-              language: outputLanguage
-            })
-          : normalizeAiFillResult(step, raw, draft, context);
-
-    return {
-      step,
-      language: outputLanguage,
-      data
-    };
-  };
-
-  const createWithAutoAnalysis = async (authenticatePayload, data) => {
-    const position = await create(authenticatePayload, data);
-    try {
-      await startAnalysis(authenticatePayload, { id: position.id });
-      await position.reload();
-    } catch (e) {
-      fastify.log.warn({ err: e }, 'auto start position analysis failed');
-    }
-    return position;
-  };
-
   /** 岗位列表洞察：高变动幅度数量与样例名称（用于 InsightBanner） */
   const insight = async authenticatePayload => {
     const { tenantId } = authenticatePayload;
@@ -2101,84 +1239,54 @@ module.exports = fp(async (fastify, options) => {
     };
   };
 
-  const restoreAnalysisStateAfterCancel = async task => {
-    if (!task || task.type !== ANALYSIS_TASK_TYPE) {
-      return;
+  /** 岗位相似度边（组织重设计 / Role map）；按源岗列出已落库 edges */
+  const similarityEdges = async (authenticatePayload, { positionId }) => {
+    const { tenantId } = authenticatePayload;
+    if (!positionId) {
+      throw new Error('岗位不能为空');
     }
-    const positionId = task.input?.positionId || task.targetId;
-    const tenantId = task.input?.tenantId;
-    if (!positionId || !tenantId) {
-      return;
+    const position = await detail(authenticatePayload, { id: positionId });
+    if (!models.positionSimilarityEdge) {
+      return { sourcePositionId: String(positionId), sourceName: position.name || '', edges: [] };
     }
-    const position = await models.position.findByPk(positionId);
-    if (!position || String(position.tenantId) !== String(tenantId)) {
-      return;
-    }
-    // 仅当取消的是当前挂在岗位上的分析任务时才恢复，避免误伤后续新任务
-    if (position.analysisTaskId && String(position.analysisTaskId) !== String(task.id)) {
-      return;
-    }
-    const before = task.input?.analysisStateBefore && typeof task.input.analysisStateBefore === 'object' ? task.input.analysisStateBefore : {};
-    const nextStatus = typeof before.analysisStatus === 'string' && before.analysisStatus ? before.analysisStatus : 'idle';
-    const nextProgress = Number.isFinite(Number(before.analysisProgress)) ? Number(before.analysisProgress) : 0;
-    const nextTaskId = before.analysisTaskId || null;
-    await position.update({
-      analysisStatus: nextStatus,
-      analysisProgress: nextProgress,
-      analysisTaskId: nextTaskId
+    const rows = await models.positionSimilarityEdge.findAll({
+      where: {
+        tenantId,
+        sourcePositionId: String(positionId),
+        overlapRate: { [Op.gt]: 0 }
+      },
+      order: [
+        ['overlapRate', 'DESC'],
+        ['id', 'ASC']
+      ]
     });
-  };
-
-  const collectAnalysisTasksForCancel = async ({ id, targetId, targetType, type }) => {
-    if (id) {
-      try {
-        const task = await fastify.task.services.detail({ id });
-        return task ? [task] : [];
-      } catch (e) {
-        return [];
-      }
-    }
-    if (targetId && targetType && type) {
-      return fastify.task.models.task.findAll({
-        where: {
-          targetId,
-          targetType,
-          type,
-          status: {
-            [Op.in]: ['pending', 'running', 'waiting']
-          }
-        }
-      });
-    }
-    return [];
-  };
-
-  // 包装任务取消：取消 AI 岗位分析任务时恢复岗位分析状态
-  if (fastify.task?.services?.cancel && !fastify.task.services.cancel.__positionAnalysisWrapped) {
-    const originalCancel = fastify.task.services.cancel.bind(fastify.task.services);
-    const wrappedCancel = async params => {
-      const tasks = await collectAnalysisTasksForCancel(params || {});
-      const result = await originalCancel(params);
-      for (const task of tasks) {
-        try {
-          const latest = await fastify.task.models.task.findByPk(task.id);
-          if (!latest || latest.status !== 'canceled') {
-            continue;
-          }
-          await restoreAnalysisStateAfterCancel(task);
-        } catch (e) {
-          fastify.log.warn({ err: e, taskId: task?.id }, 'restore position analysis state after cancel failed');
-        }
-      }
-      return result;
+    const targetIds = [...new Set(rows.map(row => String(row.targetPositionId)).filter(Boolean))];
+    const targets = targetIds.length
+      ? await models.position.findAll({
+          where: { tenantId, id: { [Op.in]: targetIds } },
+          attributes: ['id', 'name']
+        })
+      : [];
+    const nameById = new Map(targets.map(item => [String(item.id), item.name || '']));
+    return {
+      sourcePositionId: String(positionId),
+      sourceName: position.name || '',
+      edges: rows.map(row => ({
+        target_role_id: String(row.targetPositionId),
+        target_role_name: nameById.get(String(row.targetPositionId)) || '',
+        overlap_rate: row.overlapRate,
+        org_move_action: row.orgMoveAction,
+        suggested_org_move: row.suggestedOrgMove || {},
+        task_pairs: Array.isArray(row.taskPairs) ? row.taskPairs : [],
+        facets: row.facets || {},
+        computedAt: row.computedAt
+      }))
     };
-    wrappedCancel.__positionAnalysisWrapped = true;
-    fastify.task.services.cancel = wrappedCancel;
-  }
+  };
 
   Object.assign(fastify[options.name].services, {
     position: {
-      create: createWithAutoAnalysis,
+      create,
       list,
       detail,
       save,
@@ -2187,13 +1295,9 @@ module.exports = fp(async (fastify, options) => {
       enums,
       skillAnalysisDetail,
       skillAnalysisSave,
-      startAnalysis,
-      startRefineAnalysis,
-      lockAnalysis,
-      getAnalysisTaskContext,
-      completeAnalysis,
-      aiFillAnalysis,
-      insight
+      similarityEdges,
+      insight,
+      assertUniqueName
     }
   });
 });

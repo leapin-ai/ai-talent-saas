@@ -135,11 +135,11 @@
 }
 
 .task-selected {
-  background: #f3f5ff;
+  background: color-mix(in srgb, var(--primary-color, #4654d9) 8%, #fff);
   box-shadow: none;
 
   &:hover {
-    background: #f3f5ff;
+    background: color-mix(in srgb, var(--primary-color, #4654d9) 10%, #fff);
   }
 }
 

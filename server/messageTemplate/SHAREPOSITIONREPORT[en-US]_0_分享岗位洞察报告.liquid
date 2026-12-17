@@ -1,0 +1,17 @@
+<!-- subject -->
+{{ subject }}
+<!-- variables -->
+[{"name":"themeColor","label":"Theme color","example":"#4183F0"},{"name":"companyName","label":"Company","example":"LeapIn"},{"name":"expiresText","label":"Expires","example":"2026-12-31 23:59 (UTC+8)"},{"name":"items","label":"Items","example":[{"name":"Product Manager","url":"https://example.com/r/1","department":"Product","initial":"P"}]},{"name":"subject","label":"Subject","example":"Role Insights Report"}]
+<!-- html -->
+<div style="background-color:#f4f6fb;font-family:Arial,'PingFang SC','Microsoft YaHei',sans-serif;padding:24px 0;"><div style="background-color:#ffffff;border-radius:12px;margin:0 auto;max-width:600px;overflow:hidden;"><div style="background-color:{{themeColor}};color:#ffffff;font-size:22px;font-weight:bold;padding:24px;text-align:center;">Role Insights Report</div><div style="color:#14142b;font-size:14px;line-height:1.8;padding:28px;"><p>Hello, {% if companyName != blank %}{{ companyName }}{% else %}we{% endif %} shared the following role insight reports with you, covering AI impact trends and team readiness.</p>{% for item in items %}<div style="background-color:#f7f8fc;border-radius:8px;margin:12px 0;padding:14px 16px;"><div style="font-size:16px;font-weight:bold;color:#14142b;">{{ item.name }}</div><div style="margin-top:4px;color:{{themeColor}};font-size:12px;">{{ item.department }}</div><div style="margin-top:12px;text-align:center;"><div style="background-color:{{themeColor}};border-radius:24px;display:inline-block;padding:8px 18px;"><a href="{{ item.url }}" style="color:#ffffff;text-decoration:none;"><span style="color:#ffffff;text-decoration:none;">View report</span></a></div></div></div>{% endfor %}<div style="background-color:#f7f8fc;border-radius:8px;margin:16px 0;color:#5c5f73;font-size:12px;line-height:1.8;padding:12px 14px;">Links are valid until <strong>{{ expiresText }}</strong>. For the recipient only — please do not forward.</div><p style="color:#5c5f73;font-size:12px;">This email was sent by {% if companyName != blank %}{{ companyName }}{% else %}LeapIn{% endif %}. Please do not reply.</p></div><div style="color:#999999;font-size:12px;padding:12px;text-align:center;">© LeapIn. All rights reserved.</div></div></div>
+<!-- signature -->
+LeapIn
+<!-- text -->
+Hello, {% if companyName != blank %}{{ companyName }}{% else %}we{% endif %} shared insight reports for the following {{ items.size }} role{% if items.size > 1 %}s{% endif %}:
+{% for item in items %}
+{{ item.name }}{% if item.department != blank %} ({{ item.department }}){% endif %}
+View report: {{ item.url }}
+{% endfor %}
+Links are valid until {{ expiresText }}. For the recipient only; please do not forward.
+
+{{ companyName }}

@@ -1,6 +1,6 @@
 const fp = require('fastify-plugin');
 
-const DEFAULT_HOME_PATH = '/home';
+const DEFAULT_HOME_PATH = '/profile';
 
 const normalizeHomePath = value => {
   let path = value == null || value === '' ? DEFAULT_HOME_PATH : String(value).trim();
@@ -10,8 +10,8 @@ const normalizeHomePath = value => {
   if (path.length > 1 && path.endsWith('/')) {
     path = path.replace(/\/+$/, '');
   }
-  // 兼容旧配置：首页曾挂在 /tenant/，统一迁到 /tenant/home
-  if (!path || path === '/') {
+  // 兼容旧配置：首页曾挂在 /tenant/ 或 /tenant/home，统一迁到 /tenant/profile
+  if (!path || path === '/' || path === '/home') {
     return DEFAULT_HOME_PATH;
   }
   return path;

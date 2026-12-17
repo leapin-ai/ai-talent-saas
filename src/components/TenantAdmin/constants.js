@@ -1,85 +1,103 @@
-const employeeArchiveCard = code => [`tenant-admin:employee-archive:${code}`, `tenant-admin:employee-archive:${code}:view`];
+const myArchiveCard = code => [`tenant-admin:general:home:${code}`, `tenant-admin:general:home:${code}:view`];
+
+/** 新码在前；旧 strategy 码保留以兼容已授权角色 */
+const generalOrLegacy = (moduleCode, action) => {
+  const suffix = action ? `:${action}` : '';
+  return [`tenant-admin:general:${moduleCode}${suffix}`, `tenant-admin:strategy:${moduleCode}${suffix}`];
+};
 
 export const TENANT_ADMIN_PERMISSIONS = {
-  home: ['tenant-admin:home', 'tenant-admin:home:view'],
-  talentMarketplace: ['tenant-admin:talent-marketplace', 'tenant-admin:talent-marketplace:view'],
-  positionManagement: ['tenant-admin:position-management', 'tenant-admin:position-management:view'],
-  positionCreate: ['tenant-admin:position-management:create'],
-  positionEdit: ['tenant-admin:position-management:edit'],
-  positionPublish: ['tenant-admin:position-management:publish'],
-  positionRemove: ['tenant-admin:position-management:remove'],
-  positionAnalysis: ['tenant-admin:position-management:analyze'],
-  /** 岗位列表与详情：发送评估邀请（员工/经理共用，可同时控制） */
-  positionInvite: ['tenant-admin:position-management:invite'],
-  /** 岗位详情：邀请记录查看与管理（链接/重发/取消/看结果） */
-  positionInviteRecords: ['tenant-admin:position-management:invite-records'],
+  home: ['tenant-admin:general:home', 'tenant-admin:general:home:view'],
+  /** 内部人才市场 · 发现页（旧入口）；列表见 marketPosition / marketEmployee */
+  talentMarketplace: ['tenant-admin:management:talent-marketplace', 'tenant-admin:management:talent-marketplace:view'],
+  marketPosition: ['tenant-admin:management:talent-marketplace:position', 'tenant-admin:management:talent-marketplace:position:view'],
+  marketPositionCreate: ['tenant-admin:management:talent-marketplace:position:create'],
+  marketPositionEdit: ['tenant-admin:management:talent-marketplace:position:edit'],
+  marketPositionPublish: ['tenant-admin:management:talent-marketplace:position:publish'],
+  marketPositionRemove: ['tenant-admin:management:talent-marketplace:position:remove'],
+  marketEmployee: ['tenant-admin:management:talent-marketplace:employee', 'tenant-admin:management:talent-marketplace:employee:view'],
+  marketEmployeeCreate: ['tenant-admin:management:talent-marketplace:employee:create'],
+  marketEmployeeEdit: ['tenant-admin:management:talent-marketplace:employee:edit'],
+  marketEmployeeRemove: ['tenant-admin:management:talent-marketplace:employee:remove'],
+  marketEmployeeLinkUser: ['tenant-admin:management:talent-marketplace:employee:link-user'],
+  /** 组织人才战略 · 总览 */
+  workforceOverview: ['tenant-admin:strategy:workforce-overview', 'tenant-admin:strategy:workforce-overview:view'],
+  /** 通用 · 岗位列表（原战略「岗位转型」） */
+  positionManagement: [...generalOrLegacy('position-management'), ...generalOrLegacy('position-management', 'view')],
+  positionCreate: generalOrLegacy('position-management', 'create'),
+  positionEdit: generalOrLegacy('position-management', 'edit'),
+  positionPublish: generalOrLegacy('position-management', 'publish'),
+  positionRemove: generalOrLegacy('position-management', 'remove'),
+  positionAnalysis: generalOrLegacy('position-management', 'analyze'),
+  /** 岗位列表与详情：发送评估邀请 */
+  positionInvite: generalOrLegacy('position-management', 'invite'),
+  /** 岗位详情：邀请记录查看与管理 */
+  positionInviteRecords: generalOrLegacy('position-management', 'invite-records'),
   /** 邀请记录：手动修改完成状态 */
-  positionInviteStatus: ['tenant-admin:position-management:invite-status'],
+  positionInviteStatus: generalOrLegacy('position-management', 'invite-status'),
   /** 岗位列表：多选分享岗位洞察报告 */
-  positionShare: ['tenant-admin:position-management:share'],
-  employeeProfile: ['tenant-admin:employee-profile', 'tenant-admin:employee-profile:view'],
-  employeeCreate: ['tenant-admin:employee-profile:create'],
-  employeeEdit: ['tenant-admin:employee-profile:edit'],
-  employeeRemove: ['tenant-admin:employee-profile:remove'],
-  employeeLinkUser: ['tenant-admin:employee-profile:link-user'],
+  positionShare: generalOrLegacy('position-management', 'share'),
+  /** 通用 · 员工列表（原战略「人员就绪度」） */
+  employeeProfile: [...generalOrLegacy('employee-profile'), ...generalOrLegacy('employee-profile', 'view')],
+  employeeCreate: generalOrLegacy('employee-profile', 'create'),
+  employeeEdit: generalOrLegacy('employee-profile', 'edit'),
+  employeeRemove: generalOrLegacy('employee-profile', 'remove'),
+  employeeLinkUser: generalOrLegacy('employee-profile', 'link-user'),
   /** 人才列表：多选分享就绪度报告 */
-  employeeShare: ['tenant-admin:employee-profile:share'],
-  /** 完善档案申请（邀请评估提交后的审核列表） */
-  completeProfileApplication: ['tenant-admin:complete-profile-application', 'tenant-admin:complete-profile-application:view'],
-  completeProfileApplicationReview: ['tenant-admin:complete-profile-application:review'],
-  completeProfileApplicationEdit: ['tenant-admin:complete-profile-application:edit'],
-  appCenter: ['tenant-admin:app-center', 'tenant-admin:app-center:view'],
-  talentReview: ['tenant-admin:talent-review', 'tenant-admin:talent-review:view'],
-  talentReviewCreate: ['tenant-admin:talent-review:create'],
-  talentReviewInvite: ['tenant-admin:talent-review:invite'],
+  employeeShare: generalOrLegacy('employee-profile', 'share'),
+  /** 员工详情 · 人才（与「个人档案」分离） */
+  talent: [
+    'tenant-admin:general:employee-profile:talent',
+    'tenant-admin:general:employee-profile:talent:view',
+    'tenant-admin:strategy:employee-profile:talent',
+    'tenant-admin:strategy:employee-profile:talent:view'
+  ],
+  /** 应用中心（通用入口） */
+  appCenter: ['tenant-admin:general:app-center', 'tenant-admin:general:app-center:view'],
+  /** 人才发展 · AI入职（侧栏模块与培训类应用菜单） */
+  aiOnboarding: ['tenant-admin:development:ai-onboarding', 'tenant-admin:development:ai-onboarding:view'],
+  /** 人才发展 · AI教练 / AI Coach（侧栏模块与教练类应用菜单） */
+  talentCoach: ['tenant-admin:development:talent-coach', 'tenant-admin:development:talent-coach:view'],
+  talentReview: ['tenant-admin:management:talent-review', 'tenant-admin:management:talent-review:view'],
+  talentReviewCreate: ['tenant-admin:management:talent-review:create'],
+  talentReviewInvite: ['tenant-admin:management:talent-review:invite'],
   companySetting: ['setting:company-setting', 'setting:company-setting:view'],
   orgSetting: ['setting:org', 'setting:org:view'],
-  userManagement: ['setting:user-manager', 'setting:user-manager:view'],
-  homeSetting: ['setting:home-setting', 'setting:home-setting:view']
+  userManagement: ['setting:user-manager', 'setting:user-manager:view']
 };
 
-/** 员工档案各 Card 显示权限；传给 TalentProfile 的 permissions，未传的 Card 默认展示 */
+/** 战略或市场任一即可（详情 / 表单共用页） */
+export const orPermissions = (...groups) => groups.flat();
+
+/**
+ * 档案展示简化规则：
+ * - 有「员工列表/就绪度」模块权限 → 才可能展示就绪度
+ * - 有「内部人才市场」模块权限 → 才可能展示成长计划 / 岗位匹配
+ * 再与角色 Card 权限取交集（未传 Card 权限则模块门禁即可）
+ */
+export const MODULE_FEATURE_PERMISSIONS = {
+  readiness: TENANT_ADMIN_PERMISSIONS.employeeProfile,
+  market: TENANT_ADMIN_PERMISSIONS.talentMarketplace
+};
+
+/** 「个人档案」各 Card/Tab 显示权限；传给 Home 页 TalentProfile，未传的 Card 默认展示 */
 export const TALENT_PROFILE_CARD_PERMISSIONS = {
-  header: employeeArchiveCard('header'),
+  header: myArchiveCard('header'),
   /** 控制个人信息卡右侧「档案数据与详情」（完成度环、说明与查看来源） */
-  profileData: employeeArchiveCard('profile-data'),
+  profileData: myArchiveCard('profile-data'),
   /** 控制整个「就绪度」Tab（总览 / 优先差距 / 未来任务） */
-  readiness: employeeArchiveCard('readiness'),
-  advantages: employeeArchiveCard('advantages'),
-  duration: employeeArchiveCard('duration'),
-  certificates: employeeArchiveCard('certificates'),
-  promotionHistory: employeeArchiveCard('promotion-history'),
-  skillMetrics: employeeArchiveCard('skill-metrics'),
-  targetPosition: employeeArchiveCard('target-position'),
-  mobilityPreference: employeeArchiveCard('mobility-preference'),
-  hobbies: employeeArchiveCard('hobbies'),
-  performanceReview: employeeArchiveCard('performance-review'),
-  /** 控制整个「成长计划」Tab（code 仍为 career-plan，与历史角色授权兼容） */
-  careerPlan: employeeArchiveCard('career-plan'),
-  /** 控制整个「岗位匹配」Tab（code 仍为 ai-recommend） */
-  aiRecommend: employeeArchiveCard('ai-recommend')
-};
-
-export const DEFAULT_HOME_PATH = '/home';
-
-export const normalizeHomePath = value => {
-  let path = value == null || value === '' ? DEFAULT_HOME_PATH : String(value).trim();
-  if (!path.startsWith('/')) {
-    path = `/${path}`;
-  }
-  if (path.length > 1 && path.endsWith('/')) {
-    path = path.replace(/\/+$/, '');
-  }
-  // 兼容旧配置：首页曾挂在 /tenant/，统一迁到 /tenant/home
-  if (!path || path === '/') {
-    return DEFAULT_HOME_PATH;
-  }
-  return path;
-};
-
-/** baseUrl 一般为 '' 或带前缀；homePath 如 /home 或 /market → /tenant/home 或 /tenant/market */
-export const resolveTenantHomeUrl = (baseUrl = '', homePath = DEFAULT_HOME_PATH) => {
-  const path = normalizeHomePath(homePath);
-  const tenantBase = `${baseUrl || ''}/tenant`.replace(/\/{2,}/g, '/').replace(/\/$/, '') || '/tenant';
-  return `${tenantBase}${path}`;
+  readiness: myArchiveCard('readiness'),
+  advantages: myArchiveCard('advantages'),
+  duration: myArchiveCard('duration'),
+  certificates: myArchiveCard('certificates'),
+  promotionHistory: myArchiveCard('promotion-history'),
+  skillMetrics: myArchiveCard('skill-metrics'),
+  targetPosition: myArchiveCard('target-position'),
+  mobilityPreference: myArchiveCard('mobility-preference'),
+  hobbies: myArchiveCard('hobbies'),
+  performanceReview: myArchiveCard('performance-review'),
+  /** 控制「成长计划」Card */
+  careerPlan: myArchiveCard('career-plan'),
+  /** 控制「岗位匹配」Card */
+  aiRecommend: myArchiveCard('ai-recommend')
 };

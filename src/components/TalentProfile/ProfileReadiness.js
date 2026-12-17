@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { App, Button, Empty, Flex, Typography } from 'antd';
 import Tooltip from '../../commons/ResponsiveTooltip';
+import HintMark from '../../commons/HintMark';
 import { MdOutlineEdit } from 'react-icons/md';
-import { Card } from '@kne/react-box';
-import '@kne/react-box/dist/index.css';
+import { Card, CARD_THEME } from '@kne/system-layout';
 import { createWithRemoteLoader } from '@kne/remote-loader';
 import { useIntl } from '@kne/react-intl';
 import classnames from 'classnames';
@@ -12,12 +12,11 @@ import { PINNED_SCROLL_MAX_HEIGHT } from '@components/PinnedScrollPanel';
 import withLocale from './withLocale';
 import ProfileEvidence from './ProfileEvidence';
 import KeySkillChanges from './KeySkillChanges';
+import ActionPlanCard from './ActionPlanCard';
 import { ReadinessFormInner, PriorityGapsFormInner, KeySkillGapsFormInner, TaskReadinessFormInner } from './FormInner';
 import { CapabilityStatusCard } from '@components/Position/Detail/TalentSkillAnalysis';
 import style from './style.module.scss';
 import iconClipboard from './assets/icon-clipboard.svg';
-
-const padRank = rank => String(rank).padStart(2, '0');
 
 const parseActivityGroup = raw => {
   const text = String(raw || '').trim();
@@ -53,22 +52,33 @@ const resolveStatus = row => {
 };
 
 const STATUS_META = {
-  critical: { tone: 'status-critical', labelKey: 'talentProfile.statusCritical' },
-  gap: { tone: 'status-gap', labelKey: 'talentProfile.statusGap' },
-  onTarget: { tone: 'status-on-target', labelKey: 'talentProfile.statusOnTarget' },
-  above: { tone: 'status-above', labelKey: 'talentProfile.statusAbove' },
+  critical: { tone: 'status-critical', labelKey: 'talentProfile.statusBuilding' },
+  gap: { tone: 'status-gap', labelKey: 'talentProfile.statusBuilding' },
+  onTarget: { tone: 'status-on-target', labelKey: 'talentProfile.statusOnTrack' },
+  above: { tone: 'status-above', labelKey: 'talentProfile.statusAhead' },
   unknown: { tone: 'status-unknown', labelKey: 'talentProfile.statusUnknown' }
 };
 
-const STATUS_FILTER_KEYS = ['critical', 'gap', 'onTarget', 'above', 'unknown'];
+// 筛选条与设计稿一致：领先 / 正轨 / 建设中 / 未知（建设中=严重差距+差距）
+const STATUS_FILTER_KEYS = ['ahead', 'on_track', 'building', 'unknown'];
 
-// 顶部指标一次筛多个状态
-const METRIC_STATUS_GROUPS = {
-  belowTarget: ['critical', 'gap'],
-  atOrAbove: ['onTarget', 'above']
+const STATUS_FILTER_META = {
+  ahead: { tone: 'status-above', labelKey: 'talentProfile.statusAhead', statuses: ['above'] },
+  on_track: { tone: 'status-on-target', labelKey: 'talentProfile.statusOnTrack', statuses: ['onTarget'] },
+  building: { tone: 'status-gap', labelKey: 'talentProfile.statusBuilding', statuses: ['critical', 'gap'] },
+  unknown: { tone: 'status-unknown', labelKey: 'talentProfile.statusUnknown', statuses: ['unknown'] }
 };
 
-const resolveFilterStatuses = filter => METRIC_STATUS_GROUPS[filter] || [filter];
+// 顶部指标 / 筛选一次可对应多个底层状态
+const METRIC_STATUS_GROUPS = {
+  belowTarget: ['critical', 'gap'],
+  atOrAbove: ['onTarget', 'above'],
+  ahead: STATUS_FILTER_META.ahead.statuses,
+  on_track: STATUS_FILTER_META.on_track.statuses,
+  building: STATUS_FILTER_META.building.statuses
+};
+
+const resolveFilterStatuses = filter => METRIC_STATUS_GROUPS[filter] || STATUS_FILTER_META[filter]?.statuses || [filter];
 
 const CONFIDENCE_KEYS = {
   high: 'talentProfile.confidenceHigh',
@@ -76,12 +86,26 @@ const CONFIDENCE_KEYS = {
   low: 'talentProfile.confidenceLow'
 };
 
+/** 档位字符串，或 person/assess.level_confidence（0–1）：≤0.45 low，>0.45 且 <0.8 medium，≥0.8 high */
 const normalizeConfidence = value => {
-  const key = String(value || '')
-    .trim()
-    .toLowerCase();
-  if (key === 'high' || key === 'medium' || key === 'low') {
-    return key;
+  if (value == null || value === '') {
+    return null;
+  }
+  if (typeof value === 'string') {
+    const key = value.trim().toLowerCase();
+    if (key === 'high' || key === 'medium' || key === 'low') {
+      return key;
+    }
+  }
+  const n = Number(value);
+  if (Number.isFinite(n) && String(value).trim() !== '') {
+    if (n <= 0.45) {
+      return 'low';
+    }
+    if (n < 0.8) {
+      return 'medium';
+    }
+    return 'high';
   }
   return null;
 };
@@ -248,6 +272,13 @@ const ProfileReadiness = createWithRemoteLoader({
     const priorityGaps = Array.isArray(effectiveAnalysis?.priorityGaps) && effectiveAnalysis.priorityGaps.length ? effectiveAnalysis.priorityGaps : derived.priorityGaps;
     const summary = effectiveAnalysis?.summary || '';
     const keySkillGaps = Array.isArray(effectiveAnalysis?.keySkillGaps) ? effectiveAnalysis.keySkillGaps : [];
+    const recommendedActions = (() => {
+      if (Array.isArray(effectiveAnalysis?.recommendedActions) && effectiveAnalysis.recommendedActions.length) {
+        return effectiveAnalysis.recommendedActions;
+      }
+      const fromPlan = effectiveAnalysis?.developmentPlan?.recommendedActions;
+      return Array.isArray(fromPlan) ? fromPlan : [];
+    })();
 
     // 审核草稿 / 已落库 skillAnalysis.skills：接口 taskReadiness 为空时用 skills 预览未来任务表
     const overrideSkillRows = useMemo(() => {
@@ -372,23 +403,29 @@ const ProfileReadiness = createWithRemoteLoader({
       });
     }, [rows, overrideSkillRows, effectiveAnalysis, hasDraftSkills]);
 
-    const statusCounts = useMemo(() => {
-      const counts = STATUS_FILTER_KEYS.reduce((acc, key) => Object.assign(acc, { [key]: 0 }), {});
+    const rawStatusCounts = useMemo(() => {
+      const counts = { critical: 0, gap: 0, onTarget: 0, above: 0, unknown: 0 };
       (displayRows || []).forEach(item => {
-        counts[resolveStatus(item)] += 1;
+        const key = resolveStatus(item);
+        if (counts[key] != null) {
+          counts[key] += 1;
+        }
       });
       return counts;
     }, [displayRows]);
 
-    // 关键差距 / 达标或以上 只按未来任务状态实时计算，不读 skillAnalysis.metrics 里存的值
-    const taskMetrics = useMemo(
+    const statusCounts = useMemo(
       () => ({
-        criticalGaps: statusCounts.critical + statusCounts.gap,
-        atOrAbove: statusCounts.onTarget + statusCounts.above
+        ahead: rawStatusCounts.above,
+        on_track: rawStatusCounts.onTarget,
+        building: rawStatusCounts.critical + rawStatusCounts.gap,
+        unknown: rawStatusCounts.unknown
       }),
-      [statusCounts]
+      [rawStatusCounts]
     );
-    const displayMetrics = Object.assign({}, metrics, taskMetrics);
+
+    // 建设中 / 已对齐 / 补齐月数：以报告（或落库 skillAnalysis.metrics）原文为准，不再按任务状态重算覆盖
+    const displayMetrics = metrics || { criticalGaps: 0, atOrAbove: 0, monthsToClose: null };
 
     const renderAiLevelTip = (item, unknown) => {
       const isLevel = value => Number.isInteger(Number(value)) && Number(value) >= 1 && Number(value) <= 5;
@@ -527,7 +564,7 @@ const ProfileReadiness = createWithRemoteLoader({
             }
           },
           onSubmit: async formData => {
-            const nextMetrics = Object.assign({}, formData.metrics, taskMetrics);
+            const nextMetrics = Object.assign({}, metrics || {}, formData.metrics || {});
             const nextAnalysis = Object.assign({}, effectiveAnalysis || analysis || {}, {
               readiness: formData.readiness,
               summary: formData.summary,
@@ -908,45 +945,18 @@ const ProfileReadiness = createWithRemoteLoader({
             summary={summary}
             metrics={displayMetrics}
             themeColor={themeColor}
-            extra={readinessEditButton}
+            priorityGaps={priorityGaps}
+            extra={
+              <Flex align="center" gap={4}>
+                {priorityGapsEditButton}
+                {readinessEditButton}
+              </Flex>
+            }
             activeMetric={METRIC_STATUS_GROUPS[statusFilter] ? statusFilter : null}
             onMetricClick={(displayRows || []).length ? key => setStatusFilter(prev => (prev === key ? 'all' : key)) : undefined}
           />
 
-          <Card
-            className={style['gaps-card']}
-            theme="inset"
-            hover={false}
-            title={formatMessage({ id: 'talentProfile.priorityGaps' })}
-            extra={
-              <Flex align="center" gap={4}>
-                <span className={style['gaps-badge']}>{formatMessage({ id: 'talentProfile.topGaps' }, { count: Math.min(3, priorityGaps.length || 3) })}</span>
-                {priorityGapsEditButton}
-              </Flex>
-            }
-          >
-            {priorityGaps.length === 0 ? (
-              <Empty description={formatMessage({ id: 'talentProfile.noGaps' })} />
-            ) : (
-              <Flex vertical gap={10}>
-                {priorityGaps.slice(0, 3).map((gap, index) => {
-                  const hasScore = gap.current != null && gap.required != null;
-                  return (
-                    <div key={`${gap.rank}-${gap.title}-${index}`} className={style['gap-item']}>
-                      <div className={style['gap-rank']}>{padRank(gap.rank || index + 1)}</div>
-                      <div className={style['gap-body']}>
-                        <div className={style['gap-title-row']}>
-                          <div className={style['gap-title']}>{gap.title}</div>
-                          {hasScore ? <div className={style['gap-score']}>{formatMessage({ id: 'talentProfile.gapScore' }, { current: gap.current, required: gap.required })}</div> : null}
-                        </div>
-                        {gap.description ? <div className={style['gap-desc']}>{gap.description}</div> : null}
-                      </div>
-                    </div>
-                  );
-                })}
-              </Flex>
-            )}
-          </Card>
+          <ActionPlanCard actions={recommendedActions} />
         </div>
 
         <KeySkillChanges
@@ -962,32 +972,28 @@ const ProfileReadiness = createWithRemoteLoader({
 
         <Card
           className={classnames(style['future-task-card'], !(displayRows || []).length && style['print-section-empty'])}
+          theme={CARD_THEME.section}
           hover={false}
           padding={0}
           title={
-            <span className={style['section-title']}>
-              <span className={style['section-icon']}>
-                <img src={iconClipboard} alt="" />
+            <span className={style['future-task-title']}>
+              <span className={style['section-title']}>
+                <span className={style['section-icon']}>
+                  <img src={iconClipboard} alt="" />
+                </span>
+                {formatMessage({ id: 'talentProfile.futureTaskReadiness' })}
               </span>
-              {formatMessage({ id: 'talentProfile.futureTaskReadiness' })}
-            </span>
-          }
-          extra={
-            canEditFutureTasks ? (
-              <Button type="text" className={style['edit-btn']} icon={<MdOutlineEdit />} onClick={openEditFutureTasks}>
-                {formatMessage({ id: 'talentProfile.editFutureTasks' })}
-              </Button>
-            ) : null
-          }
-        >
-          {(displayRows || []).length === 0 ? (
-            <Empty description={formatMessage({ id: 'talentProfile.readinessEmpty' })} />
-          ) : (
-            <div className={style['future-task-body']}>
-              <div className={style['future-task-main']}>
+              {(displayRows || []).length ? (
                 <div className={style['status-filters']}>
                   {[{ key: 'all', label: formatMessage({ id: 'talentProfile.statusFilterAll' }), count: (displayRows || []).length }]
-                    .concat(STATUS_FILTER_KEYS.map(key => ({ key, label: formatMessage({ id: STATUS_META[key].labelKey }), count: statusCounts[key], tone: STATUS_META[key].tone })))
+                    .concat(
+                      STATUS_FILTER_KEYS.map(key => ({
+                        key,
+                        label: formatMessage({ id: STATUS_FILTER_META[key].labelKey }),
+                        count: statusCounts[key],
+                        tone: STATUS_FILTER_META[key].tone
+                      }))
+                    )
                     .map(item => {
                       const selected = item.key === 'all' ? statusFilter === 'all' : statusFilter !== 'all' && resolveFilterStatuses(statusFilter).includes(item.key);
                       return (
@@ -1003,6 +1009,23 @@ const ProfileReadiness = createWithRemoteLoader({
                       );
                     })}
                 </div>
+              ) : null}
+              <span className={style['future-task-sub']}>{formatMessage({ id: 'talentProfile.futureTaskSubtitle' })}</span>
+            </span>
+          }
+          extra={
+            canEditFutureTasks ? (
+              <Button type="text" className={style['edit-btn']} icon={<MdOutlineEdit />} onClick={openEditFutureTasks}>
+                {formatMessage({ id: 'talentProfile.editFutureTasks' })}
+              </Button>
+            ) : null
+          }
+        >
+          {(displayRows || []).length === 0 ? (
+            <Empty description={formatMessage({ id: 'talentProfile.readinessEmpty' })} />
+          ) : (
+            <div className={style['future-task-body']}>
+              <div className={style['future-task-main']}>
                 <ActivityTaskTable
                   maxBodyHeight={PINNED_SCROLL_MAX_HEIGHT}
                   groups={groups}
@@ -1013,15 +1036,18 @@ const ProfileReadiness = createWithRemoteLoader({
                       {' / '}
                       {formatMessage({ id: 'talentProfile.colTask' })}
                     </span>,
-                    <Tooltip styles={{ root: { maxWidth: 440 } }} title={<div style={{ whiteSpace: 'pre-line' }}>{formatMessage({ id: 'talentProfile.statusTip' })}</div>}>
-                      <span className={style['head-tip']}>{formatMessage({ id: 'talentProfile.status' })}</span>
-                    </Tooltip>,
-                    <Tooltip styles={{ root: { maxWidth: 440 } }} title={<div style={{ whiteSpace: 'pre-line', textAlign: 'justify' }}>{formatMessage({ id: 'talentProfile.aiLevelColumnTip' })}</div>}>
-                      <span className={style['head-tip']}>{formatMessage({ id: 'talentProfile.currentVsRequiredScale' })}</span>
-                    </Tooltip>,
-                    <Tooltip styles={{ root: { maxWidth: 440 } }} title={<div style={{ whiteSpace: 'pre-line' }}>{formatMessage({ id: 'talentProfile.confidenceTip' })}</div>}>
-                      <span className={style['head-tip']}>{formatMessage({ id: 'talentProfile.confidence' })}</span>
-                    </Tooltip>
+                    <span>
+                      {formatMessage({ id: 'talentProfile.status' })}
+                      <HintMark title={formatMessage({ id: 'talentProfile.statusTip' })} />
+                    </span>,
+                    <span>
+                      {formatMessage({ id: 'talentProfile.currentVsRequiredScale' })}
+                      <HintMark title={formatMessage({ id: 'talentProfile.aiLevelColumnTip' })} />
+                    </span>,
+                    <span>
+                      {formatMessage({ id: 'talentProfile.confidence' })}
+                      <HintMark title={formatMessage({ id: 'talentProfile.confidenceTip' })} />
+                    </span>
                   ]}
                   expanded={expanded}
                   onToggle={toggleGroup}

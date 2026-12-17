@@ -39,6 +39,16 @@ const TalentProfile = createWithRemoteLoader({
       self,
       readOnly,
       readinessReadOnly,
+      /** 无就绪度模块权限等：不展示就绪度 Tab */
+      hideReadiness = false,
+      /** 无人才市场模块权限等：不展示成长计划 */
+      hideGrowthPlan = false,
+      /** 无人才市场模块权限等：不展示岗位匹配 */
+      hideAiRecommend = false,
+      /** 隐藏头部「档案数据与详情 / 完成度」侧栏 */
+      hideProfileData = false,
+      /** 岗位详情跳转路径前缀（相对 baseUrl） */
+      positionPath = 'general/position',
       /** 证据区「看起来不对」：默认展示；仅手动 Task（如完善档案生成审核）传 false */
       showLooksWrong = true,
       embed,
@@ -54,7 +64,7 @@ const TalentProfile = createWithRemoteLoader({
       removePerformance: controlledRemovePerformance,
       savePerformance: controlledSavePerformance,
       reload: controlledReload,
-      /** 各 Card/Tab 显示权限，key 见 TALENT_PROFILE_CARD_PERMISSIONS；未传则默认展示 */
+      /** 可选：按 Card/Tab 细拆显示权限；未传则全部展示（租户侧已不再按档案 Tab 授权） */
       permissions: cardPermissions
     }) => {
       const [usePreset, usePermissionsPass] = remoteModules;
@@ -68,12 +78,16 @@ const TalentProfile = createWithRemoteLoader({
       // 未传对应权限码时默认展示；传入后无权限则隐藏整 Tab（不只藏内容）
       const readinessRequest = cardPermissions?.readiness;
       const allowReadiness = usePermissionsPass({ request: readinessRequest || [] });
-      const showReadinessTab = !readinessRequest || allowReadiness;
+      const showReadinessTab = !hideReadiness && (!readinessRequest || allowReadiness);
       const profileDataRequest = cardPermissions?.profileData;
       const allowProfileData = usePermissionsPass({ request: profileDataRequest || [] });
-      const showProfileData = !profileDataRequest || allowProfileData;
+      const showProfileData = !hideProfileData && (!profileDataRequest || allowProfileData);
       // 顺序：就绪度 → 档案（含成长计划、岗位匹配）；默认落在第一个有权限（可见）的 Tab
       const defaultProfileTab = showReadinessTab ? 'readiness' : 'profile';
+      const positionHref = positionId => {
+        const prefix = String(positionPath || 'position').replace(/^\/+|\/+$/g, '');
+        return `${baseUrl}/${prefix}/${positionId}`;
+      };
       // 首页 / 本人档案：走 my-detail，不依赖路由或 query 里的员工 id
       const useMyDetail = !controlledData && (self || !id);
       const fetchProps = useMyDetail ? Object.assign({}, apis.myDetail) : Object.assign({}, apis.detail, { params: { id } });
@@ -402,7 +416,7 @@ const TalentProfile = createWithRemoteLoader({
           : [];
 
         const gotoPosition = positionId => {
-          navigate(`${baseUrl}/position/${positionId}`);
+          navigate(positionHref(positionId));
         };
 
         const hasGrowthData = !!(data.aiSuggest?.shortTerm?.target_position || data.aiSuggest?.longTerm?.target_position || (data.aiSuggest?.shortTerm?.development_points || []).length);
@@ -519,6 +533,8 @@ const TalentProfile = createWithRemoteLoader({
                         aiRecommendations={aiRecommendations}
                         gotoPosition={gotoPosition}
                         permissions={cardPermissions}
+                        hideGrowthPlan={hideGrowthPlan}
+                        hideAiRecommend={hideAiRecommend}
                         readOnly={readOnly || readinessReadOnly}
                         employeeId={employeeId}
                         saveAiSuggest={saveAiSuggest}

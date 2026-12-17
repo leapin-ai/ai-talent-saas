@@ -55,10 +55,20 @@
   line-height: 20px;
   font-weight: 600;
   margin-bottom: 16px;
+  white-space: nowrap;
 
   :global {
     .anticon {
       font-size: 20px;
+    }
+
+    .ant-space {
+      flex-shrink: 0;
+      white-space: nowrap;
+    }
+
+    .ant-space-item {
+      white-space: nowrap;
     }
   }
 }
@@ -719,6 +729,9 @@
   width: 100%;
   min-width: 0;
   margin-bottom: 8px;
+  /* 头卡淡紫洗底：叠在 CARD_THEME.panel 上，不再注册业务 theme */
+  background-image: linear-gradient(172.6deg, rgb(244, 242, 255) 0%, rgb(255, 255, 255) 58%) !important;
+  border-color: #ebe9f9 !important;
   @include resp.responsive-container;
 }
 
@@ -888,6 +901,9 @@
 }
 
 .ph-ring-caption {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   font-size: 10.5px;
   font-weight: 700;
   line-height: 1.2;
@@ -962,13 +978,21 @@
 }
 
 .halo-card {
-  flex: 16 1 0;
+  flex: 1 1 0;
   min-width: 280px;
 }
 
 .gaps-card {
-  flex: 8 1 0;
+  flex: 1 1 0;
   min-width: 260px;
+
+  :global([data-slot='title']) {
+    color: #161431 !important;
+    font-size: 16px !important;
+    font-weight: 600 !important;
+    line-height: 24px !important;
+    letter-spacing: normal !important;
+  }
 
   :global([data-slot='extra']) {
     display: inline-flex !important;
@@ -980,15 +1004,142 @@
   }
 }
 
+/* 行动计划：与左侧能力卡同排等高（align-items: stretch） */
+.action-plan-card {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  align-self: stretch;
+  min-width: 260px;
+  max-width: 100%;
+  min-height: 0;
+
+  &[data-card-theme] :global([data-slot='header']) {
+    margin-bottom: 4px;
+  }
+
+  :global([data-slot='content']),
+  :global(.ant-card-body) {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  :global([data-slot='extra']) {
+    display: inline-flex !important;
+    align-items: center;
+    gap: 4px;
+    padding: 0 !important;
+    background: transparent !important;
+    color: inherit !important;
+  }
+}
+
+.action-plan-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.action-plan-body-empty {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 120px;
+}
+
+.action-plan-list {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+}
+
+.action-plan-item {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px;
+  border: 1px solid #dde3ee;
+  border-radius: 12px;
+  background: #fff;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+.action-plan-item.is-recommended {
+  border-color: color-mix(in srgb, var(--primary-color, #4183f0) 28%, #dde3ee);
+  background: color-mix(in srgb, var(--primary-color, #4183f0) 6%, #fff);
+}
+
+.action-plan-item-action {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+  color: var(--primary-color, #4183f0);
+}
+
+.action-plan-item-mark {
+  flex: 0 0 auto;
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--primary-color, #4183f0) 14%, #fff);
+  color: var(--primary-color, #4183f0);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 1.2;
+  text-transform: uppercase;
+}
+
+.action-plan-item-title {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+  color: #0f172a;
+}
+
+.action-plan-item-detail {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 20px;
+  color: #334155;
+}
+
+.action-plan-item-cta {
+  margin-top: 2px;
+  color: var(--primary-color, #4183f0);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 16px;
+}
+
+.gaps-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
 .gaps-badge {
   display: inline-flex;
   align-items: center;
-  padding: 3px 8px;
+  height: 20px;
+  padding: 0 8px;
   border-radius: 6px;
   background: rgba(79, 70, 229, 0.08);
   color: #4f46e5;
   font-size: 11px;
-  font-weight: 500;
+  font-weight: 600;
   line-height: 1;
   white-space: nowrap;
 }
@@ -1186,7 +1337,10 @@
 
   :global([data-slot='header']) {
     margin-bottom: 0 !important;
-    padding: 24px 24px 16px !important;
+    padding: 20px 24px 12px !important;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
   }
 
   :global([data-slot='title']) {
@@ -1207,34 +1361,49 @@
 }
 
 .future-task-body {
+  /* 高度由左侧表格决定（≤ PINNED_SCROLL_MAX_HEIGHT）；右侧绝对定位不参与撑高，底边对齐 */
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: stretch;
   gap: 16px;
   min-width: 0;
 }
 
 .future-task-main {
-  /* 放得下则占满剩余宽度；放不下则整表换行，证据落到下一行 */
   flex: 999 1 520px;
   min-width: min(100%, 360px);
+  min-height: 0;
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: 16px;
+  gap: 0;
+  overflow: hidden;
+}
+
+.future-task-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 12px;
+  width: 100%;
+  min-width: 0;
+}
+
+.future-task-sub {
+  flex: 1 0 100%;
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 400;
+  color: #64748b;
 }
 
 .future-task-evidence {
+  position: relative;
   flex: 1 1 300px;
   width: auto;
   min-width: min(100%, 280px);
   max-width: 100%;
-  display: flex;
-  flex-direction: column;
   align-self: stretch;
-  /* 与 PinnedScrollPanel PINNED_SCROLL_MAX_HEIGHT 对齐；固定高度，切换任务时不随内容跳动 */
-  height: min(70vh, 560px);
-  max-height: min(70vh, 560px);
   overflow: hidden;
   background: #fbfaff;
   border: 1px solid rgba(91, 84, 232, 0.2);
@@ -1244,10 +1413,11 @@
 }
 
 .future-task-evidence-screen {
-  flex: 1 1 auto;
-  min-height: 0;
+  position: absolute;
+  inset: 0;
   display: flex;
   flex-direction: column;
+  min-height: 0;
   padding: 0;
   box-sizing: border-box;
 }
@@ -1333,34 +1503,37 @@
 .status-filters {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
   align-items: center;
+  align-content: center;
+  gap: 6px;
+  min-width: 0;
 }
 
 .status-filter {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 4px;
+  flex: 0 0 auto;
   height: 26px;
-  padding: 2px 12px;
+  margin: 0;
+  padding: 0 12px;
   border: 1px solid #f1f5f9;
   border-radius: 999px;
   box-sizing: border-box;
   cursor: pointer;
+  font-family: inherit;
   font-size: 12px;
   font-weight: 500;
-  line-height: 16px;
+  line-height: 1;
+  vertical-align: middle;
   background: #f1f5f9;
   color: #334155;
 }
 
 .status-filter-count {
   opacity: 0.6;
-}
-
-.head-tip {
-  cursor: help;
-  border-bottom: 1px dashed currentColor;
+  line-height: 1;
 }
 
 .value-tip {
@@ -1368,7 +1541,7 @@
 }
 
 .ph-ring-label .value-tip,
-.ph-ring-label .head-tip {
+.ph-ring-caption {
   pointer-events: auto;
 }
 
@@ -2043,7 +2216,8 @@
     flex-direction: column;
   }
 
-  .gaps-card {
+  .gaps-card,
+  .action-plan-card {
     flex: none;
     width: 100%;
     min-width: 0;
@@ -2065,6 +2239,7 @@
 
   .future-task-body {
     flex-direction: column;
+    flex-wrap: nowrap;
     align-items: stretch;
   }
 
@@ -2072,16 +2247,17 @@
     flex: 1 1 auto;
     min-width: 0;
     width: 100%;
+    max-height: min(50vh, 360px);
   }
 
   .future-task-evidence {
-    flex: 1 1 auto;
+    position: relative;
+    flex: none;
     width: 100%;
     min-width: 0;
     max-width: none;
-    height: min(70vh, 560px);
-    min-height: 0;
-    max-height: min(70vh, 560px);
+    height: min(50vh, 360px);
+    max-height: min(50vh, 360px);
   }
 }
 
@@ -2217,7 +2393,8 @@
   }
 
   .halo-card,
-  .gaps-card {
+  .gaps-card,
+  .action-plan-card {
     flex: none;
     width: 100%;
     min-width: 0;

@@ -23,6 +23,18 @@ const resolvePositionDisplayName = (item, positionList) => {
   return hit?.name ? String(hit.name) : '';
 };
 
+/** TablePage 0.7 把列表响应放在 getValueOf 的 context.data；旧调用方直接传 { data } */
+const positionListFromColumnArgs = (extra = {}) => {
+  const response = extra.context?.data ?? extra.data;
+  if (Array.isArray(response?.positionList)) {
+    return response.positionList;
+  }
+  if (Array.isArray(response?.data?.positionList)) {
+    return response.data.positionList;
+  }
+  return [];
+};
+
 const insertAfterKey = (items, key, entry) => {
   const index = items.findIndex(item => item.key === key);
   const next = items.slice();
@@ -103,6 +115,32 @@ const TenantUserPlugin = createWithRemoteLoader({
           interceptor="object-output-value"
           single
           api={positionApi}
+          associations={{
+            fields: [{ name: 'roles' }],
+            callback: async ({ value, openApi }) => {
+              const positionId = value && typeof value === 'object' ? value.id : value;
+              if (positionId == null || positionId === '' || !apis?.positionDetail) {
+                return;
+              }
+              const currentRoles = openApi?.formData?.roles;
+              if (Array.isArray(currentRoles) && currentRoles.length > 0) {
+                return;
+              }
+              const { data: resData } = await ajax(
+                merge({}, apis.positionDetail, {
+                  params: Object.assign({}, apis.positionDetail.params || {}, { id: positionId })
+                })
+              );
+              if (resData?.code !== 0) {
+                return;
+              }
+              const suggested = resData?.data?.options?.suggestedRoleIds;
+              if (!Array.isArray(suggested) || !suggested.length) {
+                return;
+              }
+              openApi?.setFields?.([{ name: 'roles', value: suggested }]);
+            }
+          }}
           footer={({ close, reload }) => (
             <Flex justify="center" style={{ padding: '4px 0' }}>
               <Button
@@ -145,7 +183,7 @@ const TenantUserPlugin = createWithRemoteLoader({
       );
       newList.splice(7, 0, <DatePicker name="options.joinDate" label={formatMessage({ id: 'tenantUser.joinDate' })} />, <DatePicker name="options.workStartDate" label={formatMessage({ id: 'tenantUser.workStartDate' })} />);
       return newList;
-    }, [ajax, list, formatMessage, apis.positionCreate, apis.orgList, positionApi, formModal]);
+    }, [ajax, list, formatMessage, apis.positionCreate, apis.positionDetail, apis.orgList, positionApi, formModal]);
     return <FormInfo {...props} list={formInnerList} />;
   })
 );
@@ -159,7 +197,7 @@ export const getUserListColumns = ({ columns }) => {
       title: <FormatMessage id="tenantUser.position" />,
       name: 'options.position',
       type: 'other',
-      valueOf: (item, { data }) => resolvePositionDisplayName(item, data?.positionList)
+      getValueOf: (item, extra) => resolvePositionDisplayName(item, positionListFromColumnArgs(extra))
     },
     {
       title: <FormatMessage id="tenantUser.joinDate" />,
