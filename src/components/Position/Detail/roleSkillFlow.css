@@ -1,4 +1,8 @@
 /* Ported from leapin-ui-drafts position-detail.css — skill flow（壳层走 CARD_THEME.section） */
+.pd-skill-flow-card[data-card-theme] [data-slot='header'] {
+  margin-bottom: 4px;
+}
+
 .pd-skill-flow-card {
   --fw-panel-pad: 20px;
   --fw-section-gap: 16px;

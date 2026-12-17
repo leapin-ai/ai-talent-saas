@@ -1,0 +1,27 @@
+.mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  padding: 0 0 0 4px;
+  border: 0;
+  background: transparent;
+  color: #94a3b8;
+  font-size: 13px;
+  line-height: 1;
+  text-transform: none;
+  letter-spacing: 0;
+  cursor: help;
+  pointer-events: auto;
+  vertical-align: -1px;
+
+  &:hover,
+  &:focus-visible {
+    color: var(--primary-color, #4183f0);
+  }
+}
+
+.tip {
+  white-space: pre-line;
+  text-align: justify;
+}

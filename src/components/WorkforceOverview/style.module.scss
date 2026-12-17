@@ -14,6 +14,13 @@
   width: 100%;
 }
 
+.page-lead {
+  margin: 0;
+  font-size: 14px;
+  line-height: 22px;
+  color: #64748b;
+}
+
 .panel {
   padding: 16px 18px;
 }
@@ -136,17 +143,25 @@ $q-monitor: color-mix(in srgb, var(--primary-color, #4f46e5) 35%, #fff);
   fill: color-mix(in srgb, $q-monitor 8%, #fff);
 }
 
-.q-label {
-  fill: rgba(17, 24, 39, 0.45);
+.q-label-html {
+  display: flex;
+  align-items: center;
+  gap: 2px;
   font-size: 11px;
   font-weight: 500;
   letter-spacing: 0.04em;
   text-transform: uppercase;
-  pointer-events: none;
+  color: rgba(17, 24, 39, 0.45);
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+.q-label-html.is-end {
+  justify-content: flex-end;
 }
 
 .q-label-critical {
-  fill: $q-critical;
+  color: $q-critical;
   font-weight: 600;
 }
 

@@ -8,7 +8,6 @@ import { useNavigate } from 'react-router-dom';
 import WorkforceAiMix from '@components/Position/WorkforceAiMix';
 import { roundMixPercent } from '@components/Position/aiMixFormat';
 import { TENANT_ADMIN_PERMISSIONS } from '@components/TenantAdmin/constants';
-import { WorkforceMenuIcon, TalentsMenuIcon } from '@components/TenantAdmin/MenuIcons';
 import withLocale from './withLocale';
 import OpportunityMetrics from './OpportunityMetrics';
 import RoleImpactOverview from './RoleImpactOverview';
@@ -52,8 +51,7 @@ const WorkforceOverview = createWithRemoteLoader({
               params: {
                 currentPage: 1,
                 perPage: 200,
-                // 总览按 readiness 评估完成，不按职位 status=published（排除已关闭）
-                filter: { assessmentStatus: 'completed', status: ['draft', 'published'] }
+                filter: { assessmentStatus: 'completed', readinessPublished: '1' }
               }
             })
           ),
@@ -61,7 +59,8 @@ const WorkforceOverview = createWithRemoteLoader({
             Object.assign({}, apis.workforceAiMix, {
               params: {
                 tenantOrgIds: '',
-                assessmentStatus: 'completed'
+                assessmentStatus: 'completed',
+                readinessPublished: '1'
               }
             })
           )
@@ -111,8 +110,6 @@ const WorkforceOverview = createWithRemoteLoader({
       loadRoles();
     }, [loadRoles]);
 
-    // 多操作必须走 buttonProps：移动端 Page 会 showLength=0 收进「更多」圆钮。
-    // 勿用 extra 塞换行按钮组——nav-capsule 固定 40px + overflow:hidden，会上下裁切。
     const buttonProps = useMemo(
       () => ({
         list: [
@@ -122,16 +119,6 @@ const WorkforceOverview = createWithRemoteLoader({
             children: formatMessage({ id: 'workforceOverview.cta.create' }),
             onClick: () => navigate(`${baseUrl}/strategy/position/create`),
             hidden: !canCreate
-          },
-          {
-            icon: <WorkforceMenuIcon />,
-            children: formatMessage({ id: 'workforceOverview.cta.roles' }),
-            onClick: () => navigate(`${baseUrl}/strategy/position`)
-          },
-          {
-            icon: <TalentsMenuIcon />,
-            children: formatMessage({ id: 'workforceOverview.cta.talents' }),
-            onClick: () => navigate(`${baseUrl}/strategy/employee`)
           }
         ]
       }),
@@ -143,9 +130,10 @@ const WorkforceOverview = createWithRemoteLoader({
         <Page title={formatMessage({ id: 'workforceOverview.title' })} buttonProps={buttonProps}>
           <Spin spinning={loading}>
             <Flex vertical gap={16} className={style.stack}>
+              <p className={style['page-lead']}>{formatMessage({ id: 'workforceOverview.subtitle' })}</p>
               <OpportunityMetrics apis={apis} aiMixData={aiMixData} />
               <RoleImpactOverview roles={roles} baseUrl={baseUrl} />
-              <WorkforceAiMix apis={apis} baseUrl={baseUrl} showTopStrip={false} sharedData={aiMixData} />
+              <WorkforceAiMix apis={apis} baseUrl={baseUrl} showTopStrip={false} sharedData={aiMixData} readinessPublished="1" />
               <PriorityActions apis={apis} baseUrl={baseUrl} />
             </Flex>
           </Spin>

@@ -173,6 +173,33 @@ const Position = createWithRemoteLoader({
 
     const reloadList = () => setListKey(key => key + 1);
 
+    const runBatchSetStatus = (rows, status) => {
+      const isPublish = status === 'published';
+      const targets = (rows || []).filter(item => (isPublish ? item?.status !== 'published' : item?.status === 'published'));
+      if (!targets.length) {
+        message.info(formatMessage({ id: isPublish ? 'position.batchPublishNone' : 'position.batchUnpublishNone' }));
+        return;
+      }
+      Modal.confirm({
+        title: formatMessage({ id: isPublish ? 'position.batchPublishConfirm' : 'position.batchUnpublishConfirm' }, { count: targets.length }),
+        onOk: async () => {
+          for (const item of targets) {
+            const { data: res } = await ajax({
+              url: apis.setStatus.url,
+              method: apis.setStatus.method,
+              data: { id: item.id, status }
+            });
+            if (res.code !== 0) {
+              reloadList();
+              return;
+            }
+          }
+          message.success(formatMessage({ id: isPublish ? 'action.publishSuccess' : 'action.unpublishSuccess' }));
+          reloadList();
+        }
+      });
+    };
+
     const openMarketForm = record =>
       openMarketPositionForm({
         formModal,
@@ -423,17 +450,35 @@ const Position = createWithRemoteLoader({
             renderCard,
             renderMobile,
             rowClassName: record => (!isMarket && record?.assessmentStatus === 'error' ? style.assessmentErrorRow : undefined),
-            ...(allowShareActions
+            ...(canPublish || allowShareActions
               ? {
                   rowKey: 'id',
                   rowSelection: getRowSelection(pageList),
                   selectedRows,
                   batchActions: [
-                    {
-                      key: 'share-report',
-                      label: <ShareReportMessage id="shareReport.action" />,
-                      onClick: () => openShareReport(selectedRows)
-                    }
+                    ...(canPublish
+                      ? [
+                          {
+                            key: 'publish',
+                            label: formatMessage({ id: 'action.publish' }),
+                            onClick: ({ selectedRows: rows }) => runBatchSetStatus(rows, 'published')
+                          },
+                          {
+                            key: 'unpublish',
+                            label: formatMessage({ id: 'action.unpublish' }),
+                            onClick: ({ selectedRows: rows }) => runBatchSetStatus(rows, 'draft')
+                          }
+                        ]
+                      : []),
+                    ...(allowShareActions
+                      ? [
+                          {
+                            key: 'share-report',
+                            label: <ShareReportMessage id="shareReport.action" />,
+                            onClick: () => openShareReport(selectedRows)
+                          }
+                        ]
+                      : [])
                   ]
                 }
               : {}),

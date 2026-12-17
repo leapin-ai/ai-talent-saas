@@ -44,6 +44,13 @@ $border: var(--border-color, #e2e8f0);
   color: $heading;
 }
 
+.mapSub {
+  margin: 4px 0 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: $muted;
+}
+
 .mapChart {
   width: 100%;
   overflow: visible;
@@ -198,7 +205,10 @@ $border: var(--border-color, #e2e8f0);
 .nodeLabel {
   position: absolute;
   left: 50%;
+  // 绝对定位在 40px 节点里，不给 max-content 会按节点宽度提前折行
+  width: max-content;
   max-width: 120px;
+  box-sizing: border-box;
   padding: 3px 8px;
   border-radius: 8px;
   background: transparent;
@@ -219,10 +229,9 @@ $border: var(--border-color, #e2e8f0);
 
 .nodeName {
   display: block;
-  max-width: 118px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .nodePct {
@@ -266,7 +275,8 @@ $border: var(--border-color, #e2e8f0);
 
 .row {
   display: grid;
-  grid-template-columns: minmax(0, 1.2fr) minmax(72px, 1fr) auto auto;
+  // 每行是独立 grid，分数与动作列须定宽，否则按各自文字宽度错位
+  grid-template-columns: minmax(0, 1.2fr) minmax(72px, 1fr) 40px 96px;
   gap: 12px;
   align-items: center;
   width: 100%;
@@ -308,6 +318,7 @@ $border: var(--border-color, #e2e8f0);
 }
 
 .score {
+  text-align: right;
   font-variant-numeric: tabular-nums;
   color: $muted;
   font-size: 13px;
@@ -322,6 +333,7 @@ $border: var(--border-color, #e2e8f0);
   background: color-mix(in srgb, #{$primary} 12%, #fff);
   border: 1px solid color-mix(in srgb, #{$primary} 18%, #fff);
   white-space: nowrap;
+  justify-self: end;
 }
 
 .badge.isRestructure {
@@ -363,6 +375,8 @@ $border: var(--border-color, #e2e8f0);
 }
 
 .detailKicker {
+  display: inline-flex;
+  align-items: center;
   margin: 0;
   font-size: 11px;
   font-weight: 700;
@@ -451,6 +465,8 @@ $border: var(--border-color, #e2e8f0);
 }
 
 .suggestedKicker {
+  display: inline-flex;
+  align-items: center;
   margin: 0 0 10px;
   font-size: 10px;
   letter-spacing: 0.06em;
@@ -500,6 +516,8 @@ $border: var(--border-color, #e2e8f0);
 }
 
 .insightKicker {
+  display: inline-flex;
+  align-items: center;
   margin: 0 0 10px;
   font-size: 10px;
   font-weight: 700;

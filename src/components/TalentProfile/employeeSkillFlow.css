@@ -169,6 +169,14 @@
   color: #0f172a;
 }
 
+.ep-skill-flow-gap-sub {
+  margin: 4px 0 0;
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 400;
+  color: #64748b;
+}
+
 .ep-skill-flow-gap-text {
   margin: 0;
   font-size: 12px;

@@ -140,7 +140,7 @@ const RoleSkillFlowCard = ({ flow, onOpenTalent }) => {
   const categoryLabel = categoryKey ? formatMessage({ id: `position.skillFlow.category.${categoryKey}` }) : '';
 
   return (
-    <Card className="pd-skill-flow-card" theme={CARD_THEME.section} hover={false} title={t('title')}>
+    <Card className="pd-skill-flow-card" theme={CARD_THEME.section} hover={false} title={t('title')} description={t('subtitle')}>
       <div className="pd-skill-flow-body">
         <div className="pd-skill-flow-canvas" ref={canvasRef}>
           <svg className="pd-skill-flow-ribbons is-idle" aria-hidden="true">

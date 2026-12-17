@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useIntl } from '@kne/react-intl';
 import classnames from 'classnames';
+import HintMark from '../../../commons/HintMark';
 import withLocale from '../withLocale';
 import { CHANGE_META, LEVEL_META } from './SkillList/skillModel';
 import style from './TaskValueEffortChart.module.scss';
@@ -186,6 +187,7 @@ const TaskValueEffortChart = ({ points, focusedId = null, onPointClick }) => {
               <div key={q.id} className={classnames(style.quad, style[q.pos], style[`q-${q.id}`])}>
                 <span className={style['quad-label']}>
                   {formatMessage({ id: `position.taskValueEffortQ.${q.id}` })}
+                  <HintMark title={formatMessage({ id: `position.taskValueEffortQTip.${q.id}` })} />
                   <b>{counts[q.id]}</b>
                 </span>
               </div>

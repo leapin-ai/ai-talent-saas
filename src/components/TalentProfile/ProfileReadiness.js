@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { App, Button, Empty, Flex, Typography } from 'antd';
 import Tooltip from '../../commons/ResponsiveTooltip';
+import HintMark from '../../commons/HintMark';
 import { MdOutlineEdit } from 'react-icons/md';
 import { Card, CARD_THEME } from '@kne/system-layout';
 import { createWithRemoteLoader } from '@kne/remote-loader';
@@ -1009,6 +1010,7 @@ const ProfileReadiness = createWithRemoteLoader({
                     })}
                 </div>
               ) : null}
+              <span className={style['future-task-sub']}>{formatMessage({ id: 'talentProfile.futureTaskSubtitle' })}</span>
             </span>
           }
           extra={
@@ -1034,15 +1036,18 @@ const ProfileReadiness = createWithRemoteLoader({
                       {' / '}
                       {formatMessage({ id: 'talentProfile.colTask' })}
                     </span>,
-                    <Tooltip styles={{ root: { maxWidth: 440 } }} title={<div style={{ whiteSpace: 'pre-line' }}>{formatMessage({ id: 'talentProfile.statusTip' })}</div>}>
-                      <span className={style['head-tip']}>{formatMessage({ id: 'talentProfile.status' })}</span>
-                    </Tooltip>,
-                    <Tooltip styles={{ root: { maxWidth: 440 } }} title={<div style={{ whiteSpace: 'pre-line', textAlign: 'justify' }}>{formatMessage({ id: 'talentProfile.aiLevelColumnTip' })}</div>}>
-                      <span className={style['head-tip']}>{formatMessage({ id: 'talentProfile.currentVsRequiredScale' })}</span>
-                    </Tooltip>,
-                    <Tooltip styles={{ root: { maxWidth: 440 } }} title={<div style={{ whiteSpace: 'pre-line' }}>{formatMessage({ id: 'talentProfile.confidenceTip' })}</div>}>
-                      <span className={style['head-tip']}>{formatMessage({ id: 'talentProfile.confidence' })}</span>
-                    </Tooltip>
+                    <span>
+                      {formatMessage({ id: 'talentProfile.status' })}
+                      <HintMark title={formatMessage({ id: 'talentProfile.statusTip' })} />
+                    </span>,
+                    <span>
+                      {formatMessage({ id: 'talentProfile.currentVsRequiredScale' })}
+                      <HintMark title={formatMessage({ id: 'talentProfile.aiLevelColumnTip' })} />
+                    </span>,
+                    <span>
+                      {formatMessage({ id: 'talentProfile.confidence' })}
+                      <HintMark title={formatMessage({ id: 'talentProfile.confidenceTip' })} />
+                    </span>
                   ]}
                   expanded={expanded}
                   onToggle={toggleGroup}

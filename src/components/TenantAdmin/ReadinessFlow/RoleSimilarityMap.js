@@ -1,40 +1,34 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import classnames from 'classnames';
+import HintMark from '../../../commons/HintMark';
 import style from './RoleSimilarityMap.module.scss';
 
 const asArray = value => (Array.isArray(value) ? value : []);
 
-/** 文档 band：≥30 high / ≥25 medium / else low（与 org_move_action 对齐） */
+/** 岗位 overlap 档位：≥75 high(merge) / 50-74 medium(redesign) / <50 low(keep_separate) */
+const BAND_RANGE = {
+  high: [75, 100],
+  medium: [50, 75],
+  low: [0, 50]
+};
+
 export const overlapBandOf = rate => {
   const n = Number(rate);
   if (!Number.isFinite(n)) {
     return 'low';
   }
   const pct = n <= 1 ? n * 100 : n;
-  if (pct >= 30) {
+  if (pct >= BAND_RANGE.high[0]) {
     return 'high';
   }
-  if (pct >= 25) {
+  if (pct >= BAND_RANGE.medium[0]) {
     return 'medium';
   }
   return 'low';
 };
 
-/** 任务对档位：≥36 high / ≥24 medium / else low */
-export const pairLevelOf = rate => {
-  const score = Number(rate);
-  if (!Number.isFinite(score)) {
-    return 'low';
-  }
-  const pct = score <= 1 ? score * 100 : score;
-  if (pct >= 36) {
-    return 'high';
-  }
-  if (pct >= 24) {
-    return 'medium';
-  }
-  return 'low';
-};
+/** 任务对档位与岗位 overlap 同一套阈值 */
+export const pairLevelOf = overlapBandOf;
 
 const overlapNumber = rate => {
   const n = Number(rate);
@@ -60,7 +54,7 @@ const actionLabelOf = (tr, action) => {
  * - 顶部/底部各留 LABEL_PAD，外置标签不会被裁切
  * - 节点避开正上方，避免压住 band 文案
  */
-const LABEL_PAD = 52;
+const LABEL_PAD = 72;
 const OUTER_R = 200;
 const MID_R = 125;
 const INNER_R = 80;
@@ -72,31 +66,35 @@ const LABEL_HALF = 60;
 /** 标签可以超出画布的距离（卡片左右内边距） */
 const LABEL_OVERHANG = 16;
 
-/** 环带中段半径（高更靠圆心） */
-const radiusForBand = band => {
-  if (band === 'high') {
-    return 68;
-  }
-  if (band === 'medium') {
-    return 112;
-  }
-  return 172;
-};
-
 const dotSizeForPct = pct => {
   const n = pct == null ? 0 : Math.min(100, Math.max(0, pct));
   return Math.round(12 + (n / 100) * 14);
 };
 
-const placeNodes = (edges, scale, cy) => {
+/** 环带内按相似度连续落位：档内越高越靠内沿，越低越靠外沿；圆点不压环线 */
+const radiusForPct = (band, pct, dotSize, scale, hubSize) => {
+  const ringIndex = BANDS.findIndex(item => item.band === band);
+  const outerEdge = BANDS[ringIndex].r * scale;
+  const innerEdge = BANDS[ringIndex + 1] ? BANDS[ringIndex + 1].r * scale : hubSize / 2;
+  const inset = dotSize / 2 + 4;
+  const inner = innerEdge + inset;
+  const outer = Math.max(inner, outerEdge - inset);
+  const [min, max] = BAND_RANGE[band];
+  const value = pct == null ? min : Math.min(max, Math.max(min, pct));
+  const t = (value - min) / (max - min);
+  return outer - t * (outer - inner);
+};
+
+const placeNodes = (edges, scale, cy, hubSize) => {
   const list = asArray(edges);
   const n = list.length || 1;
   return list.map((edge, index) => {
     const pct = overlapNumber(edge.overlap_rate ?? edge.overlapRate);
     const band = overlapBandOf(edge.overlap_rate ?? edge.overlapRate);
+    const dotSize = dotSizeForPct(pct);
     // 从「正上方偏半格」起均匀分布，避免节点顶死在 12 点方向
     const angle = (-Math.PI / 2 + (2 * Math.PI * (index + 0.5)) / n) % (2 * Math.PI);
-    const r = radiusForBand(band) * scale;
+    const r = radiusForPct(band, pct, dotSize, scale, hubSize);
     const x = Math.cos(angle) * r;
     const y = cy + Math.sin(angle) * r;
     return {
@@ -108,7 +106,7 @@ const placeNodes = (edges, scale, cy) => {
       x,
       y,
       above: Math.sin(angle) < 0,
-      dotSize: dotSizeForPct(pct),
+      dotSize,
       id: String(edge.target_role_id || edge.targetRoleId || index)
     };
   });
@@ -158,7 +156,7 @@ const RoleSimilarityMap = ({ sourceName, edges = [], tr }) => {
     return 0;
   };
 
-  const nodes = useMemo(() => placeNodes(edges, scale, cy), [edges, scale, cy]);
+  const nodes = useMemo(() => placeNodes(edges, scale, cy, hubSize), [edges, scale, cy, hubSize]);
   const [selectedId, setSelectedId] = useState(null);
   const selectedNode = nodes.find(item => item.id === selectedId) || nodes[0] || null;
   const selected = selectedNode?.edge || null;
@@ -174,6 +172,7 @@ const RoleSimilarityMap = ({ sourceName, edges = [], tr }) => {
       <section className={style.mapPane}>
         <header className={style.mapHead}>
           <h3 className={style.mapLabel}>{tr('similarityMapTitle')}</h3>
+          <p className={style.mapSub}>{tr('similarityMapSubtitle')}</p>
         </header>
 
         <div className={style.mapChart} ref={chartRef}>
@@ -297,7 +296,10 @@ const RoleSimilarityMap = ({ sourceName, edges = [], tr }) => {
             <header className={style.detailHero}>
               <div className={style.detailHeroTop}>
                 <span className={style.detailScore}>{selectedPct == null ? '—' : `${selectedPct}%`}</span>
-                <p className={style.detailKicker}>{tr('similarityOverlapRate')}</p>
+                <p className={style.detailKicker}>
+                  {tr('similarityOverlapRate')}
+                  <HintMark title={tr('similarityOverlapRateTip')} />
+                </p>
               </div>
               <p className={style.detailPair}>
                 {sourceName || tr('unknown')}
@@ -311,7 +313,10 @@ const RoleSimilarityMap = ({ sourceName, edges = [], tr }) => {
                 <tr>
                   <th>{tr('similarityColSource')}</th>
                   <th>{tr('similarityColTarget')}</th>
-                  <th>{tr('similarityColOverlap')}</th>
+                  <th>
+                    {tr('similarityColOverlap')}
+                    <HintMark title={tr('similarityColOverlapTip')} />
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -339,7 +344,10 @@ const RoleSimilarityMap = ({ sourceName, edges = [], tr }) => {
             </table>
 
             <div className={style.suggested}>
-              <p className={style.suggestedKicker}>{tr('similaritySuggestedAction')}</p>
+              <p className={style.suggestedKicker}>
+                {tr('similaritySuggestedAction')}
+                <HintMark title={tr('similaritySuggestedActionTip')} />
+              </p>
               <div className={style.suggestedTitleRow}>
                 <span className={style.suggestedAction}>{actionLabelOf(tr, action)}</span>
                 {highPairCount > 0 ? (
@@ -351,7 +359,10 @@ const RoleSimilarityMap = ({ sourceName, edges = [], tr }) => {
 
             {openings.length ? (
               <div className={style.insight}>
-                <p className={style.insightKicker}>{tr('similarityOpeningsTitle')}</p>
+                <p className={style.insightKicker}>
+                  {tr('similarityOpeningsTitle')}
+                  <HintMark title={tr('similarityOpeningsTip')} />
+                </p>
                 <ul className={style.insightList}>
                   {openings.map((item, index) => (
                     <li key={index}>{item}</li>

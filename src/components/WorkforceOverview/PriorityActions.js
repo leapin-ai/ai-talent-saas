@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Tooltip } from 'antd';
 import { useIntl } from '@kne/react-intl';
 import { createWithRemoteLoader } from '@kne/remote-loader';
 import classnames from 'classnames';
+import HintMark from '../../commons/HintMark';
 import withLocale from './withLocale';
 import style from './style.module.scss';
 
@@ -32,7 +32,7 @@ const PriorityActions = createWithRemoteLoader({
         }
         setLoading(true);
         try {
-          const { data: res } = await ajax(Object.assign({}, apis.priorityActions));
+          const { data: res } = await ajax(Object.assign({}, apis.priorityActions, { params: { readinessPublished: '1' } }));
           if (cancelled) {
             return;
           }
@@ -63,14 +63,7 @@ const PriorityActions = createWithRemoteLoader({
     return (
       <section className={classnames(style.panel, style.glass)} aria-label={formatMessage({ id: 'workforceOverview.actions.title' })}>
         <div className={style['panel-head']}>
-          <h2 className={style['panel-title']}>
-            {formatMessage({ id: 'workforceOverview.actions.title' })}
-            <Tooltip placement="bottom" title={formatMessage({ id: 'workforceOverview.actions.tip' })}>
-              <button type="button" className={style['panel-info']} aria-label={formatMessage({ id: 'workforceOverview.actions.tip' })}>
-                i
-              </button>
-            </Tooltip>
-          </h2>
+          <h2 className={style['panel-title']}>{formatMessage({ id: 'workforceOverview.actions.title' })}</h2>
           <p className={style['panel-sub']}>{formatMessage({ id: 'workforceOverview.actions.subtitle' })}</p>
         </div>
         {loading ? (
@@ -84,6 +77,7 @@ const PriorityActions = createWithRemoteLoader({
               {COLUMNS.map(key => (
                 <div key={key} role="columnheader" className={style[`portfolio-${key}`]}>
                   {formatMessage({ id: `workforceOverview.actions.column.${key}` })}
+                  <HintMark title={formatMessage({ id: `workforceOverview.actions.column.${key}Tip` })} />
                 </div>
               ))}
             </div>

@@ -1,4 +1,5 @@
 const { countRoleAiMix } = require('../../utils/role-ai-mix');
+const { isReadinessPublishedQuery, readinessPublishedIdWhere, readinessPublishedPositionIds } = require('../../utils/readiness-published-positions');
 const { normalizeAiEfficiencyGain } = require('./constants');
 
 /** 总览 KPI / 人员就绪汇总 / AI Mix */
@@ -8,9 +9,19 @@ module.exports = ({ models, services, Op, fastify }) => {
     status: { [Op.ne]: 'closed' }
   });
 
-  const workforceSummary = async authenticatePayload => {
+  const overviewScope = async (tenantId, readinessPublished) => {
+    if (!isReadinessPublishedQuery(readinessPublished)) {
+      return scopeWhere(tenantId);
+    }
+    return {
+      tenantId,
+      id: await readinessPublishedIdWhere(models, Op, tenantId)
+    };
+  };
+
+  const workforceSummary = async (authenticatePayload, { readinessPublished } = {}) => {
     const { tenantId } = authenticatePayload;
-    const base = scopeWhere(tenantId);
+    const base = await overviewScope(tenantId, readinessPublished);
     const unpublishedWhere = {
       [Op.or]: [{ assessmentStatus: null }, { assessmentStatus: { [Op.ne]: 'completed' } }]
     };
@@ -31,9 +42,9 @@ module.exports = ({ models, services, Op, fastify }) => {
       models.position.count({ where: Object.assign({}, base, { assessmentStatus: 'completed', changeMagnitude: 'medium' }) }),
       models.position.count({ where: Object.assign({}, base, { assessmentStatus: 'completed', changeMagnitude: 'low' }) }),
       models.position.count({ where: Object.assign({}, base, unpublishedWhere) }),
-      // 总览「全部岗位数」：分析范围内全部非关闭岗位
+      // 总览「全部岗位数」：readinessPublished 时只计 readiness 已任务发布的岗位，否则为全部非关闭岗位
       models.position.count({ where: base }),
-      // 总览「中高 AI 影响」：readiness 评估已完成且 magnitude 为中/高（不看职位 status）
+      // 总览「中高 AI 影响」：readiness 评估已完成且 magnitude 为中/高；已发布口径由 base.id 决定
       models.position.count({
         where: Object.assign({}, base, {
           assessmentStatus: 'completed',
@@ -120,7 +131,7 @@ module.exports = ({ models, services, Op, fastify }) => {
   };
 
   /** 人员就绪度：对齐构成（0–59 / 60–79 / 80–100）+ 按进度（已评估 / 进行中 / 未开始） */
-  const workforcePeopleSummary = async authenticatePayload => {
+  const workforcePeopleSummary = async (authenticatePayload, { readinessPublished } = {}) => {
     const { tenantId } = authenticatePayload;
     const employees = await models.employee.findAll({
       where: {
@@ -200,8 +211,9 @@ module.exports = ({ models, services, Op, fastify }) => {
           .filter(Boolean)
       )
     ];
-    // 总览对齐度：按岗位 readiness 是否评估完成，不看职位 status=published
-    const positionAssessedMap = new Map();
+    // 对齐度仍要求岗位 readiness 已评估完成。readinessPublished 时，人只计入最新流程已任务发布的岗位
+    const publishedIdSet = isReadinessPublishedQuery(readinessPublished) ? new Set(await readinessPublishedPositionIds(models, Op, tenantId)) : null;
+    const positionMetaMap = new Map();
     if (positionIds.length) {
       const positions = await models.position.findAll({
         where: {
@@ -211,9 +223,12 @@ module.exports = ({ models, services, Op, fastify }) => {
         attributes: ['id', 'assessmentStatus']
       });
       positions.forEach(position => {
-        positionAssessedMap.set(String(position.id), position.assessmentStatus === 'completed');
+        positionMetaMap.set(String(position.id), {
+          assessed: position.assessmentStatus === 'completed'
+        });
       });
     }
+    const publishedOnly = publishedIdSet != null;
 
     const now = Date.now();
     const alignmentBuckets = {
@@ -226,12 +241,18 @@ module.exports = ({ models, services, Op, fastify }) => {
     let peopleAssessedCount = 0;
     let readinessSum = 0;
     let readinessCount = 0;
+    let scopedTotal = 0;
 
     employees.forEach(item => {
       const plain = item.toJSON ? item.toJSON() : item;
       const options = plain.options && typeof plain.options === 'object' ? plain.options : {};
       const positionId = resolveEmployeePositionId(options.position);
-      const readinessPublished = positionId ? positionAssessedMap.get(String(positionId)) === true : false;
+      const meta = positionId ? positionMetaMap.get(String(positionId)) : null;
+      if (publishedOnly && (!positionId || !publishedIdSet.has(String(positionId)))) {
+        return;
+      }
+      scopedTotal += 1;
+      const readinessPublished = meta ? meta.assessed === true : false;
 
       let lastAssessment = resolvePeopleAssessmentStatus(plain.tenantUserId ? assessmentMap.get(plain.tenantUserId) : null, now);
       if (lastAssessment === 'never') {
@@ -272,7 +293,7 @@ module.exports = ({ models, services, Op, fastify }) => {
     });
 
     const scoredTotal = readinessCount;
-    const total = employees.length;
+    const total = publishedOnly ? scopedTotal : employees.length;
     const progressTotal = Math.max(total, 1);
     const alignment = ['priority', 'building', 'strong'].map(key => {
       const bucket = alignmentBuckets[key];
@@ -369,15 +390,19 @@ module.exports = ({ models, services, Op, fastify }) => {
   };
 
   // 任务 AI 构成与详情/列表共用：position.skill.aiExposure → high/medium/low（缺省计 unassessed）
-  // 默认按 readiness 评估完成（assessmentStatus=completed），不按职位 status=published
-  const workforceAiMix = async (authenticatePayload, { tenantOrgIds, assessmentStatus } = {}) => {
+  // 默认按 readiness 评估完成并排除已关闭。readinessPublished 时只保留最新流程已任务发布的岗位，不看职位 status
+  const workforceAiMix = async (authenticatePayload, { tenantOrgIds, assessmentStatus, readinessPublished } = {}) => {
     const { tenantId } = authenticatePayload;
     const assessmentList = toIdList(assessmentStatus);
     const where = {
       tenantId,
-      status: { [Op.ne]: 'closed' },
       assessmentStatus: { [Op.in]: assessmentList.length ? assessmentList : ['completed'] }
     };
+    if (isReadinessPublishedQuery(readinessPublished)) {
+      where.id = await readinessPublishedIdWhere(models, Op, tenantId);
+    } else {
+      where.status = { [Op.ne]: 'closed' };
+    }
     const orgIds = toIdList(tenantOrgIds);
     if (orgIds.length) {
       where.tenantOrgId = { [Op.in]: await expandOrgSubtree(tenantId, orgIds) };

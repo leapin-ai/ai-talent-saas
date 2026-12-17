@@ -3,6 +3,7 @@ import { useIntl } from '@kne/react-intl';
 import withLocale from '../withLocale';
 import { formatMixPercent, roundMixPercent } from '../aiMixFormat';
 import { buildRoleAiMix } from './taskValueEffort';
+import HintMark from '../../../commons/HintMark';
 import style from './RoleAiMixBar.module.scss';
 
 const SEGMENTS = [
@@ -25,7 +26,10 @@ const RoleAiMixBar = ({ skills }) => {
       }
     >
       <div className={style.head}>
-        <span className={style.label}>{formatMessage({ id: 'position.roleAiMixTitle' })}</span>
+        <span className={style.label}>
+          {formatMessage({ id: 'position.roleAiMixTitle' })}
+          <HintMark title={formatMessage({ id: 'position.roleAiMixTip' })} />
+        </span>
         {mix.total ? (
           <div className={style.legend}>
             {SEGMENTS.map(item => (

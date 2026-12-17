@@ -22,7 +22,14 @@ const ActionPlanCard = ({ actions, extra = null }) => {
     .slice(0, 3);
 
   return (
-    <Card className={style['action-plan-card']} theme={CARD_THEME.section} hover={false} title={formatMessage({ id: 'talentProfile.actionPlanTitle' })} extra={extra}>
+    <Card
+      className={style['action-plan-card']}
+      theme={CARD_THEME.section}
+      hover={false}
+      title={formatMessage({ id: 'talentProfile.actionPlanTitle' })}
+      description={formatMessage({ id: 'talentProfile.actionPlanSubtitle' })}
+      extra={extra}
+    >
       <div className={classnames(style['action-plan-body'], !list.length && style['action-plan-body-empty'])}>
         {!list.length ? (
           <Empty description={formatMessage({ id: 'talentProfile.actionPlanEmpty' })} />

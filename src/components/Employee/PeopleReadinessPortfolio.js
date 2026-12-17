@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import classnames from 'classnames';
 import { createWithRemoteLoader } from '@kne/remote-loader';
 import { useIntl } from '@kne/react-intl';
+import HintMark from '../../commons/HintMark';
 import withLocale from './withLocale';
 import style from './peopleReadiness.module.scss';
 
@@ -16,10 +17,13 @@ const toRows = (list, keys) => {
   });
 };
 
-const Panel = ({ title, meta, value, valueLabel, rows, getName, getTitle, empty }) => (
+const Panel = ({ title, hint, meta, value, valueLabel, rows, getName, getTitle, empty }) => (
   <section className={style.card}>
     <div className={style.head}>
-      <h2 className={style.title}>{title}</h2>
+      <h2 className={style.title}>
+        {title}
+        {hint ? <HintMark title={hint} /> : null}
+      </h2>
       <span className={style.meta}>{meta}</span>
     </div>
     {empty ? (
@@ -94,6 +98,7 @@ const PeopleReadinessPortfolio = createWithRemoteLoader({
       <div className={style.grid}>
         <Panel
           title={formatMessage({ id: 'employee.peopleReadiness.alignmentTitle' })}
+          hint={formatMessage({ id: 'employee.peopleReadiness.alignmentTip' })}
           meta={formatMessage({ id: 'employee.peopleReadiness.alignmentMeta' }, { n: scored })}
           value={avg == null ? '—' : `${avg}%`}
           valueLabel={formatMessage({ id: 'employee.peopleReadiness.avgAlignment' })}
@@ -104,6 +109,7 @@ const PeopleReadinessPortfolio = createWithRemoteLoader({
         />
         <Panel
           title={formatMessage({ id: 'employee.peopleReadiness.progressTitle' })}
+          hint={formatMessage({ id: 'employee.peopleReadiness.progressTip' })}
           meta={formatMessage({ id: 'employee.peopleReadiness.progressMeta' }, { n: total })}
           value={`${assessedPct}%`}
           valueLabel={formatMessage({ id: 'employee.peopleReadiness.completionRate' })}

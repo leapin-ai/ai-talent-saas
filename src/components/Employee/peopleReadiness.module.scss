@@ -35,6 +35,8 @@ $item-border: rgba(79, 70, 229, 0.12);
 }
 
 .title {
+  display: inline-flex;
+  align-items: center;
   margin: 0;
   font-size: 14px;
   font-weight: 600;

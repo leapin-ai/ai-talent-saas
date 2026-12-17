@@ -769,11 +769,17 @@ module.exports = fp(async (fastify, options) => {
     {
       onRequest: [authenticate.user, tenantAuthenticate.tenantUser],
       schema: {
-        summary: '人才队伍就绪度岗位汇总 KPI'
+        summary: '人才队伍就绪度岗位汇总 KPI',
+        query: {
+          type: 'object',
+          properties: {
+            readinessPublished: { type: 'string', description: '传 1 时只统计 readiness 最新流程已完成任务发布的岗位，不看职位 status' }
+          }
+        }
       }
     },
     async request => {
-      return services.workforce.workforceSummary(request.tenantUserInfo);
+      return services.workforce.workforceSummary(request.tenantUserInfo, request.query);
     }
   );
 
@@ -787,7 +793,8 @@ module.exports = fp(async (fastify, options) => {
           type: 'object',
           properties: {
             tenantOrgIds: { type: 'string', description: '组织部门 id，逗号分隔，含下级部门' },
-            assessmentStatus: { type: 'string', description: 'readiness 评估状态，逗号分隔，默认 completed（不看职位 status）' }
+            assessmentStatus: { type: 'string', description: 'readiness 评估状态，逗号分隔，默认 completed' },
+            readinessPublished: { type: 'string', description: '传 1 时只统计 readiness 最新流程已完成任务发布的岗位，不看职位 status' }
           }
         }
       }
@@ -808,7 +815,8 @@ module.exports = fp(async (fastify, options) => {
           type: 'object',
           properties: {
             limit: { type: 'integer', description: '岗位数上限，默认 50' },
-            assessmentStatus: { type: 'string', description: 'readiness 评估状态，逗号分隔，默认 completed（不看职位 status）' }
+            assessmentStatus: { type: 'string', description: 'readiness 评估状态，逗号分隔，默认 completed' },
+            readinessPublished: { type: 'string', description: '传 1 时只统计 readiness 最新流程已完成任务发布的岗位，不看职位 status' }
           }
         }
       }
