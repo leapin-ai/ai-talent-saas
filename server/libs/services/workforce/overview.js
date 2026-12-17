@@ -42,7 +42,7 @@ module.exports = ({ models, services, Op, fastify }) => {
       models.position.count({ where: Object.assign({}, base, { assessmentStatus: 'completed', changeMagnitude: 'medium' }) }),
       models.position.count({ where: Object.assign({}, base, { assessmentStatus: 'completed', changeMagnitude: 'low' }) }),
       models.position.count({ where: Object.assign({}, base, unpublishedWhere) }),
-      // 总览「全部岗位数」：readinessPublished 时只计 readiness 已任务发布的岗位，否则为全部非关闭岗位
+      // 总览「全部岗位数」：readinessPublished 时只计评估已完成的岗位，不看职位 status；否则为全部非关闭岗位
       models.position.count({ where: base }),
       // 总览「中高 AI 影响」：readiness 评估已完成且 magnitude 为中/高；已发布口径由 base.id 决定
       models.position.count({
@@ -211,7 +211,7 @@ module.exports = ({ models, services, Op, fastify }) => {
           .filter(Boolean)
       )
     ];
-    // 对齐度仍要求岗位 readiness 已评估完成。readinessPublished 时，人只计入最新流程已任务发布的岗位
+    // 对齐度仍要求岗位 readiness 已评估完成。readinessPublished 时，人只计入评估已完成的岗位，不看职位 status
     const publishedIdSet = isReadinessPublishedQuery(readinessPublished) ? new Set(await readinessPublishedPositionIds(models, Op, tenantId)) : null;
     const positionMetaMap = new Map();
     if (positionIds.length) {
@@ -390,7 +390,7 @@ module.exports = ({ models, services, Op, fastify }) => {
   };
 
   // 任务 AI 构成与详情/列表共用：position.skill.aiExposure → high/medium/low（缺省计 unassessed）
-  // 默认按 readiness 评估完成并排除已关闭。readinessPublished 时只保留最新流程已任务发布的岗位，不看职位 status
+  // 默认按 readiness 评估完成并排除已关闭。readinessPublished 时只保留评估已完成的岗位，不看职位 status
   const workforceAiMix = async (authenticatePayload, { tenantOrgIds, assessmentStatus, readinessPublished } = {}) => {
     const { tenantId } = authenticatePayload;
     const assessmentList = toIdList(assessmentStatus);

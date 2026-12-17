@@ -1,35 +1,11 @@
-/** 任务发布之后的阶段。职位 status 不参与判断。 */
-const PUBLISHED_STAGES = ['role_similarity', 'done'];
-
 const isReadinessPublishedQuery = value => value === true || value === 'true' || value === '1' || value === 'published';
 
-/**
- * 每个岗位只看最新一条 readiness 流程。
- * 阶段已离开「任务发布」进入相似度或完成，视为已发布。
- */
+/** 总览已发布：评估已完成。不看职位 status。 */
+const readinessPublishedWhere = tenantId => ({ tenantId, assessmentStatus: 'completed' });
+
 const readinessPublishedPositionIds = async (models, Op, tenantId) => {
-  if (!models.readinessRun) {
-    return [];
-  }
-  const runs = await models.readinessRun.findAll({
-    where: {
-      tenantId,
-      positionId: { [Op.ne]: null }
-    },
-    attributes: ['id', 'positionId', 'stage', 'createdAt'],
-    order: [
-      ['createdAt', 'DESC'],
-      ['id', 'DESC']
-    ]
-  });
-  const latestStage = new Map();
-  runs.forEach(run => {
-    const id = String(run.positionId);
-    if (!latestStage.has(id)) {
-      latestStage.set(id, run.stage);
-    }
-  });
-  return [...latestStage.entries()].filter(([, stage]) => PUBLISHED_STAGES.includes(stage)).map(([id]) => id);
+  const rows = await models.position.findAll({ where: readinessPublishedWhere(tenantId), attributes: ['id'] });
+  return rows.map(row => String(row.id));
 };
 
 const readinessPublishedIdWhere = async (models, Op, tenantId) => {
@@ -38,8 +14,8 @@ const readinessPublishedIdWhere = async (models, Op, tenantId) => {
 };
 
 module.exports = {
-  PUBLISHED_STAGES,
   isReadinessPublishedQuery,
+  readinessPublishedWhere,
   readinessPublishedPositionIds,
   readinessPublishedIdWhere
 };
