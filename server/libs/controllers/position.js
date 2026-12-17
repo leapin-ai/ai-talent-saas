@@ -773,7 +773,7 @@ module.exports = fp(async (fastify, options) => {
         query: {
           type: 'object',
           properties: {
-            readinessPublished: { type: 'string', description: '传 1 时只统计评估已完成的岗位，不看职位 status' }
+            readinessPublished: { type: 'string', description: '传 1 时与列表筛选「状态=已发布」相同' }
           }
         }
       }
@@ -794,7 +794,7 @@ module.exports = fp(async (fastify, options) => {
           properties: {
             tenantOrgIds: { type: 'string', description: '组织部门 id，逗号分隔，含下级部门' },
             assessmentStatus: { type: 'string', description: 'readiness 评估状态，逗号分隔，默认 completed' },
-            readinessPublished: { type: 'string', description: '传 1 时只统计评估已完成的岗位，不看职位 status' }
+            readinessPublished: { type: 'string', description: '传 1 时与列表筛选「状态=已发布」相同' }
           }
         }
       }
@@ -816,7 +816,7 @@ module.exports = fp(async (fastify, options) => {
           properties: {
             limit: { type: 'integer', description: '岗位数上限，默认 50' },
             assessmentStatus: { type: 'string', description: 'readiness 评估状态，逗号分隔，默认 completed' },
-            readinessPublished: { type: 'string', description: '传 1 时只统计评估已完成的岗位，不看职位 status' }
+            readinessPublished: { type: 'string', description: '传 1 时与列表筛选「状态=已发布」相同' }
           }
         }
       }

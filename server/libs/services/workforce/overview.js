@@ -1,5 +1,5 @@
 const { countRoleAiMix } = require('../../utils/role-ai-mix');
-const { isReadinessPublishedQuery, readinessPublishedIdWhere, readinessPublishedPositionIds } = require('../../utils/readiness-published-positions');
+const { isReadinessPublishedQuery, readinessPublishedIdWhere, readinessPublishedPositionIds, notListPublishedWhere } = require('../../utils/readiness-published-positions');
 const { normalizeAiEfficiencyGain } = require('./constants');
 
 /** 总览 KPI / 人员就绪汇总 / AI Mix */
@@ -22,10 +22,11 @@ module.exports = ({ models, services, Op, fastify }) => {
   const workforceSummary = async (authenticatePayload, { readinessPublished } = {}) => {
     const { tenantId } = authenticatePayload;
     const base = await overviewScope(tenantId, readinessPublished);
-    const unpublishedWhere = {
+    const notCompletedWhere = {
       [Op.or]: [{ assessmentStatus: null }, { assessmentStatus: { [Op.ne]: 'completed' } }]
     };
-    // 列表预览卡：高 / 中 / 低（仅已完成分析）+ 未发布（未完成洞察），与设计稿 /role-readiness 一致
+    const unpublishedWhere = notListPublishedWhere(Op);
+    // 列表预览卡：高 / 中 / 低（仅已完成分析）+ 未发布（列表状态不是已发布）
     const sampleQuery = extra =>
       models.position.findAll({
         where: Object.assign({}, base, extra),
@@ -33,7 +34,7 @@ module.exports = ({ models, services, Op, fastify }) => {
         order: [['updatedAt', 'DESC']],
         limit: 3
       });
-    const [highRows, mediumRows, lowRows, unpublishedRows, high, medium, low, unpublished, roleCount, mediumHighImpact] = await Promise.all([
+    const [highRows, mediumRows, lowRows, unpublishedRows, high, medium, low, unpublished, assessmentsRemaining, roleCount, mediumHighImpact] = await Promise.all([
       sampleQuery({ assessmentStatus: 'completed', changeMagnitude: 'high' }),
       sampleQuery({ assessmentStatus: 'completed', changeMagnitude: 'medium' }),
       sampleQuery({ assessmentStatus: 'completed', changeMagnitude: 'low' }),
@@ -42,7 +43,8 @@ module.exports = ({ models, services, Op, fastify }) => {
       models.position.count({ where: Object.assign({}, base, { assessmentStatus: 'completed', changeMagnitude: 'medium' }) }),
       models.position.count({ where: Object.assign({}, base, { assessmentStatus: 'completed', changeMagnitude: 'low' }) }),
       models.position.count({ where: Object.assign({}, base, unpublishedWhere) }),
-      // 总览「全部岗位数」：readinessPublished 时只计评估已完成的岗位，不看职位 status；否则为全部非关闭岗位
+      models.position.count({ where: Object.assign({}, base, notCompletedWhere) }),
+      // 总览「全部岗位数」：readinessPublished 时与列表「状态=已发布」相同；否则为全部非关闭岗位
       models.position.count({ where: base }),
       // 总览「中高 AI 影响」：readiness 评估已完成且 magnitude 为中/高；已发布口径由 base.id 决定
       models.position.count({
@@ -59,7 +61,7 @@ module.exports = ({ models, services, Op, fastify }) => {
       rolesInScope: roleCount,
       rolesRequiringChange: mediumHighImpact,
       highChangeRoles: high,
-      assessmentsRemaining: unpublished,
+      assessmentsRemaining,
       // 列表预览卡
       high,
       medium,
@@ -134,10 +136,7 @@ module.exports = ({ models, services, Op, fastify }) => {
   const workforcePeopleSummary = async (authenticatePayload, { readinessPublished } = {}) => {
     const { tenantId } = authenticatePayload;
     const employees = await models.employee.findAll({
-      where: {
-        tenantId,
-        status: { [Op.ne]: 'RESIGN' }
-      },
+      where: { tenantId },
       attributes: ['id', 'tenantUserId', 'options', 'status']
     });
 
@@ -211,7 +210,7 @@ module.exports = ({ models, services, Op, fastify }) => {
           .filter(Boolean)
       )
     ];
-    // 对齐度仍要求岗位 readiness 已评估完成。readinessPublished 时，人只计入评估已完成的岗位，不看职位 status
+    // 对齐度仍要求岗位 readiness 已评估完成。readinessPublished 时，人只计入列表「状态=已发布」的岗位
     const publishedIdSet = isReadinessPublishedQuery(readinessPublished) ? new Set(await readinessPublishedPositionIds(models, Op, tenantId)) : null;
     const positionMetaMap = new Map();
     if (positionIds.length) {
@@ -220,11 +219,12 @@ module.exports = ({ models, services, Op, fastify }) => {
           tenantId,
           id: { [Op.in]: positionIds }
         },
-        attributes: ['id', 'assessmentStatus']
+        attributes: ['id', 'assessmentStatus', 'status']
       });
       positions.forEach(position => {
         positionMetaMap.set(String(position.id), {
-          assessed: position.assessmentStatus === 'completed'
+          assessed: position.assessmentStatus === 'completed',
+          published: position.status === 'published'
         });
       });
     }
@@ -237,8 +237,8 @@ module.exports = ({ models, services, Op, fastify }) => {
       strong: { key: 'strong', min: 80, max: 100, n: 0 }
     };
     const progressCounts = { assessed: 0, in_progress: 0, not_started: 0 };
-    // 总览「已完成评估」：含跟进评估中（对齐设计 assessed / re_assessing / re_assessed）
-    let peopleAssessedCount = 0;
+    // 总览「人才就绪度」分子：与人员就绪度列表「已就绪」相同
+    let readyCount = 0;
     let readinessSum = 0;
     let readinessCount = 0;
     let scopedTotal = 0;
@@ -248,11 +248,7 @@ module.exports = ({ models, services, Op, fastify }) => {
       const options = plain.options && typeof plain.options === 'object' ? plain.options : {};
       const positionId = resolveEmployeePositionId(options.position);
       const meta = positionId ? positionMetaMap.get(String(positionId)) : null;
-      if (publishedOnly && (!positionId || !publishedIdSet.has(String(positionId)))) {
-        return;
-      }
-      scopedTotal += 1;
-      const readinessPublished = meta ? meta.assessed === true : false;
+      const positionPublished = !!(meta && meta.published);
 
       let lastAssessment = resolvePeopleAssessmentStatus(plain.tenantUserId ? assessmentMap.get(plain.tenantUserId) : null, now);
       if (lastAssessment === 'never') {
@@ -262,17 +258,22 @@ module.exports = ({ models, services, Op, fastify }) => {
         }
       }
 
-      const fromAnalysis = analysisReadinessMap.has(String(plain.id)) ? normalizePeopleReadiness(analysisReadinessMap.get(String(plain.id))) : null;
-      if ((lastAssessment === 'never' || lastAssessment === 'inProgress') && fromAnalysis != null) {
+      const hasAnalysis = analysisReadinessMap.has(String(plain.id));
+      const fromAnalysis = hasAnalysis ? normalizePeopleReadiness(analysisReadinessMap.get(String(plain.id))) : null;
+      if ((lastAssessment === 'never' || lastAssessment === 'inProgress') && hasAnalysis) {
         lastAssessment = 'assessed';
       }
       const fromOptions = lastAssessment === 'never' || lastAssessment === 'inProgress' ? null : normalizePeopleReadiness(options.readiness);
       const readiness = fromAnalysis != null ? fromAnalysis : fromOptions;
-      const showAlignment = readinessPublished && (lastAssessment === 'assessed' || lastAssessment === 'outdated') && readiness != null;
-
-      if (lastAssessment === 'assessed' || lastAssessment === 'outdated' || lastAssessment === 'inProgress') {
-        peopleAssessedCount += 1;
+      if (lastAssessment === 'assessed' && positionPublished) {
+        readyCount += 1;
       }
+      if (publishedOnly && (!positionId || !publishedIdSet.has(String(positionId)))) {
+        return;
+      }
+      scopedTotal += 1;
+      const readinessPublishedFlag = meta ? meta.assessed === true : false;
+      const showAlignment = readinessPublishedFlag && (lastAssessment === 'assessed' || lastAssessment === 'outdated') && readiness != null;
 
       if (showAlignment) {
         progressCounts.assessed += 1;
@@ -330,8 +331,8 @@ module.exports = ({ models, services, Op, fastify }) => {
       alignment,
       progress,
       peopleAssessed: {
-        assessed: peopleAssessedCount,
-        total
+        assessed: readyCount,
+        total: employees.length
       }
     };
   };
@@ -390,7 +391,7 @@ module.exports = ({ models, services, Op, fastify }) => {
   };
 
   // 任务 AI 构成与详情/列表共用：position.skill.aiExposure → high/medium/low（缺省计 unassessed）
-  // 默认按 readiness 评估完成并排除已关闭。readinessPublished 时只保留评估已完成的岗位，不看职位 status
+  // 默认按 readiness 评估完成并排除已关闭。readinessPublished 时只保留列表「状态=已发布」的岗位
   const workforceAiMix = async (authenticatePayload, { tenantOrgIds, assessmentStatus, readinessPublished } = {}) => {
     const { tenantId } = authenticatePayload;
     const assessmentList = toIdList(assessmentStatus);
