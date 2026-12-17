@@ -58,7 +58,6 @@ const Position = createWithRemoteLoader({
     const location = useLocation();
     const navigate = useNavigate();
     const [filterValue, setFilterValue] = useState([]);
-    const [activeKpi, setActiveKpi] = useState(null);
     const [listKey, setListKey] = useState(0);
     const autoStartHandled = useRef(false);
     const isMarket = listMode === 'market';
@@ -67,16 +66,10 @@ const Position = createWithRemoteLoader({
 
     const mapFilterValue = useCallback(
       (value, getFilterValue) => ({
-        filter: Object.assign({}, getFilterValue(value), !isMarket && activeKpi ? { kpi: activeKpi } : {})
+        filter: getFilterValue(value)
       }),
-      [activeKpi, isMarket]
+      []
     );
-
-    const selectKpi = useCallback(key => {
-      setActiveKpi(prev => (prev === key ? null : key));
-      setFilterValue([]);
-      setListKey(value => value + 1);
-    }, []);
 
     /** 点击负责人：跳转员工列表并按 id 筛选 */
     const onOpenLeaderEmployee = useCallback(
@@ -321,7 +314,6 @@ const Position = createWithRemoteLoader({
     };
 
     const applyHighChangeFilter = useCallback(() => {
-      setActiveKpi(null);
       setFilterValue([
         {
           name: 'changeMagnitude',
@@ -346,7 +338,7 @@ const Position = createWithRemoteLoader({
 
     const showInsight = !isMarket && withInsightBanner;
     const insightBanner = showInsight ? <InsightBanner apis={apis} onReview={applyHighChangeFilter} /> : null;
-    const workforceKpi = showInsight ? <WorkforceKpi apis={apis} activeKey={activeKpi} onSelect={selectKpi} /> : null;
+    const workforceKpi = showInsight ? <WorkforceKpi apis={apis} /> : null;
     const workforceAiMix = showInsight ? <WorkforceAiMix apis={apis} baseUrl={baseUrl} /> : null;
 
     const renderCard = useMemo(() => createPositionListCardsRender({ onDetail, formatMessage }), [onDetail, formatMessage]);

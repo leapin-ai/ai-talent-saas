@@ -1,7 +1,6 @@
 @use '~@kne/responsive-utils/scss' as resp;
 
 /* 边框/底色与总览 OpportunityMetrics 一致 */
-$primary: #4f46e5;
 $item-bg: #fcfcfe;
 $item-border: rgba(79, 70, 229, 0.12);
 
@@ -30,20 +29,7 @@ $item-border: rgba(79, 70, 229, 0.12);
   border-radius: 12px;
   background: $item-bg;
   text-align: left;
-  cursor: pointer;
-  transition:
-    border-color 0.15s ease,
-    background 0.15s ease;
   box-sizing: border-box;
-}
-
-.card:hover {
-  border-color: rgba(79, 70, 229, 0.28);
-}
-
-.card.active {
-  border-color: $primary;
-  background: color-mix(in srgb, $primary 6%, #fff);
 }
 
 .cardTop {

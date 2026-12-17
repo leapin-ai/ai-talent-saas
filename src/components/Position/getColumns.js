@@ -10,6 +10,7 @@ const nameColumn = ({ onDetail, formatMessage }) => ({
   name: 'name',
   title: formatMessage({ id: 'position.name' }),
   type: 'other',
+  width: 400,
   getValueOf: item => (
     <div className={style.roleMeta}>
       <button
