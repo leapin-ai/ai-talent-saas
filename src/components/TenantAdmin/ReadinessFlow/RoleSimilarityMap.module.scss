@@ -422,6 +422,12 @@ $border: var(--border-color, #e2e8f0);
   }
 }
 
+.overlapCol {
+  width: 72px;
+  min-width: 72px;
+  white-space: nowrap;
+}
+
 .tableEmpty {
   text-align: center !important;
   color: #94a3b8;
