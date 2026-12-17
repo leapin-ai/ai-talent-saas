@@ -23,6 +23,18 @@ const resolvePositionDisplayName = (item, positionList) => {
   return hit?.name ? String(hit.name) : '';
 };
 
+/** TablePage 0.7 把列表响应放在 getValueOf 的 context.data；旧调用方直接传 { data } */
+const positionListFromColumnArgs = (extra = {}) => {
+  const response = extra.context?.data ?? extra.data;
+  if (Array.isArray(response?.positionList)) {
+    return response.positionList;
+  }
+  if (Array.isArray(response?.data?.positionList)) {
+    return response.data.positionList;
+  }
+  return [];
+};
+
 const insertAfterKey = (items, key, entry) => {
   const index = items.findIndex(item => item.key === key);
   const next = items.slice();
@@ -185,7 +197,7 @@ export const getUserListColumns = ({ columns }) => {
       title: <FormatMessage id="tenantUser.position" />,
       name: 'options.position',
       type: 'other',
-      valueOf: (item, { data }) => resolvePositionDisplayName(item, data?.positionList)
+      getValueOf: (item, extra) => resolvePositionDisplayName(item, positionListFromColumnArgs(extra))
     },
     {
       title: <FormatMessage id="tenantUser.joinDate" />,

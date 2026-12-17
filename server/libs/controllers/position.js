@@ -1194,11 +1194,11 @@ module.exports = fp(async (fastify, options) => {
               type: 'object',
               additionalProperties: false,
               properties: {
-                name: { type: 'string', description: '经理' },
-                email: { type: 'string', description: '经理邮箱' },
+                name: { type: 'string', description: '经理姓名。缺省且有 employeeId 时用员工档案姓名' },
+                email: { type: 'string', description: '经理邮箱。缺省且有 employeeId 时用员工档案邮箱' },
                 employeeId: { type: 'string', description: '经理员工' }
               },
-              description: '经理'
+              description: '参与评估的经理。姓名、邮箱、员工 id 有其一即写入岗位，经理条显示该人且为已参与'
             },
             persons: {
               type: 'array',
