@@ -921,7 +921,7 @@ module.exports = fp(async (fastify, options) => {
     let pageData;
     let count;
     let talentMetrics;
-    // 人员就绪度列表要按「是否完成 + 更新时间」排默认页，完成态是计算字段，需先全量再分页
+    // 人员就绪度列表按 Progress 状态 + 更新时间排默认页，状态是计算字段，需先全量再分页
     if (needsEnrichedFilter || peopleReadinessList) {
       const allRows = await models.employee.findAll({ where: whereQuery, order });
       const enrichedAll = await enrichTalentRows(authenticatePayload, allRows, { positionId });

@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { sortPeopleReadinessList } = require('../../libs/utils/people-readiness-list-sort');
 
-test('people readiness list puts completed people first, then newer updates', () => {
+test('people readiness list orders by progress status, then newer updates', () => {
   const sorted = sortPeopleReadinessList([
     { id: '1', lastAssessment: 'never', readinessSortAt: 300 },
     { id: '2', lastAssessment: 'assessed', readinessSortAt: 100 },
@@ -57,6 +57,21 @@ test('unknown people readiness sort keeps the default completed-first order', ()
   assert.deepEqual(
     sortPeopleReadinessList(rows, [{ name: 'name', sort: 'ASC' }]).map(item => item.id),
     ['2', '1']
+  );
+});
+
+test('people readiness list keeps a newer submitted person behind an older ready person', () => {
+  const sorted = sortPeopleReadinessList([
+    { id: '1', lastAssessment: 'never', readinessSortAt: 900 },
+    { id: '2', lastAssessment: 'inProgress', readinessSortAt: 100 },
+    { id: '3', lastAssessment: 'assessed', positionPublished: false, readinessSortAt: 800 },
+    { id: '4', lastAssessment: 'assessed', positionPublished: true, readinessSortAt: 50 },
+    { id: '5', lastAssessment: 'outdated', readinessSortAt: 700 },
+    { id: '6', lastAssessment: 'assessed', positionPublished: false, readinessSortAt: 200 }
+  ]);
+  assert.deepEqual(
+    sorted.map(item => item.id),
+    ['4', '3', '6', '5', '2', '1']
   );
 });
 
