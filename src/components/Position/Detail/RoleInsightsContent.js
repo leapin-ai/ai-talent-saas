@@ -9,6 +9,7 @@ import TaskValueEffortChart from './TaskValueEffortChart';
 import RoleSkillFlowCard from './RoleSkillFlowCard';
 import { buildFlowFromSkillChange } from './skillChangeFlow';
 import { pointsFromSkills } from './taskValueEffort';
+import HintMark from '../../../commons/HintMark';
 import style from './RoleInsights.module.scss';
 
 /**
@@ -30,13 +31,30 @@ const RoleInsightsContent = withLocale(({ skill, verdict, impact = null, skillCh
       {impact ? <section className={style['metric-row']}>{impact}</section> : null}
 
       <section className={style['insight-grid']}>
-        <Card className={style['grid-card']} theme={CARD_THEME.section} hover={false} title={formatMessage({ id: 'position.skillVerdictTitle' })}>
+        <Card
+          className={style['grid-card']}
+          theme={CARD_THEME.section}
+          hover={false}
+          title={formatMessage({ id: 'position.skillVerdictTitle' })}
+          description={formatMessage({ id: 'position.skillVerdictSubtitle' })}
+        >
           <SkillOverview skill={skills} verdict={verdict} hideTitle hideMetrics />
           <div className={style['ai-mix-foot']}>
             <RoleAiMixBar skills={skills} />
           </div>
         </Card>
-        <Card className={style['grid-card']} theme={CARD_THEME.section} hover={false} title={formatMessage({ id: 'position.taskValueEffortTitle' })}>
+        <Card
+          className={style['grid-card']}
+          theme={CARD_THEME.section}
+          hover={false}
+          title={
+            <>
+              {formatMessage({ id: 'position.taskValueEffortTitle' })}
+              <HintMark title={formatMessage({ id: 'position.taskValueEffortTip' })} />
+            </>
+          }
+          description={formatMessage({ id: 'position.taskValueEffortSubtitle' })}
+        >
           <TaskValueEffortChart
             points={vePoints}
             focusedId={focusedSkillId}

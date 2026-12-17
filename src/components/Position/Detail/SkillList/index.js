@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Empty, Flex } from 'antd';
-import Tooltip from '../../../../commons/ResponsiveTooltip';
+import HintMark from '../../../../commons/HintMark';
 import { useIntl } from '@kne/react-intl';
 import classnames from 'classnames';
 import withLocale from '../../withLocale';
@@ -652,15 +652,18 @@ const SkillList = withLocale(({ skill, filter: controlledFilter, onFilterChange,
                     {' / '}
                     {formatMessage({ id: 'position.taskColumn' })}
                   </span>,
-                  <Tooltip title={formatMessage({ id: 'position.skillChangeColumnTip' })}>
-                    <span className={style['head-tip']}>{formatMessage({ id: 'position.skillChangeColumn' })}</span>
-                  </Tooltip>,
-                  <Tooltip styles={{ root: { maxWidth: 440 } }} title={<div style={{ whiteSpace: 'pre-line' }}>{formatMessage({ id: 'position.skillImportanceColumnTip' })}</div>}>
-                    <span className={style['head-tip']}>{formatMessage({ id: 'position.skillImportanceColumn' })}</span>
-                  </Tooltip>,
-                  <Tooltip styles={{ root: { maxWidth: 440 } }} title={<div style={{ whiteSpace: 'pre-line' }}>{formatMessage({ id: 'position.confidenceTip' })}</div>}>
-                    <span className={style['head-tip']}>{formatMessage({ id: 'position.confidence' })}</span>
-                  </Tooltip>
+                  <span>
+                    {formatMessage({ id: 'position.skillChangeColumn' })}
+                    <HintMark title={formatMessage({ id: 'position.skillChangeColumnTip' })} />
+                  </span>,
+                  <span>
+                    {formatMessage({ id: 'position.skillImportanceColumn' })}
+                    <HintMark title={formatMessage({ id: 'position.skillImportanceColumnTip' })} />
+                  </span>,
+                  <span>
+                    {formatMessage({ id: 'position.confidence' })}
+                    <HintMark title={formatMessage({ id: 'position.confidenceTip' })} />
+                  </span>
                 ]}
                 expanded={expanded}
                 onToggle={toggleGroup}

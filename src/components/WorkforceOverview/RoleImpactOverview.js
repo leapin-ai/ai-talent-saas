@@ -45,7 +45,10 @@ const RoleImpactOverview = ({ roles, baseUrl = '' }) => {
 
   return (
     <section className={classnames(style.panel, style.glass)}>
-      <h2 className={style['panel-title']}>{formatMessage({ id: 'workforceOverview.impact.title' })}</h2>
+      <div className={style['panel-head']}>
+        <h2 className={style['panel-title']}>{formatMessage({ id: 'workforceOverview.impact.title' })}</h2>
+        <p className={style['panel-sub']}>{formatMessage({ id: 'workforceOverview.impact.subtitle' })}</p>
+      </div>
       {points.length === 0 ? (
         <div className={style.empty}>{formatMessage({ id: 'workforceOverview.impact.empty' })}</div>
       ) : (

@@ -295,7 +295,10 @@ const EmployeeSkillFlowCard = ({ gaps, extra = null }) => {
             <div className="pd-skill-flow-detail-inner">
               <div className="pd-skill-flow-detail-main ep-skill-flow-gap-main">
                 <div className="ep-skill-flow-gap-head">
-                  <h3 className="ep-skill-flow-gap-title">{t('gapMeter')}</h3>
+                  <div>
+                    <h3 className="ep-skill-flow-gap-title">{t('gapMeter')}</h3>
+                    <p className="ep-skill-flow-gap-sub">{t('gapSubtitle')}</p>
+                  </div>
                 </div>
                 <p className="ep-skill-flow-gap-text">{selectedGap || t('gapEmpty')}</p>
               </div>

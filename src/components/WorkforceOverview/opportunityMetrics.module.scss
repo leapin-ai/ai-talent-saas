@@ -66,12 +66,6 @@ $panel-to: rgba(79, 70, 229, 0.02);
   font-size: 12px;
   line-height: 18px;
   color: $muted;
-  border-bottom: 1px dashed transparent;
-  cursor: help;
-
-  &:hover {
-    border-bottom-color: rgba(15, 23, 42, 0.25);
-  }
 }
 
 .capacity {

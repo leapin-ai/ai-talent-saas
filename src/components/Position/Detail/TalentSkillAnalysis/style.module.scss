@@ -162,13 +162,8 @@
   cursor: help;
 }
 
-.halo-label-tip {
-  cursor: help;
-  border-bottom: 1px dashed currentColor;
-}
-
 .ring-label .halo-value-tip,
-.ring-label .halo-label-tip {
+.ring-caption {
   pointer-events: auto;
 }
 
@@ -185,6 +180,8 @@
 }
 
 .halo-metric-label {
+  display: inline-flex;
+  align-items: center;
   margin-top: 4px;
   font-size: 11.5px;
   line-height: 1.4;
@@ -236,6 +233,9 @@
 }
 
 .ring-caption {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   max-width: calc(100% - 28px);
   padding: 0 2px;
   font-size: 10px;

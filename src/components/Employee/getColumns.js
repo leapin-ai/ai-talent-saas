@@ -1,4 +1,5 @@
 import React from 'react';
+import HintMark from '../../commons/HintMark';
 import { PersonCell, ReadinessBar, CompletionRing, ProgressTag } from './PeopleReadinessCells';
 
 const resolvePositionId = item => {
@@ -91,7 +92,12 @@ const getPeopleReadinessColumns = ({ onDetail, onFilterByManagerId, formatMessag
     },
     {
       name: 'profileCompletion',
-      title: formatMessage({ id: 'employee.peopleReadiness.col.profile' }),
+      title: (
+        <span>
+          {formatMessage({ id: 'employee.peopleReadiness.col.profile' })}
+          <HintMark title={formatMessage({ id: 'employee.peopleReadiness.col.profileTip' })} />
+        </span>
+      ),
       type: 'other',
       width: 140,
       sort: true,

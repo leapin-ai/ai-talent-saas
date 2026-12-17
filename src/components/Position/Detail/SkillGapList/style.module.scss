@@ -1,12 +1,19 @@
 .title {
-  margin: 0 0 8px;
+  margin: 0;
   font-size: 13px;
   line-height: 20px;
   font-weight: 600;
   color: #0f172a;
 }
 
-/* 最大技能缺口：名称 + 档位标签；0–5 分段条（实心=当前，浅色=距要求的差距）+ 分数；说明一行 */
+.sub {
+  margin: 2px 0 8px;
+  font-size: 12px;
+  line-height: 18px;
+  color: #64748b;
+}
+
+/* 最大技能缺口：名称 + 四档标签；分段条实心到当前档，浅色是更高的要求档 */
 .list {
   list-style: none;
   margin: 0;
@@ -79,7 +86,7 @@
 .segs {
   flex: 1 1 auto;
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 3px;
 }
 
@@ -95,16 +102,6 @@
   &.is-gap {
     background: color-mix(in srgb, var(--band) 22%, #fff);
   }
-}
-
-.score {
-  flex: none;
-  min-width: 40px;
-  text-align: right;
-  font-size: 12px;
-  line-height: 18px;
-  font-variant-numeric: tabular-nums;
-  color: #64748b;
 }
 
 .desc {

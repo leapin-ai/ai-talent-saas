@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import Tooltip from '../../../commons/ResponsiveTooltip';
+import HintMark from '../../../commons/HintMark';
 import { createWithRemoteLoader } from '@kne/remote-loader';
 import { useIntl } from '@kne/react-intl';
 import withLocale from '../withLocale';
@@ -87,9 +88,8 @@ const RoleInsights = createWithRemoteLoader({
 
     const renderCaption = (captionId, tipId) => (
       <div className={style['impact-caption']}>
-        <Tooltip placement="bottom" styles={{ root: { maxWidth: 440 } }} title={<div style={{ whiteSpace: 'pre-line', textAlign: 'justify' }}>{formatMessage({ id: tipId })}</div>}>
-          <span className={style['impact-caption-tip']}>{formatMessage({ id: captionId })}</span>
-        </Tooltip>
+        {formatMessage({ id: captionId })}
+        {tipId ? <HintMark title={formatMessage({ id: tipId })} /> : null}
       </div>
     );
 
@@ -126,7 +126,7 @@ const RoleInsights = createWithRemoteLoader({
         <div className={style['impact-divider']} />
         <div className={style['impact-item']}>
           <div className={style['impact-value']}>{formatMessage({ id: 'position.assessedValue' }, { assessed, total })}</div>
-          <div className={style['impact-caption']}>{formatMessage({ id: 'position.assessedCaption' })}</div>
+          {renderCaption('position.assessedCaption', 'position.assessedTip')}
         </div>
       </div>
     );

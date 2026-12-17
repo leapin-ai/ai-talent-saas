@@ -1,5 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import classnames from 'classnames';
+import HintMark from '../../commons/HintMark';
 import style from './style.module.scss';
 
 const DEFAULT_SIZE = { w: 760, h: 380 };
@@ -234,11 +235,25 @@ const ImpactQuadrantChart = ({ points, focusedRoleId, onPointClick, onBackground
         {quadrantRects.map(rect => (
           <rect key={rect.id} className={classnames(style['q-fill'], style[`q-fill-${rect.id}`])} x={rect.x} y={rect.y} width={Math.max(0, rect.w)} height={Math.max(0, rect.h)} />
         ))}
-        {quadrantRects.map(rect => (
-          <text key={`label-${rect.id}`} className={classnames(style['q-label'], style[`q-label-${rect.id}`])} x={rect.labelX} y={rect.labelY} textAnchor={rect.anchor}>
-            {formatMessage({ id: `workforceOverview.impact.q.${rect.id}` })}
-          </text>
-        ))}
+        {quadrantRects.map(rect => {
+          const labelWidth = 156;
+          return (
+            <foreignObject
+              key={`label-${rect.id}`}
+              x={rect.anchor === 'end' ? rect.labelX - labelWidth : rect.labelX}
+              y={rect.labelY - 14}
+              width={labelWidth}
+              height={22}
+              onMouseDown={event => event.stopPropagation()}
+              onClick={event => event.stopPropagation()}
+            >
+              <div xmlns="http://www.w3.org/1999/xhtml" className={classnames(style['q-label-html'], style[`q-label-${rect.id}`], rect.anchor === 'end' && style['is-end'])}>
+                <span>{formatMessage({ id: `workforceOverview.impact.q.${rect.id}` })}</span>
+                <HintMark title={formatMessage({ id: `workforceOverview.impact.qTip.${rect.id}` })} />
+              </div>
+            </foreignObject>
+          );
+        })}
         <line className={style.cross} x1={xCut} y1={PAD.t} x2={xCut} y2={plotBottom} />
         <line className={style.cross} x1={PAD.l} y1={yCut} x2={plotRight} y2={yCut} />
         <g aria-hidden="true">

@@ -2,8 +2,8 @@ import { useIntl } from '@kne/react-intl';
 import withLocale from '../../withLocale';
 import style from './style.module.scss';
 
-/** 技能水平口径 0–5（服务端 priorityGaps.current/required 范围） */
-const GAP_LEVELS = [1, 2, 3, 4, 5];
+/** 四档，从低到高。服务端 current/required 仍是 0–5，落档时折叠，不按差值判档 */
+const BANDS = ['not_yet', 'emerging', 'developing', 'ready'];
 
 const toLevel = value => {
   if (value === null || value === undefined || value === '') {
@@ -13,36 +13,41 @@ const toLevel = value => {
   return Number.isFinite(n) ? Math.min(5, Math.max(0, Math.round(n))) : null;
 };
 
+/** 0 尚未具备；1 起步中；2–3 发展中；4–5 已就绪 */
+const bandIndexOf = level => {
+  const n = level || 0;
+  if (n <= 0) {
+    return 0;
+  }
+  if (n <= 1) {
+    return 1;
+  }
+  if (n <= 3) {
+    return 2;
+  }
+  return 3;
+};
+
 /** 缺少要求水平时不判定档位；keySkillGaps 没有水平数据，只展示名称与说明 */
 const gapViewOf = gap => {
   const current = toLevel(gap.current);
   const required = toLevel(gap.required);
-  let band = null;
-  if (required !== null) {
-    const cur = current || 0;
-    if (cur <= 0) {
-      band = 'not_yet';
-    } else if (required - cur >= 2) {
-      band = 'emerging';
-    } else if (required > cur) {
-      band = 'developing';
-    } else {
-      band = 'ready';
-    }
-  }
+  const currentBand = current === null && required === null ? null : bandIndexOf(current);
+  const requiredBand = required === null ? null : bandIndexOf(required);
   return {
     title: gap.title || gap.name || '',
     description: typeof gap.description === 'string' ? gap.description.trim() : '',
-    current,
-    required,
-    band,
+    currentBand,
+    requiredBand,
+    band: currentBand === null ? null : BANDS[currentBand],
     hasLevels: current !== null || required !== null
   };
 };
 
 /**
  * 最大技能缺口：岗位「结果与行动」与员工能力现状卡共用
- * priorityGaps 有 current/required 时画 0–5 分段条；keySkillGaps 无水平数据只显示名称与说明
+ * priorityGaps 有 current/required 时画四档条：实心到当前档，浅色只画跨到更高要求档的部分。
+ * 同一档内不再画成「n → n」。keySkillGaps 无水平数据只显示名称与说明。
  */
 const SkillGapList = withLocale(({ gaps, className }) => {
   const { formatMessage } = useIntl();
@@ -53,28 +58,28 @@ const SkillGapList = withLocale(({ gaps, className }) => {
   return (
     <div className={className}>
       <h3 className={style.title}>{formatMessage({ id: 'position.talentSkillMaxGaps' })}</h3>
+      <p className={style.sub}>{formatMessage({ id: 'position.talentSkillMaxGapsSubtitle' })}</p>
       <ul className={style.list}>
         {list.map((gap, index) => {
           const view = gapViewOf(gap);
-          const cur = view.current || 0;
-          const req = view.required || 0;
-          const score = formatMessage({ id: 'position.talentSkillGapScore' }, { current: view.current ?? '—', required: view.required ?? '—' });
+          const bandLabel = view.band ? formatMessage({ id: `position.talentSkillGapBand.${view.band}` }) : '';
           return (
             <li key={`${gap.rank}-${view.title}-${index}`} className={`${style.item} ${view.band ? style[`band-${view.band}`] : ''}`}>
               <div className={style.top}>
                 <span className={style.name} title={view.title}>
                   {view.title}
                 </span>
-                {view.band ? <span className={style.band}>{formatMessage({ id: `position.talentSkillGapBand.${view.band}` })}</span> : null}
+                {view.band ? <span className={style.band}>{bandLabel}</span> : null}
               </div>
               {view.hasLevels ? (
                 <div className={style.meter}>
-                  <div className={style.segs} role="img" aria-label={score}>
-                    {GAP_LEVELS.map(level => (
-                      <span key={level} className={`${style.seg}${level <= cur ? ` ${style['is-on']}` : level <= req ? ` ${style['is-gap']}` : ''}`} />
-                    ))}
+                  <div className={style.segs} role="img" aria-label={bandLabel}>
+                    {BANDS.map((band, bandIndex) => {
+                      const filled = view.currentBand !== null && bandIndex <= view.currentBand;
+                      const gapTo = !filled && view.requiredBand !== null && view.requiredBand > view.currentBand && bandIndex <= view.requiredBand;
+                      return <span key={band} className={`${style.seg}${filled ? ` ${style['is-on']}` : gapTo ? ` ${style['is-gap']}` : ''}`} />;
+                    })}
                   </div>
-                  <span className={style.score}>{score}</span>
                 </div>
               ) : null}
               {view.description ? <p className={style.desc}>{view.description}</p> : null}

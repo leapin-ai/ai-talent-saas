@@ -5,6 +5,7 @@ const {
   mapSkillChange,
   normalizeAiEfficiencyGain
 } = require('./constants');
+const { isReadinessPublishedQuery, readinessPublishedIdWhere } = require('../../utils/readiness-published-positions');
 
 /** 岗位任务写回、策略、优先行动、分析完成态 */
 module.exports = ({ models, services, Op, fastify }) => {
@@ -202,7 +203,7 @@ module.exports = ({ models, services, Op, fastify }) => {
   };
 
   /** 总览「人才行动组合」：已完成评估的岗位，按人员建议行动汇总 UPSKILL / RESKILL / MOVE */
-  const priorityActions = async (authenticatePayload, { limit = 50, assessmentStatus = 'completed' } = {}) => {
+  const priorityActions = async (authenticatePayload, { limit = 50, assessmentStatus = 'completed', readinessPublished } = {}) => {
     const { tenantId } = authenticatePayload;
     const take = Math.min(Math.max(Number(limit) || 50, 1), 100);
     const assessmentList = String(assessmentStatus || 'completed')
@@ -211,9 +212,13 @@ module.exports = ({ models, services, Op, fastify }) => {
       .filter(Boolean);
     const positionWhere = {
       tenantId,
-      status: { [Op.ne]: 'closed' },
       assessmentStatus: { [Op.in]: assessmentList.length ? assessmentList : ['completed'] }
     };
+    if (isReadinessPublishedQuery(readinessPublished)) {
+      positionWhere.id = await readinessPublishedIdWhere(models, Op, tenantId);
+    } else {
+      positionWhere.status = { [Op.ne]: 'closed' };
+    }
     if (!models.positionEmployeeSkillAnalysis) {
       return { pageData: [] };
     }

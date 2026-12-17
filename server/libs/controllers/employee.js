@@ -84,11 +84,17 @@ module.exports = fp(async (fastify, options) => {
     {
       onRequest: [authenticate.user, tenantAuthenticate.tenantUser],
       schema: {
-        summary: '人员就绪度：对齐构成与评估进度汇总'
+        summary: '人员就绪度：对齐构成与评估进度汇总',
+        query: {
+          type: 'object',
+          properties: {
+            readinessPublished: { type: 'string', description: '传 1 时只统计 readiness 最新流程已完成任务发布的岗位上的人员，不看职位 status' }
+          }
+        }
       }
     },
     async request => {
-      return services.workforce.workforcePeopleSummary(request.tenantUserInfo);
+      return services.workforce.workforcePeopleSummary(request.tenantUserInfo, request.query);
     }
   );
 

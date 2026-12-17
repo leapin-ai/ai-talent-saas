@@ -6,6 +6,7 @@ const { normalizeKeySkillGaps } = require('../utils/key-skill-gaps');
 const { deriveAiMixPercents } = require('../utils/role-ai-mix');
 const { climbOrgLeaderEmployees, buildLeaderLookupMaps } = require('../utils/resolve-org-leader-employees');
 const { buildPositionListOrder } = require('../utils/position-list-sort');
+const { isReadinessPublishedQuery, readinessPublishedIdWhere } = require('../utils/readiness-published-positions');
 
 module.exports = fp(async (fastify, options) => {
   const { models, services } = fastify[options.name];
@@ -234,6 +235,10 @@ module.exports = fp(async (fastify, options) => {
         whereQuery[name] = filter[name];
       }
     });
+
+    if (isReadinessPublishedQuery(filter.readinessPublished)) {
+      whereQuery.id = await readinessPublishedIdWhere(models, Op, tenantId);
+    }
 
     const changeMagnitudeRaw = filter.changeMagnitude;
     const changeMagnitudePick = Array.isArray(changeMagnitudeRaw) ? changeMagnitudeRaw[0] : changeMagnitudeRaw;
@@ -1247,7 +1252,8 @@ module.exports = fp(async (fastify, options) => {
     const rows = await models.positionSimilarityEdge.findAll({
       where: {
         tenantId,
-        sourcePositionId: String(positionId)
+        sourcePositionId: String(positionId),
+        overlapRate: { [Op.gt]: 0 }
       },
       order: [
         ['overlapRate', 'DESC'],

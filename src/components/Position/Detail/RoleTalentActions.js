@@ -308,7 +308,7 @@ const RoleTalentActions = withLocale(({ people = [], actionMix = null, baseUrl =
 
   return (
     <div className={style.root}>
-      <Card theme={CARD_THEME.section} hover={false} title={formatMessage({ id: 'position.talentActions.actionMixTitle' })}>
+      <Card className={style['has-sub']} theme={CARD_THEME.section} hover={false} title={formatMessage({ id: 'position.talentActions.actionMixTitle' })} description={formatMessage({ id: 'position.talentActions.actionMixSubtitle' })}>
         <div className={style['mix-bar']} role="img" aria-label={formatMessage({ id: 'position.talentActions.actionMixTitle' })}>
           {buckets.map(bucket => {
             const widthPct = total > 0 ? (bucket.count / total) * 100 : 25;
@@ -367,7 +367,7 @@ const RoleTalentActions = withLocale(({ people = [], actionMix = null, baseUrl =
         </div>
       </Card>
 
-      <Card theme={CARD_THEME.section} hover={false} title={formatMessage({ id: 'position.talentActions.resultsTitle' })}>
+      <Card className={style['has-sub']} theme={CARD_THEME.section} hover={false} title={formatMessage({ id: 'position.talentActions.resultsTitle' })} description={formatMessage({ id: 'position.talentActions.resultsSubtitle' })}>
         <div ref={splitRef} className={`${style.split}${drill ? ` ${style['is-drill']}` : ''}${noRows ? ` ${style['is-empty']}` : ''}`}>
           {drill && detailOpen ? null : (
           <div className={style.people}>
@@ -476,11 +476,6 @@ const RoleTalentActions = withLocale(({ people = [], actionMix = null, baseUrl =
                   </span>
                   <div className={style['detail-id']}>
                     <div className={style['detail-name']}>{selected.name || '—'}</div>
-                    <div className={style.rec}>
-                      <span>{formatMessage({ id: 'position.talentActions.recommended' })}</span>
-                      <span className={`${style.chip} ${style[`is-${selectedBucket}`]}`}>{formatMessage({ id: `position.actionMix.${selectedBucket}` })}</span>
-                      {selectedBucket !== 'assess_further' ? <span>{formatMessage({ id: `position.actionMix.${selectedBucket}Desc` })}</span> : null}
-                    </div>
                   </div>
                   <button
                     type="button"
@@ -500,6 +495,11 @@ const RoleTalentActions = withLocale(({ people = [], actionMix = null, baseUrl =
                   </button>
                 </div>
                 <div className={style['detail-body']}>
+                  <div className={`${style.rec} ${style[`is-${selectedBucket}`]}`}>
+                    <span className={style['rec-kicker']}>{formatMessage({ id: 'position.talentActions.recommended' })}</span>
+                    <strong className={style['rec-title']}>{formatMessage({ id: `position.actionMix.${selectedBucket}` })}</strong>
+                    {selectedBucket !== 'assess_further' ? <span className={style['rec-desc']}>{formatMessage({ id: `position.actionMix.${selectedBucket}Desc` })}</span> : null}
+                  </div>
                   <div className={style.profile}>
                     <div>
                       <h3 className={style['block-title']}>{formatMessage({ id: 'position.talentActions.summaryTitle' })}</h3>

@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { Button, Empty, Flex } from 'antd';
 import Tooltip from '../../../../commons/ResponsiveTooltip';
+import HintMark from '../../../../commons/HintMark';
 import { createWithRemoteLoader } from '@kne/remote-loader';
 import { useIntl } from '@kne/react-intl';
 import { useNavigate, useParams } from 'react-router-dom';
@@ -86,9 +87,8 @@ const ReadinessRing = ({ value, name, formatMessage }) => {
           <div className={`${style['ring-value']} ${style['halo-value-tip']}`}>{formatMessage({ id: 'position.talentSkillReadinessPercent' }, { percent: pct })}</div>
         </Tooltip>
         <div className={style['ring-caption']}>
-          <Tooltip placement="bottom" styles={{ root: { maxWidth: 440 } }} title={<div style={{ whiteSpace: 'pre-line', textAlign: 'justify' }}>{formatMessage({ id: 'position.talentSkillReadinessTip' })}</div>}>
-            <span className={style['halo-label-tip']}>{readinessLabel}</span>
-          </Tooltip>
+          {readinessLabel}
+          <HintMark title={formatMessage({ id: 'position.talentSkillReadinessTip' })} />
         </div>
       </div>
     </div>
@@ -159,9 +159,8 @@ const HaloMetrics = ({ metrics, formatMessage, activeMetric, onMetricClick }) =>
           </Tooltip>
         </div>
         <div className={style['halo-metric-label']}>
-          <Tooltip placement="bottom" styles={{ root: { maxWidth: 440 } }} title={<div style={{ whiteSpace: 'pre-line', textAlign: 'justify' }}>{formatMessage({ id: 'position.talentSkillToCloseTip' })}</div>}>
-            <span className={style['halo-label-tip']}>{formatMessage({ id: 'position.talentSkillToClose' })}</span>
-          </Tooltip>
+          {formatMessage({ id: 'position.talentSkillToClose' })}
+          <HintMark title={formatMessage({ id: 'position.talentSkillToCloseTip' })} />
         </div>
       </div>
     </Flex>

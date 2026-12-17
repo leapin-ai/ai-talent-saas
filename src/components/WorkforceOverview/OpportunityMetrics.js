@@ -1,14 +1,15 @@
 import { useEffect, useState } from 'react';
-import { Tooltip } from 'antd';
 import { createWithRemoteLoader } from '@kne/remote-loader';
 import { useIntl } from '@kne/react-intl';
+import HintMark from '../../commons/HintMark';
 import withLocale from './withLocale';
 import style from './opportunityMetrics.module.scss';
 
 const MetricLabel = ({ label, tip }) => (
-  <Tooltip placement="bottom" title={tip}>
-    <span className={style['metric-label']}>{label}</span>
-  </Tooltip>
+  <span className={style['metric-label']}>
+    {label}
+    {tip ? <HintMark title={tip} /> : null}
+  </span>
 );
 
 const OpportunityMetrics = createWithRemoteLoader({
@@ -26,8 +27,8 @@ const OpportunityMetrics = createWithRemoteLoader({
       }
       let cancelled = false;
       Promise.all([
-        apis?.workforceSummary ? ajax(Object.assign({}, apis.workforceSummary)) : Promise.resolve(null),
-        apis?.workforcePeopleSummary ? ajax(Object.assign({}, apis.workforcePeopleSummary)) : Promise.resolve(null)
+        apis?.workforceSummary ? ajax(Object.assign({}, apis.workforceSummary, { params: { readinessPublished: '1' } })) : Promise.resolve(null),
+        apis?.workforcePeopleSummary ? ajax(Object.assign({}, apis.workforcePeopleSummary, { params: { readinessPublished: '1' } })) : Promise.resolve(null)
       ])
         .then(([summaryRes, peopleRes]) => {
           if (cancelled) {

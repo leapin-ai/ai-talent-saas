@@ -4,6 +4,7 @@ import classnames from 'classnames';
 import { createWithRemoteLoader } from '@kne/remote-loader';
 import { useIntl } from '@kne/react-intl';
 import { useNavigate } from 'react-router-dom';
+import HintMark from '../../commons/HintMark';
 import withLocale from './withLocale';
 import { formatMixPercent, roundMixPercent } from './aiMixFormat';
 import style from './workforceAiMix.module.scss';
@@ -183,7 +184,7 @@ export const WorkforceAiMixTopStrip = createWithRemoteLoader({
 const WorkforceAiMix = createWithRemoteLoader({
   modules: ['components-core:Global@usePreset', 'components-core:Common@SuperSelectTreeField']
 })(
-  withLocale(({ remoteModules, apis, baseUrl = '', showTopStrip = false, sharedData = null }) => {
+  withLocale(({ remoteModules, apis, baseUrl = '', showTopStrip = false, sharedData = null, readinessPublished = '' }) => {
     const [usePreset, SuperSelectTreeField] = remoteModules;
     const { ajax } = usePreset();
     const { formatMessage } = useIntl();
@@ -212,7 +213,8 @@ const WorkforceAiMix = createWithRemoteLoader({
         Object.assign({}, apis.workforceAiMix, {
           params: {
             tenantOrgIds: orgIdsKey,
-            assessmentStatus: DEFAULT_ASSESSMENT_STATUS.join(',')
+            assessmentStatus: DEFAULT_ASSESSMENT_STATUS.join(','),
+            ...(readinessPublished ? { readinessPublished } : {})
           }
         })
       )
@@ -230,7 +232,7 @@ const WorkforceAiMix = createWithRemoteLoader({
       return () => {
         cancelled = true;
       };
-    }, [ajax, apis?.workforceAiMix, orgIdsKey, sharedData, useShared]);
+    }, [ajax, apis?.workforceAiMix, orgIdsKey, readinessPublished, sharedData, useShared]);
 
     // 按岗位列表只展示已评估；未评估仍计入整体 mix.unassessed，不出现在右侧行
     const roles = useMemo(() => (data?.roles || []).filter(item => item.total > 0 && sumAssessed(item) > 0).sort((a, b) => (b.aiEfficiencyGain || 0) - (a.aiEfficiencyGain || 0) || b.total - a.total), [data]);
@@ -267,7 +269,10 @@ const WorkforceAiMix = createWithRemoteLoader({
           <Row gutter={[12, 12]} align="stretch">
             <Col xs={24} lg={7} className={style['panel-col']}>
               <div className={style.panel}>
-                <div className={style['panel-title']}>{formatMessage({ id: 'position.aiMix.overall' })}</div>
+                <div className={style['panel-title']}>
+                  {formatMessage({ id: 'position.aiMix.overall' })}
+                  <HintMark title={formatMessage({ id: 'position.aiMix.overallTip' })} />
+                </div>
                 {taskCount ? (
                   <Flex vertical align="center" gap={16} className={style['donut-wrap']}>
                     <Donut mix={mix} total={taskCount} formatMessage={formatMessage} />
@@ -281,7 +286,10 @@ const WorkforceAiMix = createWithRemoteLoader({
             <Col xs={24} lg={17} className={style['panel-col']}>
               <div className={classnames(style.panel, style['role-panel'])}>
                 <div className={style['role-panel-head']}>
-                  <div className={style['panel-title']}>{formatMessage({ id: 'position.aiMix.byRole' })}</div>
+                  <div className={style['panel-title']}>
+                    {formatMessage({ id: 'position.aiMix.byRole' })}
+                    <HintMark title={formatMessage({ id: 'position.aiMix.byRoleTip' })} />
+                  </div>
                   <Flex wrap gap={12} align="center">
                     <MixLegend formatMessage={formatMessage} />
                     <span className={classnames(style['legend-item'], style['legend-capacity'])}>
