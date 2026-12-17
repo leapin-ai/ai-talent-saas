@@ -62,6 +62,8 @@ const runner = async (fastify, options, { task, log }) => {
       if (manager?.employeeId != null && manager.employeeId !== '') {
         nextOptions.managerEmployeeId = String(manager.employeeId);
       }
+      // 真实流程的参与态看邀请/答卷，不用注入时的已参与标记
+      delete nextOptions.managerParticipated;
       pos.set('options', nextOptions);
       pos.changed('options', true);
       await pos.save();

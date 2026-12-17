@@ -13,6 +13,7 @@ const {
 } = require('../utils/employee-user-match');
 const { resolveEnsureOutcome } = require('../utils/employee-ensure-outcome');
 const { resolveOrgLeaderEmployees, climbOrgLeaderEmployees, buildLeaderLookupMaps } = require('../utils/resolve-org-leader-employees');
+const { explicitParticipatingManager, positionManagerFromOptions } = require('../utils/position-manager');
 const { latestTimestamp, sortPeopleReadinessList } = require('../utils/people-readiness-list-sort');
 
 /**
@@ -597,7 +598,12 @@ module.exports = fp(async (fastify, options) => {
       where: { tenantId, status: { [Op.notIn]: ['RESIGN', 'RETIRE'] } },
       attributes: ['id', 'name', 'nameEn', 'email', 'tenantUserId', 'options']
     });
-    const leaderLookup = buildLeaderLookupMaps(activeEmployees.map(item => (item.toJSON ? item.toJSON() : item)));
+    const employeeRows = activeEmployees.map(item => (item.toJSON ? item.toJSON() : item));
+    const participatingManager = explicitParticipatingManager(position.options, employeeRows);
+    if (participatingManager) {
+      return participatingManager;
+    }
+    const leaderLookup = buildLeaderLookupMaps(employeeRows);
     let name = '';
     let employeeId = null;
     let email = null;
@@ -615,8 +621,14 @@ module.exports = fp(async (fastify, options) => {
       }
     }
     if (!name) {
-      const options = position.options && typeof position.options === 'object' ? position.options : {};
-      name = options.managerName || options.manager || '';
+      const stored = positionManagerFromOptions(position.options);
+      name = stored.name;
+      if (stored.employeeId) {
+        employeeId = stored.employeeId;
+      }
+      if (stored.email) {
+        email = stored.email;
+      }
     }
     if (!name) {
       return null;

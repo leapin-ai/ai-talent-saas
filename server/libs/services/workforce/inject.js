@@ -1,5 +1,6 @@
 /** 平台注入：与 ReadinessRoleApply 同源写回 */
 const { normalizeProfileCompletionPercent } = require('../../utils/profile-completion');
+const { hasManagerIdentity, nextParticipatingManagerOptions } = require('../../utils/position-manager');
 
 const normalizeProfileChecklist = list => {
   if (!Array.isArray(list)) {
@@ -60,20 +61,37 @@ module.exports = ({ models, services, replaceTasks, listTasks, listStrategies, m
     });
 
     await position.reload();
-    const managerName = String(manager?.name || '').trim();
-    if (managerName) {
+    let savedManager = null;
+    if (hasManagerIdentity(manager)) {
+      let managerName = String(manager.name || '').trim();
+      let managerEmail = String(manager.email || '').trim();
+      const managerEmployeeId = manager.employeeId != null && manager.employeeId !== '' ? String(manager.employeeId) : '';
+      if (managerEmployeeId && models.employee) {
+        const employee = await models.employee.findOne({ where: { id: managerEmployeeId, tenantId } });
+        if (employee) {
+          if (!managerName) {
+            managerName = String(employee.name || employee.nameEn || '').trim();
+          }
+          if (!managerEmail) {
+            managerEmail = String(employee.email || '').trim();
+          }
+        }
+      }
       const prev = position.options && typeof position.options === 'object' ? position.options : {};
-      const nextOptions = Object.assign({}, prev, { managerName });
-      const managerEmail = String(manager?.email || '').trim();
-      if (managerEmail) {
-        nextOptions.managerEmail = managerEmail;
-      }
-      if (manager?.employeeId != null && manager.employeeId !== '') {
-        nextOptions.managerEmployeeId = String(manager.employeeId);
-      }
+      const nextOptions = nextParticipatingManagerOptions(prev, {
+        name: managerName,
+        email: managerEmail,
+        employeeId: managerEmployeeId
+      });
       position.set('options', nextOptions);
       position.changed('options', true);
       await position.save();
+      savedManager = {
+        name: nextOptions.managerName,
+        email: nextOptions.managerEmail || null,
+        employeeId: nextOptions.managerEmployeeId,
+        participated: true
+      };
     }
 
     const employeeResults = [];
@@ -144,6 +162,7 @@ module.exports = ({ models, services, replaceTasks, listTasks, listStrategies, m
       skillCount: Array.isArray(position.skill) ? position.skill.length : 0,
       taskCount: Array.isArray(listedTasks?.pageData) ? listedTasks.pageData.length : 0,
       workforceStrategyCount: Array.isArray(strategies) ? strategies.length : 0,
+      manager: savedManager,
       employees: employeeResults
     };
   };
