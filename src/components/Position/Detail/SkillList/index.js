@@ -23,10 +23,9 @@ const MIX_COLUMNS = [
 ];
 const BOARD_COL_GAP = 12;
 const BOARD_COL_MIN = 220;
-const BOARD_COL_MAX = 300;
 
 /**
- * 一屏能完整放下几列：列宽均分容器（夹在 min/max），点数=页数。
+ * 一屏能完整放下几列：列数受最小列宽限制，列宽均分并铺满容器。
  * 可用宽度预留 1px，避免末列右边框贴齐 overflow 被裁掉。
  */
 const fitBoardPages = (width, total) => {
@@ -43,12 +42,7 @@ const fitBoardPages = (width, total) => {
       break;
     }
   }
-  let colWidth = Math.floor((usable - (colsPerView - 1) * BOARD_COL_GAP) / colsPerView);
-  if (colWidth > BOARD_COL_MAX) {
-    colsPerView = Math.max(1, Math.min(count, Math.floor((usable + BOARD_COL_GAP) / (BOARD_COL_MAX + BOARD_COL_GAP))));
-    colWidth = Math.floor((usable - (colsPerView - 1) * BOARD_COL_GAP) / colsPerView);
-    colWidth = Math.min(BOARD_COL_MAX, Math.max(BOARD_COL_MIN, colWidth));
-  }
+  const colWidth = (usable - (colsPerView - 1) * BOARD_COL_GAP) / colsPerView;
   const pageStride = colsPerView * (colWidth + BOARD_COL_GAP);
   return {
     colsPerView,

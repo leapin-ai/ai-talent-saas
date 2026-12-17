@@ -11,7 +11,29 @@ const toTime = value => {
 
 const latestTimestamp = (...values) => values.reduce((max, value) => Math.max(max, toTime(value)), 0);
 
-const isReadinessCompleted = item => item?.lastAssessment === 'assessed';
+/** 与 PeopleReadinessCells.resolveListProgress、LIST_PROGRESS_FILTER 一致 */
+const listProgressKey = item => {
+  const status = item?.lastAssessment;
+  if (status === 'assessed') {
+    return item?.positionPublished === false ? 'submitted' : 'ready';
+  }
+  if (status === 'outdated') {
+    return 'updating';
+  }
+  if (status === 'inProgress') {
+    return 'in_progress';
+  }
+  return 'not_started';
+};
+
+/** 越完成越靠前，与岗位列表「已发布 → 完成 → 评估中 → 未评估」同一方向 */
+const LIST_PROGRESS_RANK = {
+  ready: 0,
+  submitted: 1,
+  updating: 2,
+  in_progress: 3,
+  not_started: 4
+};
 
 const compareIdDesc = (a, b) => {
   const left = a?.id == null || a.id === '' ? '0' : String(a.id);
@@ -109,11 +131,11 @@ const compareNullableNumber = (left, right, direction) => {
   return direction === 'ASC' ? left - right : right - left;
 };
 
-/** 已完成就绪度在前，同组按更新时间倒序，再按 id 倒序 */
+/** Progress 状态在前，同状态按更新时间倒序，再按 id 倒序 */
 const comparePeopleReadinessList = (a, b) => {
-  const doneDiff = Number(isReadinessCompleted(b)) - Number(isReadinessCompleted(a));
-  if (doneDiff) {
-    return doneDiff;
+  const rankDiff = (LIST_PROGRESS_RANK[listProgressKey(a)] ?? LIST_PROGRESS_RANK.not_started) - (LIST_PROGRESS_RANK[listProgressKey(b)] ?? LIST_PROGRESS_RANK.not_started);
+  if (rankDiff) {
+    return rankDiff;
   }
   const timeDiff = (Number(b?.readinessSortAt) || 0) - (Number(a?.readinessSortAt) || 0);
   if (timeDiff) {
