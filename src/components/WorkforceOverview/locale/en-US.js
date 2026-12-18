@@ -1,7 +1,7 @@
 const enUS = {
   'workforceOverview.title': 'Workforce Overview',
   'workforceOverview.subtitle': 'Identify AI opportunities and prioritize workforce actions.',
-  'workforceOverview.cta.create': 'Add role',
+  'workforceOverview.cta.create': 'Add Role',
   'workforceOverview.metric.roles': 'Roles Analyzed',
   'workforceOverview.metric.rolesTip': 'Analysed roles',
   'workforceOverview.metric.impact': 'Medium+ AI Impact',
