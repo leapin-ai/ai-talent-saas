@@ -39,7 +39,7 @@ const enUS = {
   'workforceOverview.impact.level.medium': 'Medium',
   'workforceOverview.impact.level.high': 'High',
   'workforceOverview.impact.detail.open': 'Role Insights',
-  'workforceOverview.actions.title': 'Priorities',
+  'workforceOverview.actions.title': 'Workforce Action Priorities',
   'workforceOverview.actions.empty': 'No suggested actions yet',
   'workforceOverview.actions.loading': 'Loading…',
   'workforceOverview.actions.subtitle': 'Recommended talent actions by role.',

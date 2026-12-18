@@ -442,6 +442,9 @@ const Position = createWithRemoteLoader({
           keywordFilterLabel: formatMessage({ id: 'position.keywordFilterLabel' }),
           mapFilterValue,
           tableProps: {
+            search: {
+              placeholder: formatMessage({ id: 'position.keywordFilterLabel' })
+            },
             renderCard,
             renderMobile,
             rowClassName: record => (!isMarket && record?.assessmentStatus === 'error' ? style.assessmentErrorRow : undefined),

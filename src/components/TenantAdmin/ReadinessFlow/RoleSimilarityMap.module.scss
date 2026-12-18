@@ -245,9 +245,9 @@ $border: var(--border-color, #e2e8f0);
 
 .row {
   display: grid;
-  // 每行是独立 grid，分数与动作列须定宽，否则按各自文字宽度错位
-  grid-template-columns: minmax(0, 1.2fr) minmax(72px, 1fr) 40px 96px;
-  gap: 12px;
+  // 标题 | 进度条 | 百分比(固定) | 动作(可缩略)；长徽章只在末列 ellipsis，不盖住 %
+  grid-template-columns: minmax(0, 1fr) 96px 3em minmax(0, 8.5em);
+  gap: 10px 12px;
   align-items: center;
   width: 100%;
   padding: 10px 12px;
@@ -258,6 +258,8 @@ $border: var(--border-color, #e2e8f0);
   font: inherit;
   text-align: left;
   color: inherit;
+  box-sizing: border-box;
+  min-width: 0;
 }
 
 .row.isSelected {
@@ -275,6 +277,7 @@ $border: var(--border-color, #e2e8f0);
 }
 
 .bar {
+  width: 100%;
   height: 8px;
   border-radius: 999px;
   background: #e2e8f0;
@@ -288,13 +291,24 @@ $border: var(--border-color, #e2e8f0);
 }
 
 .score {
+  width: 100%;
+  min-width: 0;
   text-align: right;
   font-variant-numeric: tabular-nums;
   color: $muted;
   font-size: 13px;
+  line-height: 1;
+  white-space: nowrap;
+  // 防止末列长徽章溢出盖住百分比
+  position: relative;
+  z-index: 1;
 }
 
 .badge {
+  justify-self: stretch;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
   font-size: 11px;
   font-weight: 650;
   padding: 2px 8px;
@@ -303,7 +317,16 @@ $border: var(--border-color, #e2e8f0);
   background: color-mix(in srgb, #{$primary} 12%, #fff);
   border: 1px solid color-mix(in srgb, #{$primary} 18%, #fff);
   white-space: nowrap;
-  justify-self: end;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: center;
+}
+
+.badgePlaceholder {
+  min-width: 0;
+  width: 100%;
+  height: 0;
+  overflow: hidden;
 }
 
 .badge.isRestructure {
@@ -358,8 +381,8 @@ $border: var(--border-color, #e2e8f0);
 .detailPair {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-start;
-  gap: 6px 8px;
+  align-items: center;
+  gap: 8px;
   margin: 0;
   font-size: 13px;
   font-weight: 600;
@@ -367,29 +390,22 @@ $border: var(--border-color, #e2e8f0);
   color: $heading;
 }
 
-.detailPairRole {
-  display: inline-flex;
-  flex-direction: column;
-  gap: 2px;
+.detailPairName {
   min-width: 0;
-}
-
-.detailPairLabel {
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  color: $muted;
+  overflow-wrap: anywhere;
 }
 
 .detailPairSep {
-  margin: 12px 2px 0;
+  flex-shrink: 0;
+  margin: 0;
   color: $primary;
   font-weight: 500;
+  line-height: 1;
 }
 
 .tasks {
   width: 100%;
+  table-layout: fixed;
   border-collapse: collapse;
 
   th,
@@ -405,15 +421,22 @@ $border: var(--border-color, #e2e8f0);
   th {
     font-size: 10px;
     font-weight: 700;
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
+    letter-spacing: 0.02em;
     color: $muted;
+  }
+
+  th:nth-child(1),
+  td:nth-child(1),
+  th:nth-child(2),
+  td:nth-child(2) {
+    width: calc((100% - 72px) / 2);
   }
 }
 
 .overlapCol {
   width: 72px;
   min-width: 72px;
+  max-width: 72px;
   white-space: nowrap;
 }
 
@@ -551,10 +574,7 @@ $border: var(--border-color, #e2e8f0);
 
   .row {
     padding: 10px 8px;
-  }
-
-  .row {
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) max-content;
     grid-template-areas:
       'title badge'
       'bar score';
@@ -566,13 +586,19 @@ $border: var(--border-color, #e2e8f0);
 
   .bar {
     grid-area: bar;
+    width: 100%;
+    max-width: none;
   }
 
   .score {
     grid-area: score;
+    width: auto;
+    min-width: 2.75em;
   }
 
-  .badge {
+  .badge,
+  .badgePlaceholder {
     grid-area: badge;
+    max-width: 9.5em;
   }
 }
