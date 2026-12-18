@@ -54,6 +54,11 @@ const Layout = createWithRemoteLoader({
     const [Authenticate, Permissions, usePermissionsPass, Language, SetGlobal, usePreset, Image] = remoteModules;
     const { capabilities, apis } = usePreset();
     const { data: talentReviewStatus } = useFetch(Object.assign({}, apis.talentSaas.tenant.talentReview.setting));
+    // 可用租户数 ≤1 时侧栏不展示「切换租户」
+    const { data: availableTenants } = useFetch(
+      apis.tenant?.availableList ? Object.assign({}, apis.tenant.availableList) : { auto: false }
+    );
+    const canSwitchTenant = (availableTenants?.list || []).length > 1;
     // 应用中心版本不含 centerMenus（旧版 components-app-manager）或未启用应用中心时，不请求也不展示子应用菜单
     const subAppMenusApi = capabilities?.appManager ? apis.appManager?.centerMenus : null;
     const logout = () => getOidcClient().logout();
@@ -73,6 +78,7 @@ const Layout = createWithRemoteLoader({
                       subApps={subApps}
                       locale={locale}
                       talentReviewEnabled={!!talentReviewStatus?.configured}
+                      canSwitchTenant={canSwitchTenant}
                       tenant={tenant}
                       tenantUserInfo={tenantUserInfo}
                       logout={logout}
@@ -111,7 +117,7 @@ const stripBasePath = (pathname, baseUrl) => {
   return pathname || '';
 };
 
-const TenantAdminMenu = ({ baseUrl, appManagerEnabled, subApps, locale, talentReviewEnabled, tenant, tenantUserInfo, logout, formatMessage, usePermissionsPass, Language, Image, children }) => {
+const TenantAdminMenu = ({ baseUrl, appManagerEnabled, subApps, locale, talentReviewEnabled, canSwitchTenant, tenant, tenantUserInfo, logout, formatMessage, usePermissionsPass, Language, Image, children }) => {
   const location = useLocation();
   const navigate = useNavigate();
   const allowHome = usePermissionsPass({ request: TENANT_ADMIN_PERMISSIONS.home });
@@ -353,15 +359,17 @@ const TenantAdminMenu = ({ baseUrl, appManagerEnabled, subApps, locale, talentRe
               icon: <UserMenuIcon />
             }
           : null,
-        {
-          group: 'account',
-          groupLabel: t('account'),
-          label: t('switchTenant'),
-          icon: <SwitchTenantMenuIcon />,
-          onClick: () => {
-            window.location.href = withPublicUrl('/login-tenant');
-          }
-        },
+        canSwitchTenant
+          ? {
+              group: 'account',
+              groupLabel: t('account'),
+              label: t('switchTenant'),
+              icon: <SwitchTenantMenuIcon />,
+              onClick: () => {
+                window.location.href = withPublicUrl('/login-tenant');
+              }
+            }
+          : null,
         {
           group: 'account',
           groupLabel: t('account'),
@@ -371,7 +379,7 @@ const TenantAdminMenu = ({ baseUrl, appManagerEnabled, subApps, locale, talentRe
         }
       ].filter(Boolean),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [allowHome, allowMarketPosition, allowMarketEmployee, appManagerEnabled, allowAppCenter, allowCompanySetting, allowOrgSetting, allowUserManagement, locale, logout]
+    [allowHome, allowMarketPosition, allowMarketEmployee, appManagerEnabled, allowAppCenter, allowCompanySetting, allowOrgSetting, allowUserManagement, canSwitchTenant, locale, logout]
   );
 
   const moduleItemsMap = useMemo(
