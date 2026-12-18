@@ -17,7 +17,7 @@ export const overlapBandOf = rate => {
   if (!Number.isFinite(n)) {
     return 'low';
   }
-  const pct = n <= 1 ? n * 100 : n;
+  const pct = n;
   if (pct >= BAND_RANGE.high[0]) {
     return 'high';
   }
@@ -35,7 +35,7 @@ const overlapNumber = rate => {
   if (!Number.isFinite(n)) {
     return null;
   }
-  return n <= 1 ? Math.round(n * 100) : Math.round(n);
+  return Math.round(n);
 };
 
 const KNOWN_ACTIONS = ['merge', 'redesign', 'restructure', 'keep_separate'];

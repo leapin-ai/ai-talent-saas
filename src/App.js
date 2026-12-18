@@ -18,10 +18,56 @@ import './index.scss';
 
 const Protected = ({ children }) => <RemoteLoader module="components-admin:Oidc@OidcAuthenticate">{children}</RemoteLoader>;
 
-/** 远程组件内置的退出（useLogout）会跳到 /account/login，统一转为 OIDC 退出 */
+/**
+ * 远程组件内置退出（useLogout）会跳到 /account/login，通常转为 OIDC logout。
+ * 邀请加入租户：注册完成后会带着 referer/invite 落到本页，应发起 OIDC login 并回跳 join-tenant，
+ * 不能 logout（pathname=/account/login 时会清掉 post-logout returnTo，登录后落到首页 →「暂无可用的租户身份」）。
+ */
 const AccountLoginRedirect = () => {
   useEffect(() => {
-    getOidcClient().logout();
+    const client = getOidcClient();
+    const params = new URLSearchParams(window.location.search);
+    const referer = params.get('referer');
+    const invite = params.get('invite');
+    const scene = params.get('scene');
+    const language = params.get('language');
+
+    const resolveJoinReturnTo = () => {
+      if (referer) {
+        try {
+          const decoded = decodeURIComponent(referer);
+          if (decoded.startsWith('http://') || decoded.startsWith('https://')) {
+            const url = new URL(decoded);
+            return `${url.pathname}${url.search}${url.hash}`;
+          }
+          if (decoded.startsWith('/')) {
+            return decoded;
+          }
+        } catch (e) {
+          // ignore malformed referer
+        }
+      }
+      if (invite || scene === 'join') {
+        const next = new URLSearchParams();
+        if (invite) {
+          next.set('invite', invite);
+        }
+        if (language) {
+          next.set('language', language);
+        }
+        const search = next.toString();
+        return `/join-tenant${search ? `?${search}` : ''}`;
+      }
+      return null;
+    };
+
+    const returnTo = resolveJoinReturnTo();
+    if (returnTo && returnTo.includes('/join-tenant')) {
+      sessionStorage.removeItem('kne-oidc:post-logout-returnTo');
+      client.login({ returnTo });
+      return;
+    }
+    client.logout();
   }, []);
   return null;
 };

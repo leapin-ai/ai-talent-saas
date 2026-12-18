@@ -14,6 +14,7 @@ import { TENANT_ADMIN_PERMISSIONS } from '@components/TenantAdmin/constants';
 import useShareReport from '@components/ShareReport/useShareReport';
 import { FormatMessage as ShareReportMessage } from '@components/ShareReport/withLocale';
 import useTablePaginationSearchParams from '../../commons/useTablePaginationSearchParams';
+import { registerTablePageMessages } from '../../locale/registerRemoteMessages';
 
 const mapFilterValue = (value, getFilterValue, { withTalentAnalysis } = {}) => ({
   filter: Object.assign({}, getFilterValue(value), withTalentAnalysis ? { withTalentAnalysis: true } : {})
@@ -75,6 +76,8 @@ const Employee = createWithRemoteLoader({
 })(
   withLocale(({ remoteModules, baseUrl, apis, onDetail, onPositionDetail, withPeopleReadiness, listMode, children, ...props }) => {
     const [BizUnit, Filter, AddressSelect, usePermissionsPass, Table, useFormModal, usePreset, Avatar] = remoteModules;
+    // 远程 table-page 语言包在 chunk 求值时注册；此处后写覆盖 Action 列 / 批量按钮文案
+    registerTablePageMessages();
     const AddressEnum = AddressSelect.AddressEnum || AddressSelect.Enum;
     const { InputFilterItem, SuperSelectFilterItem } = Filter.fields;
     const singleSelectInterceptor = Filter.filterInterceptors?.singleSelect || Filter.singleSelectInterceptor;

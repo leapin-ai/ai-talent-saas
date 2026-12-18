@@ -79,12 +79,12 @@ const enUS = {
   'employee.unlinkFailed': 'Unlink Failed',
   'employee.viewEmployee': 'View Employee',
   'employee.viewUser': 'View User',
-  'employee.peopleReadiness.alignmentTitle': 'Alignment mix',
-  'employee.peopleReadiness.alignmentTip': 'Assessed people by alignment band. Priority develop 0–59% · Building 60–79% · Aligned 80–100%.',
+  'employee.peopleReadiness.alignmentTitle': 'Readiness Distribution',
+  'employee.peopleReadiness.alignmentTip': 'Assessed people by alignment band. Priority development 0–59% · Developing 60–79% · Aligned 80–100%.',
   'employee.peopleReadiness.alignmentMeta': '{n} assessed',
   'employee.peopleReadiness.alignmentEmpty': 'No assessed people yet',
-  'employee.peopleReadiness.band.priority': 'Priority develop',
-  'employee.peopleReadiness.band.building': 'Building',
+  'employee.peopleReadiness.band.priority': 'Priority development',
+  'employee.peopleReadiness.band.building': 'Developing',
   'employee.peopleReadiness.band.strong': 'Aligned',
   'employee.peopleReadiness.bandRange.priority': '0–59%',
   'employee.peopleReadiness.bandRange.building': '60–79%',
@@ -103,14 +103,14 @@ const enUS = {
   'employee.peopleReadiness.col.profile': 'Profile completion',
   'employee.peopleReadiness.col.profileTip': 'How complete and how solid this person’s answers are across the role.',
   'employee.peopleReadiness.col.progress': 'Progress',
-  'employee.peopleReadiness.col.updatedAt': 'Updated at',
-  'employee.peopleReadiness.listProgress.ready': 'Ready',
+  'employee.peopleReadiness.col.updatedAt': 'Last Updated',
+  'employee.peopleReadiness.listProgress.ready': 'Assessed',
   'employee.peopleReadiness.listProgress.updating': 'Updating',
   'employee.peopleReadiness.listProgress.in_progress': 'In progress',
   'employee.peopleReadiness.listProgress.submitted': 'Submitted',
   'employee.peopleReadiness.listProgress.updated': 'Updated',
   'employee.peopleReadiness.listProgress.not_started': 'Not started',
-  'employee.peopleReadiness.keywordFilter': 'Search name, department or role',
+  'employee.peopleReadiness.keywordFilter': 'Search employees',
   'employee.import.action': 'Excel Import',
   'employee.import.title': 'Bulk Import Employees from Excel',
   'employee.import.confirm': 'Confirm Import',
@@ -131,7 +131,7 @@ const enUS = {
   'employee.import.batchFailed': 'Bulk import failed',
   'employee.import.success': 'Imported {count} employees',
   'employee.import.partialSuccess': '{created} succeeded, {failed} failed. See the error list.',
-  inputPlaceholder: 'Please enter'
+  inputPlaceholder: 'Search employees'
 };
 
 export default enUS;

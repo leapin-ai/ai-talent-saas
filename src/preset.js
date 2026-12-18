@@ -77,7 +77,7 @@ export const globalInit = async () => {
         //url: 'http://localhost:3016',
         //tpl: '{{url}}',
         remote: 'components-admin',
-        defaultVersion: '1.1.176'
+        defaultVersion: '1.1.182'
       },
       'components-thirdparty': {
         ...registry,

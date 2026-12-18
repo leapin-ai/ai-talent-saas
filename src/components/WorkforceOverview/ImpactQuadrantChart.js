@@ -260,8 +260,11 @@ const ImpactQuadrantChart = ({ points, focusedRoleId, onPointClick, onBackground
           <line className={style.axis} x1={PAD.l} y1={plotBottom} x2={plotRight} y2={plotBottom} />
           <line className={style.axis} x1={PAD.l} y1={plotBottom} x2={PAD.l} y2={PAD.t} />
         </g>
-        <text className={style['axis-label']} x={PAD.l + innerW / 2} y={plotBottom + 19} textAnchor="middle">
-          {formatMessage({ id: 'workforceOverview.impact.axisX' })}
+        <text className={style['axis-label']} x={PAD.l} y={plotBottom + 19} textAnchor="start">
+          {formatMessage({ id: 'workforceOverview.impact.axisXLow' })}
+        </text>
+        <text className={style['axis-label']} x={plotRight} y={plotBottom + 19} textAnchor="end">
+          {formatMessage({ id: 'workforceOverview.impact.axisXHigh' })}
         </text>
         <text className={style['axis-label']} transform={`translate(${PAD.l - 14} ${PAD.t + innerH / 2}) rotate(-90)`} textAnchor="middle">
           {formatMessage({ id: 'workforceOverview.impact.axisY' })}

@@ -6,7 +6,7 @@ import { Card, CARD_THEME } from '@kne/system-layout';
 import { MOBILE_BREAKPOINT, useIsMobile } from '@kne/responsive-utils';
 import { useIntl } from '@kne/react-intl';
 import withLocale from '../withLocale';
-import { assignTalentActionBucket, buildTalentActionMixBuckets, displayPersonName, personInitials, TALENT_ACTION_MIX_KEYS } from './talentActionMix';
+import { assignTalentActionBucket, buildTalentActionMixBuckets, displayPersonName, TALENT_ACTION_MIX_KEYS } from './talentActionMix';
 import SkillGapList from './SkillGapList';
 import style from './RoleTalentActions.module.scss';
 import detailStyle from './style.module.scss';
@@ -345,7 +345,7 @@ const RoleTalentActions = withLocale(({ people = [], actionMix = null, baseUrl =
                     <span className={style['mix-avatars']} aria-hidden="true">
                       {shown.map(person => (
                         <span key={person.id || person.name} className={style['mix-avatar']}>
-                          {personInitials(person.name)}
+                          {avatarGlyph(person.name)}
                         </span>
                       ))}
                       {moreCount > 0 ? <span className={`${style['mix-avatar']} ${style['is-more']}`}>+{moreCount}</span> : null}
