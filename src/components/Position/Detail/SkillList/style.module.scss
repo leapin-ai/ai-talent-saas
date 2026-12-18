@@ -545,11 +545,14 @@
 
 .change-cell {
   min-width: 0;
-  padding-right: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
 }
 
 .change-tag {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
   max-width: 100%;
   box-sizing: border-box;
   padding: 2px 8px;
@@ -560,7 +563,6 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  vertical-align: middle;
 }
 
 .preview {

@@ -40,7 +40,7 @@ const zhCN = {
   'workforceOverview.impact.level.medium': '中',
   'workforceOverview.impact.level.high': '高',
   'workforceOverview.impact.detail.open': '岗位洞察',
-  'workforceOverview.actions.title': '优先事项',
+  'workforceOverview.actions.title': '人才行动优先事项',
   'workforceOverview.actions.empty': '暂无建议行动',
   'workforceOverview.actions.loading': '加载中…',
   'workforceOverview.actions.subtitle': '按岗位汇总的建议人才行动。',
