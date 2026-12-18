@@ -57,6 +57,74 @@ const chunk = (list, size = TARGETS_PER_REQUEST) => {
   return out;
 };
 
+/** 无向边两端：按数值（snowflake）比较，与 SQL LEAST/GREATEST 一致 */
+const comparePositionIds = (a, b) => {
+  const left = String(a ?? '');
+  const right = String(b ?? '');
+  try {
+    const ba = BigInt(left);
+    const bb = BigInt(right);
+    if (ba < bb) {
+      return -1;
+    }
+    if (ba > bb) {
+      return 1;
+    }
+    return 0;
+  } catch {
+    if (left < right) {
+      return -1;
+    }
+    if (left > right) {
+      return 1;
+    }
+    return 0;
+  }
+};
+
+/**
+ * 规范无向对：positionIdLow < positionIdHigh。
+ * flipped=true 表示入参 (a,b) 与 (low,high) 方向相反，落库/展示时需翻转 task_pairs。
+ */
+const canonicalizePair = (a, b) => {
+  const left = String(a);
+  const right = String(b);
+  if (comparePositionIds(left, right) <= 0) {
+    return { positionIdLow: left, positionIdHigh: right, flipped: false };
+  }
+  return { positionIdLow: right, positionIdHigh: left, flipped: true };
+};
+
+const swapPairKeys = (pair, srcSnake, tgtSnake, srcCamel, tgtCamel) => {
+  const next = { ...pair };
+  const hasSrcSnake = Object.prototype.hasOwnProperty.call(pair, srcSnake);
+  const hasTgtSnake = Object.prototype.hasOwnProperty.call(pair, tgtSnake);
+  const hasSrcCamel = Object.prototype.hasOwnProperty.call(pair, srcCamel);
+  const hasTgtCamel = Object.prototype.hasOwnProperty.call(pair, tgtCamel);
+  const srcVal = hasSrcSnake ? pair[srcSnake] : hasSrcCamel ? pair[srcCamel] : undefined;
+  const tgtVal = hasTgtSnake ? pair[tgtSnake] : hasTgtCamel ? pair[tgtCamel] : undefined;
+  if (hasSrcSnake || hasSrcCamel || hasTgtSnake || hasTgtCamel) {
+    next[srcSnake] = tgtVal;
+    next[tgtSnake] = srcVal;
+  }
+  delete next[srcCamel];
+  delete next[tgtCamel];
+  return next;
+};
+
+/** 翻转任务对 source↔target（规范化为 snake_case） */
+const flipTaskPairs = pairs =>
+  (Array.isArray(pairs) ? pairs : []).map(pair => {
+    if (!pair || typeof pair !== 'object') {
+      return pair;
+    }
+    let next = { ...pair };
+    next = swapPairKeys(next, 'source_task_id', 'target_task_id', 'sourceTaskId', 'targetTaskId');
+    next = swapPairKeys(next, 'source_task', 'target_task', 'sourceTask', 'targetTask');
+    next = swapPairKeys(next, 'source_activity_id', 'target_activity_id', 'sourceActivityId', 'targetActivityId');
+    return next;
+  });
+
 const buildRoleBody = ({ roleId, role_id: roleIdAlt, roleName, role_name: roleNameAlt, tasks }) => ({
   role_id: String(roleId != null ? roleId : roleIdAlt),
   role_name: String(roleName || roleNameAlt || ''),
@@ -65,7 +133,8 @@ const buildRoleBody = ({ roleId, role_id: roleIdAlt, roleName, role_name: roleNa
 
 /**
  * 组装主请求：source=当前岗，targets=已发布其它岗（首批 ≤50）。
- * @returns {{ skip: true, output } | { skip: false, params, remainingTargets, reverseSources }}
+ * 无向落库后不再需要 reverseSources。
+ * @returns {{ skip: true, output } | { skip: false, params, remainingTargets }}
  */
 const buildPrimaryRequest = ({ language, source, targets }) => {
   const sourceBody = buildRoleBody(source);
@@ -108,8 +177,7 @@ const buildPrimaryRequest = ({ language, source, targets }) => {
       targets: primaryTargets,
       id_mode: idMode
     },
-    remainingTargets,
-    reverseSources: targetBodies
+    remainingTargets
   };
 };
 
@@ -173,6 +241,9 @@ module.exports = {
   mapTasks,
   resolveIdMode,
   chunk,
+  comparePositionIds,
+  canonicalizePair,
+  flipTaskPairs,
   buildRoleBody,
   buildPrimaryRequest,
   buildFollowupParams,

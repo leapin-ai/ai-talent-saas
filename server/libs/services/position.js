@@ -7,6 +7,7 @@ const { deriveAiMixPercents } = require('../utils/role-ai-mix');
 const { climbOrgLeaderEmployees, buildLeaderLookupMaps } = require('../utils/resolve-org-leader-employees');
 const { buildPositionListOrder } = require('../utils/position-list-sort');
 const { isReadinessPublishedQuery, readinessPublishedIdWhere, notListPublishedWhere } = require('../utils/readiness-published-positions');
+const { flipTaskPairs } = require('../utils/role-similarity');
 
 module.exports = fp(async (fastify, options) => {
   const { models, services } = fastify[options.name];
@@ -1239,28 +1240,39 @@ module.exports = fp(async (fastify, options) => {
     };
   };
 
-  /** 岗位相似度边（组织重设计 / Role map）；按源岗列出已落库 edges */
+  /** 岗位相似度无向边（组织重设计 / Role map）；按岗位任一端查出租户内全部关系 */
   const similarityEdges = async (authenticatePayload, { positionId }) => {
     const { tenantId } = authenticatePayload;
     if (!positionId) {
       throw new Error('岗位不能为空');
     }
-    const position = await detail(authenticatePayload, { id: positionId });
+    const id = String(positionId);
+    const position = await detail(authenticatePayload, { id });
     if (!models.positionSimilarityEdge) {
-      return { sourcePositionId: String(positionId), sourceName: position.name || '', edges: [] };
+      return { sourcePositionId: id, sourceName: position.name || '', edges: [] };
     }
     const rows = await models.positionSimilarityEdge.findAll({
       where: {
         tenantId,
-        sourcePositionId: String(positionId),
-        overlapRate: { [Op.gt]: 0 }
+        overlapRate: { [Op.gt]: 0 },
+        [Op.or]: [{ positionIdLow: id }, { positionIdHigh: id }]
       },
       order: [
         ['overlapRate', 'DESC'],
         ['id', 'ASC']
       ]
     });
-    const targetIds = [...new Set(rows.map(row => String(row.targetPositionId)).filter(Boolean))];
+    const targetIds = [
+      ...new Set(
+        rows
+          .map(row => {
+            const low = String(row.positionIdLow);
+            const high = String(row.positionIdHigh);
+            return low === id ? high : high === id ? low : null;
+          })
+          .filter(Boolean)
+      )
+    ];
     const targets = targetIds.length
       ? await models.position.findAll({
           where: { tenantId, id: { [Op.in]: targetIds } },
@@ -1269,18 +1281,30 @@ module.exports = fp(async (fastify, options) => {
       : [];
     const nameById = new Map(targets.map(item => [String(item.id), item.name || '']));
     return {
-      sourcePositionId: String(positionId),
+      sourcePositionId: id,
       sourceName: position.name || '',
-      edges: rows.map(row => ({
-        target_role_id: String(row.targetPositionId),
-        target_role_name: nameById.get(String(row.targetPositionId)) || '',
-        overlap_rate: row.overlapRate,
-        org_move_action: row.orgMoveAction,
-        suggested_org_move: row.suggestedOrgMove || {},
-        task_pairs: Array.isArray(row.taskPairs) ? row.taskPairs : [],
-        facets: row.facets || {},
-        computedAt: row.computedAt
-      }))
+      edges: rows
+        .map(row => {
+          const low = String(row.positionIdLow);
+          const high = String(row.positionIdHigh);
+          const peerId = low === id ? high : high === id ? low : null;
+          if (!peerId) {
+            return null;
+          }
+          const viewingFromHigh = high === id;
+          const rawPairs = Array.isArray(row.taskPairs) ? row.taskPairs : [];
+          return {
+            target_role_id: peerId,
+            target_role_name: nameById.get(peerId) || '',
+            overlap_rate: row.overlapRate,
+            org_move_action: row.orgMoveAction,
+            suggested_org_move: row.suggestedOrgMove || {},
+            task_pairs: viewingFromHigh ? flipTaskPairs(rawPairs) : rawPairs,
+            facets: row.facets || {},
+            computedAt: row.computedAt
+          };
+        })
+        .filter(Boolean)
     };
   };
 

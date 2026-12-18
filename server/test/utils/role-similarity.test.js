@@ -9,6 +9,8 @@ const {
   buildFollowupParams,
   summarizeEdges,
   stageOutputFromResult,
+  canonicalizePair,
+  flipTaskPairs,
   TARGETS_PER_REQUEST
 } = require('../../libs/utils/role-similarity');
 
@@ -46,7 +48,7 @@ test('无已发布目标或无源任务时跳过', () => {
   assert.equal(skippedSource.output.skipReason, 'source_has_no_tasks');
 });
 
-test('主请求截断到 50，余批进 remainingTargets', () => {
+test('主请求截断到 50，余批进 remainingTargets，不再返回 reverseSources', () => {
   const targets = Array.from({ length: TARGETS_PER_REQUEST + 3 }, (_, i) => ({
     roleId: String(i + 2),
     roleName: `R${i}`,
@@ -60,12 +62,12 @@ test('主请求截断到 50，余批进 remainingTargets', () => {
   assert.equal(built.skip, false);
   assert.equal(built.params.targets.length, TARGETS_PER_REQUEST);
   assert.equal(built.remainingTargets.length, 3);
-  assert.equal(built.reverseSources.length, TARGETS_PER_REQUEST + 3);
+  assert.equal(built.reverseSources, undefined);
   assert.equal(built.params.source.role_id, '1');
   assert.equal(built.params.language, 'en-US');
 });
 
-test('buildFollowupParams 反向 1×1', () => {
+test('buildFollowupParams 余批仍可用', () => {
   const params = buildFollowupParams({
     language: 'zh-CN',
     source: { roleId: '2', roleName: 'B', tasks: [{ id: 'tb', title: 'B任务', importanceNow: 3 }] },
@@ -74,6 +76,43 @@ test('buildFollowupParams 反向 1×1', () => {
   assert.equal(params.source.role_id, '2');
   assert.equal(params.targets.length, 1);
   assert.equal(params.targets[0].role_id, '1');
+});
+
+test('canonicalizePair：数值序 low < high，并标记 flipped', () => {
+  assert.deepEqual(canonicalizePair('10', '2'), { positionIdLow: '2', positionIdHigh: '10', flipped: true });
+  assert.deepEqual(canonicalizePair('2', '10'), { positionIdLow: '2', positionIdHigh: '10', flipped: false });
+  assert.deepEqual(canonicalizePair('100', '100'), { positionIdLow: '100', positionIdHigh: '100', flipped: false });
+});
+
+test('flipTaskPairs 互换 source/target（含 camelCase）', () => {
+  const flipped = flipTaskPairs([
+    {
+      source_task_id: 'a',
+      target_task_id: 'b',
+      source_task: '任务A',
+      target_task: '任务B',
+      overlap_rate: 60
+    },
+    {
+      sourceTaskId: 'x',
+      targetTaskId: 'y',
+      sourceTask: 'X',
+      targetTask: 'Y'
+    }
+  ]);
+  assert.deepEqual(flipped[0], {
+    source_task_id: 'b',
+    target_task_id: 'a',
+    source_task: '任务B',
+    target_task: '任务A',
+    overlap_rate: 60
+  });
+  assert.equal(flipped[1].source_task_id, 'y');
+  assert.equal(flipped[1].target_task_id, 'x');
+  assert.equal(flipped[1].source_task, 'Y');
+  assert.equal(flipped[1].target_task, 'X');
+  assert.equal(flipped[1].sourceTaskId, undefined);
+  assert.equal(flipped[1].targetTaskId, undefined);
 });
 
 test('summarizeEdges / stageOutputFromResult', () => {
