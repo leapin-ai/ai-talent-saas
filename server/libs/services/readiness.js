@@ -123,42 +123,6 @@ module.exports = fp(async (fastify, options) => {
     return roles;
   };
 
-  /**
-   * 取消该租户正在执行的相似度任务（主任务 / 余批 / 就绪度 role_similarity）。
-   * 仅在「新开一轮」前调用；同轮余批 kick 时不要调用。
-   */
-  const cancelTenantSimilarityTasks = async tenantId => {
-    if (!tenantId || !fastify.task?.models?.task?.findAll || !fastify.task?.services?.cancel) {
-      return 0;
-    }
-    const tid = String(tenantId);
-    const rows = await fastify.task.models.task.findAll({
-      where: {
-        type: TASK_TYPE,
-        status: { [Op.in]: ['pending', 'running'] }
-      }
-    });
-    let cancelled = 0;
-    for (const task of rows) {
-      const input = task.input && typeof task.input === 'object' ? task.input : {};
-      if (String(input.tenantId || '') !== tid) {
-        continue;
-      }
-      const isSimilarity =
-        task.targetType === 'position-similarity' || input.similarityFollowup === true || input.stage === 'role_similarity';
-      if (!isSimilarity) {
-        continue;
-      }
-      try {
-        await fastify.task.services.cancel({ id: task.id });
-        cancelled += 1;
-      } catch (e) {
-        fastify.log.warn(`cancel tenant similarity task ${task.id} failed: ${e.message}`);
-      }
-    }
-    return cancelled;
-  };
-
   /** 无向边 upsert：同一对岗位只存一行（positionIdLow < positionIdHigh） */
   const upsertSimilarityEdges = async ({ tenantId, sourcePositionId, edges, targetNames = {} }) => {
     if (!models.positionSimilarityEdge || !sourcePositionId) {
@@ -323,14 +287,13 @@ module.exports = fp(async (fastify, options) => {
 
   /**
    * 不依赖就绪度流程：创建 /role/similarity 任务并异步执行。
-   * 新开一轮前取消该租户旧 similarity 任务；回调落库无向边后继续余批。
+   * 回调落库无向边后继续余批。
    */
   const enqueuePositionSimilarity = async ({ tenantId, positionId, language } = {}) => {
     const assembled = await assemblePositionSimilarity({ tenantId, positionId, language });
     if (assembled.skip) {
       return { skipped: true, skipReason: assembled.output?.skipReason || 'skipped' };
     }
-    await cancelTenantSimilarityTasks(tenantId);
     const task = await fastify.task.services.create({
       type: TASK_TYPE,
       targetId: String(positionId),
@@ -641,7 +604,6 @@ module.exports = fp(async (fastify, options) => {
         await advanceAfterSuccess(data, assembled.output);
         return;
       }
-      await cancelTenantSimilarityTasks(run.tenantId);
       await supersede({ runId: run.id, personId, stages: [stage] });
       const data = await createStageData({
         run,

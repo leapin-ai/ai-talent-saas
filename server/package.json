@@ -1,6 +1,6 @@
 {
   "name": "ai-talent-saas",
-  "version": "1.0.61",
+  "version": "1.0.62",
   "description": "",
   "main": "index.js",
   "scripts": {
@@ -47,13 +47,13 @@
     "@kne/fastify-mcp": "^0.1.9",
     "@kne/fastify-message": "^2.1.6",
     "@kne/fastify-namespace": "^1.2.1",
-    "@kne/fastify-oidc": "^0.1.25",
+    "@kne/fastify-oidc": "^0.1.27",
     "@kne/fastify-response-data-format": "^1.0.0",
     "@kne/fastify-sequelize": "^4.0.5",
     "@kne/fastify-shorten": "^1.0.17",
     "@kne/fastify-signature": "^1.0.6",
     "@kne/fastify-task": "^3.0.7",
-    "@kne/fastify-tenant": "^1.0.7",
+    "@kne/fastify-tenant": "^1.0.9",
     "@kne/fastify-webhook": "^1.1.5",
     "fastify": "^5.12.5",
     "fastify-cron": "^1.4.0",
