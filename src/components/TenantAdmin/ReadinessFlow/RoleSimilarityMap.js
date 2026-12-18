@@ -314,40 +314,42 @@ const RoleSimilarityMap = ({ sourceName, edges = [], tr }) => {
               </p>
             </header>
 
-            <table className={style.tasks}>
-              <thead>
-                <tr>
-                  <th>{tr('similarityColSource')}</th>
-                  <th>{tr('similarityColTarget')}</th>
-                  <th className={style.overlapCol}>
-                    {tr('similarityColOverlap')}
-                    <HintMark title={tr('similarityColOverlapTip')} />
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {pairs.length ? (
-                  pairs.map((pair, index) => {
-                    const level = pairLevelOf(pair.overlap_rate ?? pair.overlapRate);
-                    return (
-                      <tr key={`${pair.source_task_id || index}-${pair.target_task_id || index}`}>
-                        <td>{pair.source_task || pair.sourceTask || pair.source_task_id || '—'}</td>
-                        <td>{pair.target_task || pair.targetTask || pair.target_task_id || '—'}</td>
-                        <td className={style.overlapCol}>
-                          <span className={classnames(style.level, style[`is-${level}`])}>{tr(`similarityBand.${level}`)}</span>
-                        </td>
-                      </tr>
-                    );
-                  })
-                ) : (
+            <div className={style.tasksScroll}>
+              <table className={style.tasks}>
+                <thead>
                   <tr>
-                    <td colSpan={3} className={style.tableEmpty}>
-                      {tr('similarityNoPairs')}
-                    </td>
+                    <th>{tr('similarityColSource')}</th>
+                    <th>{tr('similarityColTarget')}</th>
+                    <th className={style.overlapCol}>
+                      {tr('similarityColOverlap')}
+                      <HintMark title={tr('similarityColOverlapTip')} />
+                    </th>
                   </tr>
-                )}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {pairs.length ? (
+                    pairs.map((pair, index) => {
+                      const level = pairLevelOf(pair.overlap_rate ?? pair.overlapRate);
+                      return (
+                        <tr key={`${pair.source_task_id || index}-${pair.target_task_id || index}`}>
+                          <td>{pair.source_task || pair.sourceTask || pair.source_task_id || '—'}</td>
+                          <td>{pair.target_task || pair.targetTask || pair.target_task_id || '—'}</td>
+                          <td className={style.overlapCol}>
+                            <span className={classnames(style.level, style[`is-${level}`])}>{tr(`similarityBand.${level}`)}</span>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  ) : (
+                    <tr>
+                      <td colSpan={3} className={style.tableEmpty}>
+                        {tr('similarityNoPairs')}
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
 
             <div className={style.suggested}>
               <p className={style.suggestedKicker}>
