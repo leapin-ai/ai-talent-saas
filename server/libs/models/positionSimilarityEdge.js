@@ -1,11 +1,11 @@
 module.exports = ({ DataTypes, definePrimaryType, options }) => {
   return {
     model: {
-      sourcePositionId: definePrimaryType('sourcePositionId', {
-        comment: '源岗位 ID（similarity source.role_id）'
+      positionIdLow: definePrimaryType('positionIdLow', {
+        comment: '无向边一端（字典序较小的岗位 ID）'
       }),
-      targetPositionId: definePrimaryType('targetPositionId', {
-        comment: '目标岗位 ID（similarity target.role_id）'
+      positionIdHigh: definePrimaryType('positionIdHigh', {
+        comment: '无向边另一端（字典序较大的岗位 ID）'
       }),
       overlapRate: {
         type: DataTypes.INTEGER,
@@ -27,7 +27,7 @@ module.exports = ({ DataTypes, definePrimaryType, options }) => {
         type: DataTypes.JSONB,
         allowNull: false,
         defaultValue: [],
-        comment: '任务对列表'
+        comment: '任务对列表（source_* 对应 positionIdLow，target_* 对应 positionIdHigh）'
       },
       facets: {
         type: DataTypes.JSONB,
@@ -43,36 +43,36 @@ module.exports = ({ DataTypes, definePrimaryType, options }) => {
     },
     associate: ({ positionSimilarityEdge, position }) => {
       positionSimilarityEdge.belongsTo(position, {
-        foreignKey: 'sourcePositionId',
-        as: 'sourcePosition',
+        foreignKey: 'positionIdLow',
+        as: 'positionLow',
         allowNull: false,
         onDelete: 'CASCADE'
       });
       positionSimilarityEdge.belongsTo(position, {
-        foreignKey: 'targetPositionId',
-        as: 'targetPosition',
+        foreignKey: 'positionIdHigh',
+        as: 'positionHigh',
         allowNull: false,
         onDelete: 'CASCADE'
       });
       positionSimilarityEdge.belongsTo(options.getTenantModels().tenant, { allowNull: false });
     },
     options: {
-      comment: '岗位相似度边（Readiness /role/similarity 落库）',
+      comment: '岗位相似度无向边（租户内 A-B = B-A，只存一份）',
       indexes: [
         {
           name: 't_position_similarity_edge_unique',
-          fields: ['tenant_id', 'source_position_id', 'target_position_id'],
+          fields: ['tenant_id', 'position_id_low', 'position_id_high'],
           unique: true,
           where: { deleted_at: null }
         },
         {
-          name: 't_position_similarity_edge_source',
-          fields: ['tenant_id', 'source_position_id'],
+          name: 't_position_similarity_edge_low',
+          fields: ['tenant_id', 'position_id_low'],
           where: { deleted_at: null }
         },
         {
-          name: 't_position_similarity_edge_target',
-          fields: ['tenant_id', 'target_position_id'],
+          name: 't_position_similarity_edge_high',
+          fields: ['tenant_id', 'position_id_high'],
           where: { deleted_at: null }
         }
       ]
