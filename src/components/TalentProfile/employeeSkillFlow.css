@@ -25,26 +25,11 @@
 .ep-skill-flow-body .ep-skill-flow-canvas.pd-skill-flow-canvas {
   flex: 999 1 520px;
   min-width: min(100%, 360px);
-  max-height: min(560px, calc(100vh - 280px));
   min-height: 320px;
   display: block;
-  /* 默认不建滚动容器，否则内容未溢出时滚轮仍被吞、页面无法滚动 */
-  overflow-x: hidden;
-  overflow-y: hidden;
-  overscroll-behavior: auto;
-  scrollbar-width: none;
+  /* 不设 max-height / 内滚，高度随内容；页面滚动交给外层 */
+  overflow: visible;
   box-sizing: border-box;
-}
-
-.ep-skill-flow-body .ep-skill-flow-canvas.pd-skill-flow-canvas.is-scrollable {
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-
-.ep-skill-flow-body .ep-skill-flow-canvas.pd-skill-flow-canvas::-webkit-scrollbar {
-  display: none;
-  width: 0;
-  height: 0;
 }
 
 .ep-skill-flow-body .pd-skill-flow-canvas-inner {

@@ -172,25 +172,14 @@ const EmployeeSkillFlowCard = ({ gaps, extra = null }) => {
         setGapCaretTop(22);
       }
     };
-    const syncCanvasScrollable = () => {
-      // overflow:hidden 时 scrollHeight 仍反映内容高度；仅内容超出 max-height 才启用内滚
-      const needsScroll = canvas.scrollHeight > canvas.clientHeight + 1;
-      canvas.classList.toggle('is-scrollable', needsScroll);
-    };
     measure();
-    syncCanvasScrollable();
-    canvas.addEventListener('scroll', measure, { passive: true });
-    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => {
-      measure();
-      syncCanvasScrollable();
-    }) : null;
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
     ro?.observe(canvas);
     ro?.observe(inner);
     if (gapRef.current) {
       ro?.observe(gapRef.current);
     }
     return () => {
-      canvas.removeEventListener('scroll', measure);
       ro?.disconnect();
       canvas.classList.remove('is-scrollable');
     };
