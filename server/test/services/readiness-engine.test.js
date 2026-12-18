@@ -150,7 +150,8 @@ const RESULTS = {
   },
   '/person/assess/update': { result: { profile_completion_pct: 90 } },
   '/person/claims': { result: { internal: [{ claim: 'c1' }] } },
-  '/person/report': { result: { report: 'p' } }
+  '/person/report': { result: { report: 'p' } },
+  '/role/similarity': { result: { language: 'zh-CN', source_role_id: null, edges: [] } }
 };
 
 const createHarness = async ({ failPaths = [], responseByPath = {} } = {}) => {
@@ -198,7 +199,7 @@ const createHarness = async ({ failPaths = [], responseByPath = {} } = {}) => {
   const modelOptions = {
     getTenantModels: () => ({ tenant: models.tenant })
   };
-  const defs = ['readinessRun', 'readinessRunPerson', 'readinessStageData', 'readinessInvite', 'readinessSendBatch'].map(name => {
+  const defs = ['readinessRun', 'readinessRunPerson', 'readinessStageData', 'readinessInvite', 'readinessSendBatch', 'positionSimilarityEdge', 'positionTask'].map(name => {
     const def = require(`../../libs/models/${name}`)({ DataTypes: Types, definePrimaryType: (field, opts) => Object.assign({ type: DataTypes.BIGINT }, opts), options: modelOptions });
     models[name] = sequelize.define(name, def.model, Object.assign({ underscored: true, paranoid: true }, def.options));
     return { name, def };
@@ -459,7 +460,13 @@ const createHarness = async ({ failPaths = [], responseByPath = {} } = {}) => {
       await work;
       inflight.delete(work);
     },
-    cancel: async ({ id }) => cancelled.push(String(id)),
+    cancel: async ({ id }) => {
+      cancelled.push(String(id));
+      const task = tasks.get(String(id));
+      if (task) {
+        task.status = 'canceled';
+      }
+    },
     detail: async ({ id }) => {
       const task = tasks.get(String(id));
       return { id: task.id, status: task.status, options: { logs: task.logs } };
@@ -468,7 +475,29 @@ const createHarness = async ({ failPaths = [], responseByPath = {} } = {}) => {
   fastify.decorate('task', {
     services: taskServices,
     models: {
-      task: { findOne: async ({ where }) => [...tasks.values()].find(item => item.type === where.type && item.targetType === where.targetType && item.targetId === where.targetId && ['pending', 'running'].includes(item.status)) || null }
+      task: {
+        findOne: async ({ where }) =>
+          [...tasks.values()].find(
+            item =>
+              item.type === where.type &&
+              item.targetType === where.targetType &&
+              item.targetId === where.targetId &&
+              ['pending', 'running'].includes(item.status)
+          ) || null,
+        findAll: async ({ where } = {}) => {
+          const statusFilter = where?.status && typeof where.status === 'object' ? Object.values(where.status)[0] : null;
+          const allowedStatuses = Array.isArray(statusFilter) ? statusFilter : ['pending', 'running'];
+          return [...tasks.values()].filter(item => {
+            if (where?.type && item.type !== where.type) {
+              return false;
+            }
+            if (where?.targetType && item.targetType !== where.targetType) {
+              return false;
+            }
+            return allowedStatuses.includes(item.status);
+          });
+        }
+      }
     }
   });
   await fastify.register(fp(readinessService), { name: 'project' });
@@ -2255,6 +2284,87 @@ test('确认邮件：非确认阶段不能发；链接无效/问卷已更新被�
     await assert.rejects(() => h.confirmService().publicConfirm({ code, deadline: h.deadline, key: beforeOutdated.items[0].key }), /问卷已更新/);
     assert.equal((await h.reload(id)).stage, 'manager_confirm');
   } finally {
+    await h.close();
+  }
+});
+
+test('enqueuePositionSimilarity：落库无向边可双向查', async () => {
+  const h = await createHarness();
+  try {
+    await h.models.positionTask.create({
+      tenantId: 1,
+      positionId: h.position.id,
+      activityGroup: 'A01',
+      sortOrder: 0,
+      title: '源任务',
+      importanceNow: 3,
+      importanceFuture: 3
+    });
+    const other = await h.models.position.create({
+      name: '后端工程师',
+      description: '后端',
+      requirement: '3 年',
+      language: 'zh-CN',
+      tenantId: 1,
+      status: 'published'
+    });
+    await h.models.positionTask.create({
+      tenantId: 1,
+      positionId: other.id,
+      activityGroup: 'A01',
+      sortOrder: 0,
+      title: '目标任务',
+      importanceNow: 3,
+      importanceFuture: 3
+    });
+
+    RESULTS['/role/similarity'] = {
+      result: {
+        language: 'zh-CN',
+        source_role_id: String(h.position.id),
+        edges: [
+          {
+            target_role_id: String(other.id),
+            overlap_rate: 66,
+            org_move_action: 'redesign',
+            task_pairs: [{ source_task_id: 's1', target_task_id: 't1', overlap_rate: 70 }],
+            suggested_org_move: { summary: '评估合并' }
+          }
+        ]
+      }
+    };
+
+    const enqueued = await h.readiness.enqueuePositionSimilarity({
+      tenantId: 1,
+      positionId: String(h.position.id),
+      language: 'zh-CN'
+    });
+    assert.equal(enqueued.skipped, false);
+    assert.ok(enqueued.taskId);
+
+    await h.settle();
+    assert.ok(h.received.some(item => item.path === '/role/similarity'));
+
+    const edges = await h.models.positionSimilarityEdge.findAll({ where: { tenantId: 1 } });
+    assert.equal(edges.length, 1);
+    const row = edges[0];
+    const low = String(row.positionIdLow);
+    const high = String(row.positionIdHigh);
+    assert.ok(low !== high);
+    assert.ok([String(h.position.id), String(other.id)].includes(low));
+    assert.ok([String(h.position.id), String(other.id)].includes(high));
+    const { Op } = require('sequelize');
+    assert.equal(
+      await h.models.positionSimilarityEdge.count({
+        where: {
+          tenantId: 1,
+          [Op.or]: [{ positionIdLow: String(h.position.id) }, { positionIdHigh: String(h.position.id) }]
+        }
+      }),
+      1
+    );
+  } finally {
+    RESULTS['/role/similarity'] = { result: { language: 'zh-CN', source_role_id: null, edges: [] } };
     await h.close();
   }
 });

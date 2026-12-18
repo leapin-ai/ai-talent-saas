@@ -23,7 +23,15 @@ const {
 const { summarizeStageOutput } = require('../utils/readiness-summary');
 const { normalizeDeadline, digitalsOf, buildQuestionnaireSchema, countSchemaFields, isFormCreatorSchema } = require('../utils/readiness-publish');
 const { buildPersonAnalysis, buildRolePreview, buildPositionOutlook } = require('../utils/readiness-report-map');
-const { buildPrimaryRequest, buildFollowupParams, stageOutputFromResult, summarizeEdges, chunk: chunkTargets } = require('../utils/role-similarity');
+const {
+  buildPrimaryRequest,
+  buildFollowupParams,
+  stageOutputFromResult,
+  summarizeEdges,
+  chunk: chunkTargets,
+  canonicalizePair,
+  flipTaskPairs
+} = require('../utils/role-similarity');
 
 const TASK_TYPE = 'Readiness';
 
@@ -115,33 +123,45 @@ module.exports = fp(async (fastify, options) => {
     return roles;
   };
 
+  /** 无向边 upsert：同一对岗位只存一行（positionIdLow < positionIdHigh） */
   const upsertSimilarityEdges = async ({ tenantId, sourcePositionId, edges, targetNames = {} }) => {
     if (!models.positionSimilarityEdge || !sourcePositionId) {
       return [];
     }
     const now = new Date();
     const saved = [];
+    const seen = new Set();
     for (const edge of edges || []) {
       const targetPositionId = edge.targetRoleId || edge.target_role_id;
-      if (!targetPositionId) {
+      if (!targetPositionId || String(targetPositionId) === String(sourcePositionId)) {
         continue;
+      }
+      const { positionIdLow, positionIdHigh, flipped } = canonicalizePair(sourcePositionId, targetPositionId);
+      const pairKey = `${positionIdLow}:${positionIdHigh}`;
+      if (seen.has(pairKey)) {
+        continue;
+      }
+      seen.add(pairKey);
+      let taskPairs = edge.taskPairs || edge.task_pairs || [];
+      if (flipped) {
+        taskPairs = flipTaskPairs(taskPairs);
       }
       const payload = {
         tenantId,
-        sourcePositionId: String(sourcePositionId),
-        targetPositionId: String(targetPositionId),
+        positionIdLow,
+        positionIdHigh,
         overlapRate: edge.overlapRate != null ? edge.overlapRate : edge.overlap_rate != null ? Math.round(Number(edge.overlap_rate)) : null,
         orgMoveAction: edge.orgMoveAction || edge.org_move_action || null,
         suggestedOrgMove: edge.suggestedOrgMove || edge.suggested_org_move || {},
-        taskPairs: edge.taskPairs || edge.task_pairs || [],
+        taskPairs,
         facets: edge.facets || {},
         computedAt: now
       };
       const existing = await models.positionSimilarityEdge.findOne({
         where: {
           tenantId,
-          sourcePositionId: payload.sourcePositionId,
-          targetPositionId: payload.targetPositionId
+          positionIdLow,
+          positionIdHigh
         }
       });
       if (existing) {
@@ -150,8 +170,9 @@ module.exports = fp(async (fastify, options) => {
       } else {
         saved.push(await models.positionSimilarityEdge.create(payload));
       }
-      if (!targetNames[payload.targetPositionId] && edge.targetRoleName) {
-        targetNames[payload.targetPositionId] = edge.targetRoleName;
+      const peerId = String(targetPositionId);
+      if (!targetNames[peerId] && edge.targetRoleName) {
+        targetNames[peerId] = edge.targetRoleName;
       }
     }
     return saved;
@@ -177,29 +198,19 @@ module.exports = fp(async (fastify, options) => {
     kick(task);
   };
 
-  /** 主阶段成功后：落库 + 余批与反向 1×1 异步跟进 */
+  /** 主阶段成功后：落库无向边 + 余批异步跟进（不再反向） */
   const persistAndEnqueueSimilarity = async ({ tenantId, result, followupMeta }) => {
     const summary = summarizeEdges(result);
     await upsertSimilarityEdges({ tenantId, sourcePositionId: summary.sourceRoleId, edges: summary.edges });
     const meta = followupMeta && typeof followupMeta === 'object' ? followupMeta : {};
     const current = meta.currentRole;
     const remainingTargets = Array.isArray(meta.remainingTargets) ? meta.remainingTargets : [];
-    const reverseSources = Array.isArray(meta.reverseSources) ? meta.reverseSources : [];
     if (current?.tasks?.length && remainingTargets.length) {
       for (const batch of chunkTargets(remainingTargets)) {
         await kickSimilarityFollowup({
           tenantId,
           params: buildFollowupParams({ language: meta.language || result?.language, source: current, targets: batch }),
           label: `Role similarity batch：${current.roleName || current.roleId}`
-        });
-      }
-    }
-    if (current?.tasks?.length) {
-      for (const other of reverseSources) {
-        await kickSimilarityFollowup({
-          tenantId,
-          params: buildFollowupParams({ language: meta.language || result?.language, source: other, targets: [current] }),
-          label: `Role similarity reverse：${other.roleName || other.roleId}→${current.roleName || current.roleId}`
         });
       }
     }
@@ -261,7 +272,6 @@ module.exports = fp(async (fastify, options) => {
         language: lang,
         currentRole,
         remainingTargets: built.remainingTargets,
-        reverseSources: built.reverseSources,
         targetNames
       }
     };
@@ -277,7 +287,7 @@ module.exports = fp(async (fastify, options) => {
 
   /**
    * 不依赖就绪度流程：创建 /role/similarity 任务并异步执行。
-   * 回调走 similarityFollowup，落库后继续余批与反向对比。
+   * 回调落库无向边后继续余批。
    */
   const enqueuePositionSimilarity = async ({ tenantId, positionId, language } = {}) => {
     const assembled = await assemblePositionSimilarity({ tenantId, positionId, language });

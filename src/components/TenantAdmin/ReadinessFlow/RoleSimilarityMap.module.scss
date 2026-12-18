@@ -88,36 +88,6 @@ $border: var(--border-color, #e2e8f0);
   border-color: color-mix(in srgb, #{$primary} 36%, #{$border});
 }
 
-// 雷达扫描：与外环同大的扇形渐变匀速旋转，压在环之上、连线与节点之下
-.sweep {
-  position: absolute;
-  left: 50%;
-  border-radius: 50%;
-  background: conic-gradient(
-    from 0deg,
-    transparent 0deg,
-    transparent 290deg,
-    color-mix(in srgb, #{$primary} 4%, transparent) 310deg,
-    color-mix(in srgb, #{$primary} 22%, transparent) 358deg,
-    color-mix(in srgb, #{$primary} 55%, transparent) 360deg
-  );
-  transform: translate(-50%, -50%) rotate(0deg);
-  animation: sweep 4.8s linear infinite;
-  pointer-events: none;
-}
-
-@keyframes sweep {
-  to {
-    transform: translate(-50%, -50%) rotate(360deg);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .sweep {
-    display: none;
-  }
-}
-
 .band {
   position: absolute;
   font-size: 10.5px;
@@ -386,6 +356,10 @@ $border: var(--border-color, #e2e8f0);
 }
 
 .detailPair {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 6px 8px;
   margin: 0;
   font-size: 13px;
   font-weight: 600;
@@ -393,8 +367,23 @@ $border: var(--border-color, #e2e8f0);
   color: $heading;
 }
 
+.detailPairRole {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.detailPairLabel {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: $muted;
+}
+
 .detailPairSep {
-  margin: 0 6px;
+  margin: 12px 2px 0;
   color: $primary;
   font-weight: 500;
 }

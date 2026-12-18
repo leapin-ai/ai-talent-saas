@@ -37,5 +37,26 @@ Object.keys(buttonGroupMessages).forEach(locale => {
  * 不能在应用启动时执行，否则会被远程包的默认文案覆盖回去。
  */
 export const registerTablePageMessages = () => {
-  localeLoader('en-US', { BatchOperations: 'Action' }, 'table-page');
+  localeLoader(
+    'en-US',
+    {
+      BatchOperations: 'Batch Actions',
+      Actions: 'Actions',
+      Action: 'Actions',
+      actions: 'Actions',
+      action: 'Actions'
+    },
+    'table-page'
+  );
+  localeLoader(
+    'zh-CN',
+    {
+      BatchOperations: '批量操作',
+      Actions: '操作',
+      Action: '操作',
+      actions: '操作',
+      action: '操作'
+    },
+    'table-page'
+  );
 };
