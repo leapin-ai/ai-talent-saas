@@ -307,6 +307,9 @@ const Employee = createWithRemoteLoader({
             keywordFilterLabel: withPeopleReadiness ? formatMessage({ id: 'employee.peopleReadiness.keywordFilter' }) : '员工关键字',
             mapFilterValue: (value, getFilterValue) => mapFilterValue(value, getFilterValue, { withTalentAnalysis: !!withPeopleReadiness }),
             tableProps: {
+              search: {
+                placeholder: withPeopleReadiness ? formatMessage({ id: 'employee.peopleReadiness.keywordFilter' }) : '员工关键字'
+              },
               pagination: {
                 searchParams: paginationSearchParams.searchParams,
                 setSearchParams: paginationSearchParams.setSearchParams

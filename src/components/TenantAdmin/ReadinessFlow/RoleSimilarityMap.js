@@ -280,7 +280,9 @@ const RoleSimilarityMap = ({ sourceName, edges = [], tr }) => {
                     >
                       {actionLabelOf(tr, move)}
                     </span>
-                  ) : null}
+                  ) : (
+                    <span className={style.badgePlaceholder} aria-hidden="true" />
+                  )}
                 </button>
               </li>
             );
@@ -302,9 +304,13 @@ const RoleSimilarityMap = ({ sourceName, edges = [], tr }) => {
                 </p>
               </div>
               <p className={style.detailPair}>
-                {sourceName || tr('unknown')}
-                <span className={style.detailPairSep}>↔</span>
-                {selected.target_role_name || selected.targetRoleName || selected.target_role_id || tr('unknown')}
+                <span className={style.detailPairName}>{sourceName || tr('unknown')}</span>
+                <span className={style.detailPairSep} aria-hidden>
+                  ↔
+                </span>
+                <span className={style.detailPairName}>
+                  {selected.target_role_name || selected.targetRoleName || selected.target_role_id || tr('unknown')}
+                </span>
               </p>
             </header>
 

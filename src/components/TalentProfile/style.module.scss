@@ -1351,7 +1351,8 @@
     letter-spacing: normal !important;
   }
 
-  :global([data-slot='content']) {
+  /* 比 section 主题注入的 [data-slot=content]{padding:0!important} 更高优先级 */
+  &[data-card-theme] :global([data-slot='content']) {
     display: block !important;
     gap: 0 !important;
     padding: 16px 24px 24px !important;
@@ -2414,7 +2415,7 @@
       padding-bottom: 8px !important;
     }
 
-    :global([data-slot='content']) {
+    &[data-card-theme] :global([data-slot='content']) {
       padding-top: 8px !important;
     }
   }
