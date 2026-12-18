@@ -67,9 +67,9 @@ module.exports = fp(async (fastify, options) => {
         body: {
           type: 'object',
           properties: {
-            token: { type: 'string' }
+            invite: { type: 'string', description: '邀请短码' }
           },
-          required: ['token']
+          required: ['invite']
         }
       }
     },

@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useIntl } from '@kne/react-intl';
 import { Card, CARD_THEME } from '@kne/system-layout';
+import { NOT_IN_ROLE_ID } from './skillChangeFlow';
 import './roleSkillFlow.css';
 
 const READINESS_BANDS = ['not_yet', 'emerging', 'developing', 'ready'];
@@ -221,14 +222,22 @@ const RoleSkillFlowCard = ({ flow, onOpenTalent }) => {
                   <span className={`pd-skill-flow-chip is-${selected.kind}`}>{t(`kind.${selected.kind}`)}</span>
                   {categoryLabel ? <span className="pd-skill-flow-chip">{categoryLabel}</span> : null}
                 </div>
-                <div className="pd-skill-flow-block">
-                  <h4>{t('sourcedFrom')}</h4>
-                  <ul className="pd-skill-flow-grows">
-                    {(selected.growsFromIds || []).map(id => (
-                      <li key={id}>{todayById.get(id)?.name || id}</li>
-                    ))}
-                  </ul>
-                </div>
+                {(() => {
+                  const sourcedIds = (selected.growsFromIds || []).filter(id => id !== NOT_IN_ROLE_ID);
+                  if (!sourcedIds.length) {
+                    return null;
+                  }
+                  return (
+                    <div className="pd-skill-flow-block">
+                      <h4>{t('sourcedFrom')}</h4>
+                      <ul className="pd-skill-flow-grows">
+                        {sourcedIds.map(id => (
+                          <li key={id}>{todayById.get(id)?.name || id}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  );
+                })()}
                 <div className="pd-skill-flow-block">
                   <div className="pd-skill-flow-block-head">
                     <h4>{t('teamReadiness')}</h4>

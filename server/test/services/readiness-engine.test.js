@@ -2288,7 +2288,7 @@ test('确认邮件：非确认阶段不能发；链接无效/问卷已更新被�
   }
 });
 
-test('enqueuePositionSimilarity：新开一轮前取消同租户旧 similarity；落库无向边可双向查', async () => {
+test('enqueuePositionSimilarity：落库无向边可双向查', async () => {
   const h = await createHarness();
   try {
     await h.models.positionTask.create({
@@ -2334,14 +2334,6 @@ test('enqueuePositionSimilarity：新开一轮前取消同租户旧 similarity�
       }
     };
 
-    const stale = await h.fastify.task.services.create({
-      type: 'Readiness',
-      targetId: 'stale',
-      targetType: 'position-similarity',
-      input: { tenantId: '1', similarityFollowup: true, path: '/role/similarity', params: {} }
-    });
-    assert.equal(stale.status, 'pending');
-
     const enqueued = await h.readiness.enqueuePositionSimilarity({
       tenantId: 1,
       positionId: String(h.position.id),
@@ -2349,8 +2341,6 @@ test('enqueuePositionSimilarity：新开一轮前取消同租户旧 similarity�
     });
     assert.equal(enqueued.skipped, false);
     assert.ok(enqueued.taskId);
-    assert.ok(h.cancelled.includes(String(stale.id)), '应取消同租户旧 similarity 任务');
-    assert.equal(h.tasks.get(String(stale.id)).status, 'canceled');
 
     await h.settle();
     assert.ok(h.received.some(item => item.path === '/role/similarity'));

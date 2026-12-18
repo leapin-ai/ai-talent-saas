@@ -53,6 +53,8 @@ const createServer = () => {
 
         ORIGIN: { type: 'string', default: '' },
         OIDC_KEY_SECRET: { type: 'string' },
+        // 应用级 MFA：off 关闭 / admin 超管接口时校验 / all 登录后全员校验（须显式传入 oidc，勿只靠 process.env）
+        OIDC_APP_MFA: { type: 'string', default: 'off' },
         TASK_CRON: { type: 'string', default: '' },
         OSS_REGION: { type: 'string' },
         OSS_BUCKET: { type: 'string' },
@@ -454,7 +456,8 @@ const createServer = () => {
         selfClient: { clientName: 'LeapIn Talent SaaS' },
         dbTableNamePrefix: tablePrefix || 't_',
         origin: fastify.config.ORIGIN,
-        keyEncryptionSecret: fastify.config.OIDC_KEY_SECRET
+        keyEncryptionSecret: fastify.config.OIDC_KEY_SECRET,
+        appMfa: { audience: fastify.config.OIDC_APP_MFA || 'off' }
       });
 
       fastify.register(require('@kne/fastify-aws'), {

@@ -17,6 +17,7 @@ import useShareReport from '@components/ShareReport/useShareReport';
 import { FormatMessage as ShareReportMessage } from '@components/ShareReport/withLocale';
 import useTablePaginationSearchParams from '../../commons/useTablePaginationSearchParams';
 import openMarketPositionForm from './openMarketPositionForm';
+import { registerTablePageMessages } from '../../locale/registerRemoteMessages';
 import style from './style.module.scss';
 
 /** SuperSelect 筛选项认 {value,label}；组织接口多为 {id,name} */
@@ -49,6 +50,8 @@ const Position = createWithRemoteLoader({
 })(
   withLocale(({ remoteModules, apis, baseUrl = '', onDetail, onCreate, onEdit, withInsightBanner, listMode, children, ...props }) => {
     const [BizUnit, usePreset, Filter, usePermissionsPass, Table, useFormModal] = remoteModules;
+    // 远程 table-page 语言包在 chunk 求值时注册；此处后写覆盖 Action 列 / 批量按钮文案
+    registerTablePageMessages();
     const { SuperSelectFilterItem } = Filter.fields;
     const singleSelectInterceptor = Filter.filterInterceptors?.singleSelect || Filter.singleSelectInterceptor;
     const { formatMessage } = useIntl();

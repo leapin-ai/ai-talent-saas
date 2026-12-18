@@ -79,12 +79,12 @@ const zhCN = {
   'employee.unlinkFailed': '取消关联失败',
   'employee.viewEmployee': '查看员工档案',
   'employee.viewUser': '查看用户',
-  'employee.peopleReadiness.alignmentTitle': '对齐构成',
-  'employee.peopleReadiness.alignmentTip': '已评估人员按对齐档分布。优先发展 0–59% · 建设中 60–79% · 已对齐 80–100%。',
+  'employee.peopleReadiness.alignmentTitle': '就绪度分布',
+  'employee.peopleReadiness.alignmentTip': '已评估人员按对齐档分布。优先发展 0–59% · 发展中 60–79% · 已对齐 80–100%。',
   'employee.peopleReadiness.alignmentMeta': '{n} 人已评估',
   'employee.peopleReadiness.alignmentEmpty': '暂无已评估人员',
   'employee.peopleReadiness.band.priority': '优先发展',
-  'employee.peopleReadiness.band.building': '建设中',
+  'employee.peopleReadiness.band.building': '发展中',
   'employee.peopleReadiness.band.strong': '已对齐',
   'employee.peopleReadiness.bandRange.priority': '0–59%',
   'employee.peopleReadiness.bandRange.building': '60–79%',
@@ -103,14 +103,14 @@ const zhCN = {
   'employee.peopleReadiness.col.profile': '档案完成度',
   'employee.peopleReadiness.col.profileTip': '这个人在该岗位上的回答有多完整、有多扎实。',
   'employee.peopleReadiness.col.progress': '进度',
-  'employee.peopleReadiness.col.updatedAt': '更新时间',
-  'employee.peopleReadiness.listProgress.ready': '已就绪',
+  'employee.peopleReadiness.col.updatedAt': '最近更新',
+  'employee.peopleReadiness.listProgress.ready': '已评估',
   'employee.peopleReadiness.listProgress.updating': '更新中',
   'employee.peopleReadiness.listProgress.in_progress': '进行中',
   'employee.peopleReadiness.listProgress.submitted': '已提交',
   'employee.peopleReadiness.listProgress.updated': '已更新',
   'employee.peopleReadiness.listProgress.not_started': '未开始',
-  'employee.peopleReadiness.keywordFilter': '搜索姓名、部门或岗位',
+  'employee.peopleReadiness.keywordFilter': '搜索员工',
   'employee.import.action': 'Excel 导入',
   'employee.import.title': 'Excel 批量导入员工',
   'employee.import.confirm': '确认导入',
@@ -131,7 +131,7 @@ const zhCN = {
   'employee.import.batchFailed': '批量导入失败',
   'employee.import.success': '成功导入 {count} 名员工',
   'employee.import.partialSuccess': '成功 {created} 条，失败 {failed} 条，请查看错误列表',
-  inputPlaceholder: '请输入'
+  inputPlaceholder: '搜索员工'
 };
 
 export default zhCN;
