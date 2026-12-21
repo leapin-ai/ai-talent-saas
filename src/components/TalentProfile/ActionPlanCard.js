@@ -49,7 +49,13 @@ const ActionPlanCard = ({ actions, extra = null }) => {
                   </div>
                   <div className={style['action-plan-item-title']}>{step.title || '—'}</div>
                   {step.summary ? <p className={style['action-plan-item-detail']}>{step.summary}</p> : null}
-                  {step.cta ? <span className={style['action-plan-item-cta']}>{step.cta}</span> : null}
+                  {step.ctaUrl ? (
+                    <a className={classnames(style['action-plan-item-cta'], style['is-link'])} href={step.ctaUrl} target="_blank" rel="noopener noreferrer">
+                      {step.cta || step.ctaUrl}
+                    </a>
+                  ) : step.cta ? (
+                    <span className={style['action-plan-item-cta']}>{step.cta}</span>
+                  ) : null}
                 </article>
               );
             })}

@@ -1117,10 +1117,20 @@
 
 .action-plan-item-cta {
   margin-top: 2px;
-  color: var(--primary-color, #4183f0);
+  color: #94a3b8;
   font-size: 12px;
   font-weight: 600;
   line-height: 16px;
+
+  &.is-link {
+    align-self: flex-start;
+    color: var(--primary-color, #4183f0);
+    word-break: break-all;
+
+    &:hover {
+      text-decoration: none;
+    }
+  }
 }
 
 .gaps-title {

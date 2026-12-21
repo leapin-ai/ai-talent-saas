@@ -8,6 +8,7 @@ const { climbOrgLeaderEmployees, buildLeaderLookupMaps } = require('../utils/res
 const { buildPositionListOrder } = require('../utils/position-list-sort');
 const { isReadinessPublishedQuery, readinessPublishedIdWhere, notListPublishedWhere } = require('../utils/readiness-published-positions');
 const { flipTaskPairs } = require('../utils/role-similarity');
+const { normalizeCtaUrl } = require('../utils/readiness-report-map');
 
 module.exports = fp(async (fastify, options) => {
   const { models, services } = fastify[options.name];
@@ -699,6 +700,7 @@ module.exports = fp(async (fastify, options) => {
                 ? item.detail.trim()
                 : '';
         const cta = typeof item.cta === 'string' ? item.cta.trim() : typeof item.action === 'string' ? item.action.trim() : '';
+        const ctaUrl = normalizeCtaUrl(item.ctaUrl ?? item.cta_url);
         return {
           rank: Number.isFinite(rank) ? Math.round(rank) : index + 1,
           type: String(item.type || '')
@@ -707,7 +709,8 @@ module.exports = fp(async (fastify, options) => {
             .slice(0, 40),
           title: title.slice(0, 200),
           summary: summary.slice(0, 1000),
-          cta: cta.slice(0, 200)
+          cta: cta.slice(0, 200),
+          ...(ctaUrl ? { ctaUrl } : {})
         };
       })
       .filter(Boolean)

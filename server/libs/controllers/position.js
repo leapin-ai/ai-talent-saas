@@ -508,7 +508,11 @@ const positionDevelopmentPlanSchema = {
           },
           title: { type: 'string', description: '标题。recommended_actions.title' },
           summary: { type: 'string', description: '正文。recommended_actions.summary' },
-          cta: { type: 'string', description: '下一步。recommended_actions.cta' }
+          cta: { type: 'string', description: '下一步文案。recommended_actions.cta；有 ctaUrl 时作为链接文字' },
+          ctaUrl: {
+            type: 'string',
+            description: '下一步链接，与 cta 平级。recommended_actions.cta_url（也接受 cta_url 写法）；只保留 http:// 或 https:// 开头的地址，其它值丢弃；有值时行动计划中 cta 可点击并新开 tab 打开，无值时 cta 置灰'
+          }
         }
       }
     }
@@ -647,7 +651,10 @@ const positionInjectReadinessExample = {
             ]
           }
         ],
-        recommendedActions: [{ rank: 1, type: 'training', title: 'AI 场景选型工作坊', summary: '用真实任务练习取舍', cta: '本月参加' }]
+        recommendedActions: [
+          { rank: 1, type: 'training', title: 'AI 场景选型工作坊', summary: '用真实任务练习取舍', cta: '本月参加', ctaUrl: 'https://example.com/courses/ai-scenario' },
+          { rank: 2, type: 'coach', title: '配置 AI 辅导', summary: '每周一次场景复盘', cta: '待安排' }
+        ]
       }
     }
   ]

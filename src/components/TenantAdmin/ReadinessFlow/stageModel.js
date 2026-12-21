@@ -155,7 +155,7 @@ export const buildStageRows = ({ t, scope, stages, currentStage, person, persons
         primary.push({ children: t('retry'), onClick: () => actions.retry({ scope: stage.fanOut ? 'role' : scope, personId: stage.fanOut ? item.personId : personId, stage: stage.key }) });
       });
       if (all.length) {
-        // restorable：可应用历史版本 / 修改当前输出（只限非 fanOut 的 AI 自动阶段；个人报告按人多条，不做整段版本替换）
+        // restorable：可应用历史版本 / 修改当前输出（AI 自动阶段；个人报告按人替换，只作废该人报告与其后岗位阶段）
         const restorable = !!stage.restorable && index <= currentIndex && run?.status !== 'canceled';
         const resetsAll = scope === 'role' && index <= stageIndexOf(stages, 'staff_send');
         // fanOut 多版本会跨多人：附带 person 元数据供 StageDataView 先选人再列版本（侧栏只显示 vN）
