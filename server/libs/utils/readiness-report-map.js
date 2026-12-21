@@ -8,6 +8,12 @@ const { normalizeKeySkillGaps } = require('./key-skill-gaps');
 
 const asArray = value => (Array.isArray(value) ? value : []);
 
+/** recommended_actions.cta_url：仅保留 http(s)，前端直接作为 href 新开页 */
+const normalizeCtaUrl = value => {
+  const text = typeof value === 'string' ? value.trim() : '';
+  return /^https?:\/\//i.test(text) ? text.slice(0, 2000) : '';
+};
+
 const unwrap = output => {
   if (!output || typeof output !== 'object') {
     return {};
@@ -208,6 +214,7 @@ const buildPersonAnalysis = ({ report, assess, forecast } = {}) => {
               ? item.detail.trim()
               : '';
       const cta = typeof item.cta === 'string' ? item.cta.trim() : typeof item.action === 'string' ? item.action.trim() : '';
+      const ctaUrl = normalizeCtaUrl(item.cta_url ?? item.ctaUrl);
       return {
         rank: Number.isFinite(rank) ? Math.round(rank) : index + 1,
         type: String(item.type || '')
@@ -215,7 +222,8 @@ const buildPersonAnalysis = ({ report, assess, forecast } = {}) => {
           .toLowerCase(),
         title: title.slice(0, 200),
         summary: summary.slice(0, 1000),
-        cta: cta.slice(0, 200)
+        cta: cta.slice(0, 200),
+        ...(ctaUrl ? { ctaUrl } : {})
       };
     })
     .filter(Boolean)
@@ -467,6 +475,7 @@ const buildPositionOutlook = report => {
 module.exports = {
   asArray,
   unwrap,
+  normalizeCtaUrl,
   aiLevelToNum,
   mapLevelConfidence,
   normalizeImpactScore,

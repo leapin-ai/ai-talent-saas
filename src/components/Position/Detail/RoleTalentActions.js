@@ -524,7 +524,13 @@ const RoleTalentActions = withLocale(({ people = [], actionMix = null, baseUrl =
                                 </div>
                                 <div className={style['plan-step-title']}>{step.title || '—'}</div>
                                 {step.summary ? <p className={style['plan-step-text']}>{step.summary}</p> : null}
-                                {step.cta ? <span className={style['plan-step-cta']}>{step.cta}</span> : null}
+                                {step.ctaUrl ? (
+                                  <a className={`${style['plan-step-cta']} ${style['is-link']}`} href={step.ctaUrl} target="_blank" rel="noopener noreferrer">
+                                    {step.cta || step.ctaUrl}
+                                  </a>
+                                ) : step.cta ? (
+                                  <span className={style['plan-step-cta']}>{step.cta}</span>
+                                ) : null}
                               </div>
                             </li>
                           );

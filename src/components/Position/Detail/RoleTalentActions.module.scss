@@ -851,7 +851,18 @@ $soft-2: color-mix(in srgb, var(--border-color, #e2e8f0) 60%, #fff);
   font-size: 12px;
   line-height: 18px;
   font-weight: 600;
-  color: var(--primary-color, #4183f0);
+  color: #94a3b8;
+
+  &.is-link {
+    width: fit-content;
+    max-width: 100%;
+    color: var(--primary-color, #4183f0);
+    word-break: break-all;
+
+    &:hover {
+      text-decoration: none;
+    }
+  }
 }
 
 @include resp.mobile-container {

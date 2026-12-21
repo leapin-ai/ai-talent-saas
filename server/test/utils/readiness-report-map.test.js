@@ -229,6 +229,29 @@ test('buildPersonAnalysis 映射 /person/report.key_skill_gaps（snake_case）�
   assert.equal(analysis.keySkillGaps[0].primaryTask, '复核AI预筛后的候选人简历');
 });
 
+test('buildPersonAnalysis 保留 recommended_actions.cta_url（仅 http/https）', () => {
+  const analysis = buildPersonAnalysis({
+    report: {
+      result: {
+        recommended_actions: [
+          { rank: 1, type: 'upskill', title: '学预筛', cta: '去学习', cta_url: ' https://example.com/course ' },
+          { rank: 2, type: 'move', title: '看机会', cta: '查看', cta_url: 'javascript:alert(1)' },
+          { rank: 3, type: 'coach', title: '找教练', cta: '预约' }
+        ]
+      }
+    },
+    assess: { result: { tasks: [] } },
+    forecast: { result: { tasks: [] } }
+  });
+  const [first, second, third] = analysis.recommendedActions;
+  assert.equal(first.cta, '去学习');
+  assert.equal(first.ctaUrl, 'https://example.com/course');
+  assert.equal(second.cta, '查看');
+  assert.equal('ctaUrl' in second, false);
+  assert.equal('ctaUrl' in third, false);
+  assert.equal(analysis.developmentPlan.recommendedActions[0].ctaUrl, 'https://example.com/course');
+});
+
 test('buildPositionTasks 须把 forecast.ai_exposure 写入 aiExposure 与 detail.aiExposure', () => {
   const tasks = buildPositionTasks({
     result: {
