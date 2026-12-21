@@ -508,7 +508,8 @@ const positionDevelopmentPlanSchema = {
           },
           title: { type: 'string', description: '标题。recommended_actions.title' },
           summary: { type: 'string', description: '正文。recommended_actions.summary' },
-          cta: { type: 'string', description: '下一步。recommended_actions.cta' }
+          cta: { type: 'string', description: '下一步。recommended_actions.cta' },
+          ctaUrl: { type: 'string', description: '下一步链接（http/https，新开页打开）。recommended_actions.cta_url' }
         }
       }
     }

@@ -2044,10 +2044,29 @@ module.exports = fp(async (fastify, options) => {
     return { run, person };
   };
 
-  /** 可人工指定版本数据的阶段：调上游 AI 接口的自动阶段（不含按人展开的个人报告、发布与写回任务） */
+  /** 可人工指定版本数据的阶段：调上游 AI 接口的自动阶段（含按人展开的个人报告；不含发布与写回任务） */
   const isRestorableStage = (scope, stage) => {
     const def = getDef(scope, stage);
-    return def.mode === 'auto' && !!def.path && !def.fanOut;
+    return def.mode === 'auto' && !!def.path;
+  };
+
+  /**
+   * 按人展开的 Role 阶段（个人报告）指定版本：只作废该人的当前版本与其后的 Role 阶段，
+   * 其他参与人的报告保持当前；不能走 resetToStage（会按 allPersons 作废所有人的报告，流程卡在该阶段）。
+   */
+  const resetFanOutPersonStage = async ({ tenantId }, { runId, personId, stage }) => {
+    const run = await findRun({ tenantId, id: runId });
+    const index = stageIndex('role', stage);
+    if (index > stageIndex('role', run.stage)) {
+      throw new Error('只能退回到已经到达过的阶段');
+    }
+    const person = await findPerson({ run, personId });
+    if (person.stage !== 'done') {
+      throw new Error('该参与人尚未完成个人流程');
+    }
+    await supersede({ runId: run.id, stages: ROLE_STAGES.slice(index + 1), allPersons: true });
+    await supersede({ runId: run.id, personId: person.id, stages: [stage] });
+    return { run, person };
   };
 
   /**
@@ -2080,8 +2099,11 @@ module.exports = fp(async (fastify, options) => {
     if (current.status === 'canceled') {
       throw new Error('流程已取消');
     }
-    const { run, person } = await resetToStage({ tenantId }, { runId: source.runId, scope, personId: source.personId, stage: source.stage });
-    if (person) {
+    const fanOut = !!getDef(scope, source.stage).fanOut;
+    const { run, person } = fanOut
+      ? await resetFanOutPersonStage({ tenantId }, { runId: source.runId, personId: source.personId, stage: source.stage })
+      : await resetToStage({ tenantId }, { runId: source.runId, scope, personId: source.personId, stage: source.stage });
+    if (person && !fanOut) {
       await person.update({ stage: source.stage });
     } else {
       await run.update({ stage: source.stage });

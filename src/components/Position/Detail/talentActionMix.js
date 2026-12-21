@@ -4,6 +4,12 @@ export const TALENT_ACTION_MIX_KEYS = ['upskill', 'reskill', 'move', 'assess_fur
 
 const asArray = value => (Array.isArray(value) ? value : []);
 
+/** recommended_actions.cta_url：仅保留 http(s)，作为 href 新开页打开 */
+export const normalizeCtaUrl = value => {
+  const text = typeof value === 'string' ? value.trim() : '';
+  return /^https?:\/\//i.test(text) ? text : '';
+};
+
 /** 纯数字 / 超长 id 不当作展示名 */
 export const looksLikePersonId = value => {
   const text = String(value || '').trim();
@@ -210,7 +216,8 @@ export const peopleFromRoleReportParams = (params, directory = []) => {
           type: normalizeActionType(action.type) || String(action.type || '').toLowerCase() || 'upskill',
           title: action.title || action.name || '',
           summary: action.summary || action.description || action.detail || '',
-          cta: action.cta || action.callToAction || action.call_to_action || ''
+          cta: action.cta || action.callToAction || action.call_to_action || '',
+          ctaUrl: normalizeCtaUrl(action.cta_url ?? action.ctaUrl)
         };
       })
       .sort((a, b) => a.rank - b.rank);
@@ -259,7 +266,8 @@ export const peopleFromTalentEmployees = employees =>
           type: normalizeActionType(action.type) || String(action.type || '').toLowerCase() || 'upskill',
           title: action.title || action.name || '',
           summary: action.summary || action.description || action.detail || '',
-          cta: action.cta || action.callToAction || action.call_to_action || ''
+          cta: action.cta || action.callToAction || action.call_to_action || '',
+          ctaUrl: normalizeCtaUrl(action.ctaUrl ?? action.cta_url)
         };
       })
       .sort((a, b) => a.rank - b.rank);

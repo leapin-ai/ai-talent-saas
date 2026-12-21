@@ -3,6 +3,8 @@
  * 与 server/libs/utils/readiness-report-map.js 对齐（Admin 预览不走租户会话，只能前端映射）。
  */
 
+import { normalizeCtaUrl } from '@components/Position/Detail/talentActionMix';
+
 const asArray = value => (Array.isArray(value) ? value : []);
 
 export const unwrap = output => {
@@ -239,7 +241,8 @@ export const buildPersonAnalysis = ({ report, assess, forecast } = {}) => {
         type: String(item.type || '').trim().toLowerCase(),
         title: title.slice(0, 200),
         summary: firstText(item.summary, item.description, item.detail).slice(0, 1000),
-        cta: firstText(item.cta, item.action).slice(0, 200)
+        cta: firstText(item.cta, item.action).slice(0, 200),
+        ctaUrl: normalizeCtaUrl(item.cta_url ?? item.ctaUrl)
       };
     })
     .filter(Boolean)

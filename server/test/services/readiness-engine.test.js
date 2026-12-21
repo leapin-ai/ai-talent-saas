@@ -1014,6 +1014,63 @@ test('补充问卷可人工跳过：reassess_confirm 直接进入 assess_update�
   }
 });
 
+test('修改个人报告输出：只替换该人的报告，其他人报告保持当前，岗位报告用新数据重跑', async () => {
+  const h = await createHarness();
+  try {
+    const empA = await h.models.employee.create({ name: '赵一', email: 'zy@x.com', tenantId: 1 });
+    const empB = await h.models.employee.create({ name: '钱二', email: 'qe@x.com', tenantId: 1 });
+    const { id } = await h.readiness.createRun(h.auth, { positionId: h.position.id, hasStaffQuestionnaire: true, employeeIds: [String(empA.id), String(empB.id)] });
+    await h.settle();
+    await h.readiness.confirm(h.auth, { runId: id, kind: 'manager', deadline: h.deadline, digitalId: h.digitalId });
+    await h.settle();
+    await h.readiness.completeSend({ run: { id }, kind: 'manager', output: {}, userId: 7 });
+    await h.readiness.submitAnswers(h.auth, { runId: id, kind: 'manager', answers: { 1: 'a' } });
+    await h.settle();
+    const persons = await h.readiness.loadPersons({ id, tenantId: 1 });
+    await h.readiness.confirm(h.auth, { runId: id, kind: 'staff', deadline: h.deadline, digitalId: h.digitalId });
+    await h.settle();
+    for (const person of persons) {
+      await h.readiness.completeSend({ run: { id }, kind: 'staff', personId: person.id, output: {}, userId: 7 });
+      await h.readiness.submitAnswers(h.auth, { runId: id, kind: 'staff', personId: person.id, answers: { 1: 'x' } });
+      await h.settle();
+      await h.readiness.skipReassessConfirm(h.auth, { runId: id, personId: person.id });
+      await h.settle();
+    }
+    await h.readiness.triggerReports(h.auth, { runId: id });
+    await h.settle();
+    assert.equal((await h.reload(id)).stage, 'role_publish');
+    const countOf = path => h.received.filter(item => item.path === path).length;
+    assert.equal(countOf('/person/report'), 2);
+    assert.equal(countOf('/role/report'), 1);
+
+    const [personA, personB] = persons;
+    const reportOf = personId => h.models.readinessStageData.findOne({ where: { runId: String(id), stage: 'person_reports', personId: String(personId), isCurrent: true } });
+    const reportA = await reportOf(personA.id);
+    const reportB = await reportOf(personB.id);
+    const edited = { result: { report: 'edited', recommended_actions: [{ rank: 1, type: 'upskill', title: '学预筛', cta: '去学习', cta_url: 'https://example.com/course' }] } };
+    await h.readiness.applyStageVersion(h.auth, { runId: id, id: reportA.id, output: edited });
+    await h.settle();
+
+    const latestA = await reportOf(personA.id);
+    assert.equal(latestA.version, reportA.version + 1);
+    assert.equal(latestA.origin.type, 'edit');
+    assert.deepEqual(latestA.output, edited);
+    assert.equal(String((await reportOf(personB.id)).id), String(reportB.id));
+    // 不重调 /person/report；岗位报告重跑，people_actions 带上修改后的行动计划
+    assert.equal(countOf('/person/report'), 2);
+    assert.equal(countOf('/role/report'), 2);
+    const roleBody = h.received.filter(item => item.path === '/role/report').pop().body;
+    assert.equal(roleBody.tenant_id, '1');
+    assert.ok(h.received.filter(item => item.path === '/person/report').every(item => item.body.tenant_id === '1'));
+    const actionsA = roleBody.people_actions.find(item => item.person_id === String(personA.id));
+    assert.equal(actionsA.recommended_actions[0].cta_url, 'https://example.com/course');
+    assert.equal((await h.reload(id)).stage, 'role_publish');
+    assert.equal((await h.models.readinessRunPerson.findByPk(personA.id)).stage, 'done');
+  } finally {
+    await h.close();
+  }
+});
+
 test('个人报告失败：Role 为失败，但参与人自己的流程已完成，状态仍为 done', async () => {
   const h = await createHarness({ failPaths: ['/person/report'] });
   try {
