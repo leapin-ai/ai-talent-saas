@@ -255,11 +255,11 @@ export const globalInit = async () => {
           ],
           appendTabDetails: [
             {
-              key: 'readiness-issues',
+              key: 'readiness-feedback',
               tab: '就绪纠错反馈',
               // 插在「用户列表」之后、「设置」之前
               index: 4,
-              component: loadable(() => import('@components/Admin/ReadinessIssues'))
+              component: loadable(() => import('@components/Admin/ReadinessFeedback'))
             },
             {
               key: 'readiness-flow',

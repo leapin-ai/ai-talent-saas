@@ -665,7 +665,6 @@ const PersonReportResult = ({ output, input, personName, tr }) => {
       employeeId={params.employeeId ? String(params.employeeId) : String(params.person_id || '')}
       displayName={displayName}
       readOnly
-      showLooksWrong={false}
       analysisOverride={analysis}
       apis={PREVIEW_APIS}
     />
@@ -739,14 +738,7 @@ const RoleReportResult = ({ output, input, personDirectory }) => {
         {
           key: 'insights',
           label: formatMessage({ id: 'position.tabRoleInsights' }),
-          children: (
-            <RoleInsightsContent
-              skill={role?.skills || []}
-              verdict={role?.verdict || {}}
-              skillChange={role?.skillChange || []}
-              onOpenTalent={() => setTab('analyze')}
-            />
-          )
+          children: <RoleInsightsContent skill={role?.skills || []} verdict={role?.verdict || {}} skillChange={role?.skillChange || []} onOpenTalent={() => setTab('analyze')} />
         },
         {
           key: 'analyze',
@@ -890,15 +882,7 @@ const RoleApplyResult = ({ output, input, tr, personDirectory = [] }) => {
         {
           key: 'insights',
           label: formatMessage({ id: 'position.tabRoleInsights' }),
-          children: (
-            <RoleInsightsContent
-              skill={skills}
-              verdict={verdict}
-              impact={impact}
-              skillChange={skillChange}
-              onOpenTalent={() => setTab('analyze')}
-            />
-          )
+          children: <RoleInsightsContent skill={skills} verdict={verdict} impact={impact} skillChange={skillChange} onOpenTalent={() => setTab('analyze')} />
         },
         {
           key: 'analyze',
@@ -908,11 +892,7 @@ const RoleApplyResult = ({ output, input, tr, personDirectory = [] }) => {
         {
           key: 'org',
           label: formatMessage({ id: 'position.tabOrgRedesign' }),
-          children: position ? (
-            <RoleOrgRedesign positionId={position.id} positionName={position.name || ''} />
-          ) : (
-            <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={tr('noPosition')} />
-          )
+          children: position ? <RoleOrgRedesign positionId={position.id} positionName={position.name || ''} /> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={tr('noPosition')} />
         },
         {
           key: 'role',
@@ -934,13 +914,7 @@ const RoleSimilarityResult = ({ output, input, tr }) => {
   if (!edges.length) {
     return <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={tr('similarityEmpty')} />;
   }
-  const sourceName =
-    data.source_role_name ||
-    data.sourceRoleName ||
-    input?.params?.source?.role_name ||
-    input?.params?.source?.roleName ||
-    input?.params?.role_name ||
-    '';
+  const sourceName = data.source_role_name || data.sourceRoleName || input?.params?.source?.role_name || input?.params?.source?.roleName || input?.params?.role_name || '';
   return (
     <div className={style.similarity}>
       {data.computedAt ? (
@@ -1028,7 +1002,21 @@ const RESULT_VIEWS = {
 };
 
 /** 只有关键字段的人工阶段不在页面内展开，仍可在「查看数据」里看 */
-const INLINE_VIEWS = new Set([TaskListResult, QuestionnaireResult, ReassessResult, AnswersResult, AssessResult, RecallResult, SkillsResult, ForecastResult, PersonReportResult, RoleReportResult, ClaimsResult, RoleApplyResult, RoleSimilarityResult]);
+const INLINE_VIEWS = new Set([
+  TaskListResult,
+  QuestionnaireResult,
+  ReassessResult,
+  AnswersResult,
+  AssessResult,
+  RecallResult,
+  SkillsResult,
+  ForecastResult,
+  PersonReportResult,
+  RoleReportResult,
+  ClaimsResult,
+  RoleApplyResult,
+  RoleSimilarityResult
+]);
 
 export const hasStageResult = (stage, output) => Boolean(RESULT_VIEWS[stage] && output && typeof output === 'object');
 export const hasInlineResult = stage => INLINE_VIEWS.has(RESULT_VIEWS[stage]);

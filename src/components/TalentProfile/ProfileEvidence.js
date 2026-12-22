@@ -1,10 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
-import { App, Button, Drawer, Empty, Flex, Input, Typography } from 'antd';
+import { App, Button, Empty, Flex, Typography } from 'antd';
 import Tooltip from '../../commons/ResponsiveTooltip';
 import { MdOutlineEdit } from 'react-icons/md';
 import { createWithRemoteLoader } from '@kne/remote-loader';
 import { useIntl } from '@kne/react-intl';
-import { useIsMobile } from '@kne/responsive-utils';
 import classnames from 'classnames';
 import withLocale from './withLocale';
 import { EvidenceFormInner } from './FormInner';
@@ -135,14 +134,6 @@ const inferSourceFromEvidenceText = text => {
   }
   return { sourceType: null, sourceLabel: null };
 };
-
-const REPORT_REASON_OPTIONS = [
-  { value: 'level_too_low', labelKey: 'talentProfile.reportReasonLevelTooLow', descKey: 'talentProfile.reportReasonLevelTooLowDesc' },
-  { value: 'level_too_high', labelKey: 'talentProfile.reportReasonLevelTooHigh', descKey: 'talentProfile.reportReasonLevelTooHighDesc' },
-  { value: 'evidence_incorrect', labelKey: 'talentProfile.reportReasonEvidenceIncorrect' },
-  { value: 'requirement_incorrect', labelKey: 'talentProfile.reportReasonRequirementIncorrect' },
-  { value: 'other', labelKey: 'talentProfile.reportReasonOther' }
-];
 
 const evidenceTitle = (item, formatMessage) => item.title || item.summary || formatMessage({ id: 'talentProfile.evidenceUntitled' });
 
@@ -295,29 +286,21 @@ const ChecklistPanel = ({ checklist, percent, formatMessage }) => (
 const ProfileEvidence = createWithRemoteLoader({
   modules: ['components-core:Global@usePreset', 'components-core:FormInfo@useFormModal']
 })(
-  withLocale(({ remoteModules, employeeId, positionId, percent, checklist, variant = 'all', selectedTask, readOnly, showLooksWrong = false, onSaveTaskEvidence, apis: apisProp }) => {
+  withLocale(({ remoteModules, employeeId, percent, checklist, variant = 'all', selectedTask, readOnly, onSaveTaskEvidence, apis: apisProp }) => {
     const [usePreset, useFormModal] = remoteModules;
     const { ajax, apis: presetApis } = usePreset();
     const apis = apisProp || presetApis;
     const formModal = useFormModal();
     const { message } = App.useApp();
     const { formatMessage } = useIntl();
-    const isMobile = useIsMobile();
     const [items, setItems] = useState([]);
     const [reloadKey, setReloadKey] = useState(0);
-    const [reportOpen, setReportOpen] = useState(false);
-    const [reportReason, setReportReason] = useState('level_too_low');
-    const [reportComment, setReportComment] = useState('');
-    const [reportSubmitting, setReportSubmitting] = useState(false);
 
     const rawTaskId = selectedTask?.taskId;
     const taskId = rawTaskId != null && /^\d+$/.test(String(rawTaskId).trim()) ? String(rawTaskId).trim() : null;
     const canEditViaApi = !readOnly && employeeId && taskId && !String(employeeId).startsWith('draft-') && !!apis?.talentSaas?.tenant?.employee?.replaceTaskEvidence;
     const canEditViaDraft = !readOnly && typeof onSaveTaskEvidence === 'function';
     const canEditTaskEvidence = canEditViaApi || canEditViaDraft;
-    // 「看起来不对」默认展示；仅手动 Task 通过 showLooksWrong=false 关闭
-    const canShowLooksWrong = !!showLooksWrong && !!selectedTask && !!employeeId && !String(employeeId).startsWith('draft-');
-    const canReportIssue = canShowLooksWrong;
 
     useEffect(() => {
       let cancelled = false;
@@ -435,60 +418,6 @@ const ProfileEvidence = createWithRemoteLoader({
       });
     };
 
-    const openReportIssue = () => {
-      if (!selectedTask) {
-        return;
-      }
-      setReportReason('level_too_low');
-      setReportComment('');
-      setReportOpen(true);
-    };
-
-    const submitReportIssue = async () => {
-      if (!reportReason) {
-        message.warning(formatMessage({ id: 'talentProfile.reportIssueReasonRequired' }));
-        return;
-      }
-      if (!canReportIssue) {
-        message.warning(formatMessage({ id: 'talentProfile.reportIssueDraftBlocked' }));
-        return;
-      }
-      const api = apis?.talentSaas?.tenant?.employee?.reportReadinessIssue;
-      if (!api) {
-        message.error(formatMessage({ id: 'talentProfile.reportIssueFailed' }));
-        return;
-      }
-      setReportSubmitting(true);
-      try {
-        const { data: resData } = await ajax(
-          Object.assign({}, api, {
-            data: {
-              employeeId: String(employeeId),
-              positionId: positionId != null ? String(positionId) : undefined,
-              taskId: taskId || undefined,
-              taskTitle: selectedTask?.title || '',
-              activityGroup: selectedTask?.activityGroup || '',
-              current: selectedTask?.current,
-              required: selectedTask?.required,
-              readinessStatus: selectedTask?.status || selectedTask?.readinessStatus,
-              confidence: selectedTask?.confidence,
-              reason: reportReason,
-              comment: reportComment
-            }
-          })
-        );
-        if (resData.code !== 0) {
-          throw new Error(resData.msg || formatMessage({ id: 'talentProfile.reportIssueFailed' }));
-        }
-        message.success(formatMessage({ id: 'talentProfile.reportIssueSuccess' }));
-        setReportOpen(false);
-      } catch (e) {
-        message.error(e.message || formatMessage({ id: 'talentProfile.reportIssueFailed' }));
-      } finally {
-        setReportSubmitting(false);
-      }
-    };
-
     if (variant === 'sources') {
       return (
         <Flex vertical gap={20}>
@@ -524,113 +453,52 @@ const ProfileEvidence = createWithRemoteLoader({
               </div>
             );
           })()}
-          {canShowLooksWrong ? (
-            <div className={style['evidence-actions']}>
-              <Button className={style['look-right-btn']} block onClick={openReportIssue}>
-                {formatMessage({ id: 'talentProfile.looksWrong' })}
-              </Button>
-            </div>
-          ) : null}
         </>
       ) : null;
 
       return (
-        <>
-          <PinnedScrollPanel
-            className={style['task-evidence-panel']}
-            fill
-            header={
-              selectedTask ? (
-                <>
-                  <div className={style['task-evidence-head']}>
-                    <Flex justify="space-between" align="flex-start" gap={8}>
-                      <div>
-                        <div className={style['task-evidence-title']}>{selectedTask.title}</div>
-                        <div className={style['task-evidence-meta']}>
-                          <span>{formatMessage({ id: 'talentProfile.currentVsRequired' })}</span>
-                          <span className={style['task-evidence-score']}>
-                            {selectedTask.status === 'unknown' ? (selectedTask.required ?? 0) : formatMessage({ id: 'talentProfile.scoreSlash' }, { current: selectedTask.current ?? 0, required: selectedTask.required ?? 0 })}
-                          </span>
-                          {selectedTask.statusLabel ? <span className={classnames(style['status-pill'], style[selectedTask.statusTone] || style['status-gap'])}>{selectedTask.statusLabel}</span> : null}
-                        </div>
-                      </div>
-                      {canEditTaskEvidence ? (
-                        <Button type="text" className={style['edit-btn']} icon={<MdOutlineEdit />} onClick={openEditTaskEvidence}>
-                          {formatMessage({ id: 'talentProfile.editEvidence' })}
-                        </Button>
-                      ) : null}
-                    </Flex>
-                  </div>
-                  <div className={style['task-evidence-section-title']}>
-                    {formatMessage({ id: 'talentProfile.evidenceUsed' })}
-                    <span className={style['evidence-dot']} />
-                    <span className={style['evidence-group-count']}>{formatMessage({ id: 'talentProfile.evidenceItemCount' }, { count: items.length })}</span>
-                  </div>
-                </>
-              ) : (
-                <Empty description={formatMessage({ id: 'talentProfile.selectTaskForEvidence' })} />
-              )
-            }
-            footer={selectedTask ? <div className={style['task-evidence-footer']}>{confidenceFooter}</div> : null}
-            bodyInnerClassName={style['task-evidence-used-inner']}
-          >
-            {selectedTask ? (
-              <EvidenceGroups items={items} formatMessage={formatMessage} emptyText={canEditTaskEvidence ? formatMessage({ id: 'talentProfile.evidenceEmptyHint' }) : formatMessage({ id: 'talentProfile.evidenceEmpty' })} />
-            ) : null}
-          </PinnedScrollPanel>
-          <Drawer
-            title={formatMessage({ id: 'talentProfile.reportIssueTitle' })}
-            open={reportOpen}
-            onClose={() => setReportOpen(false)}
-            width={isMobile ? '100%' : 500}
-            destroyOnClose
-            footer={
-              <Flex justify="end" gap={12} className={style['report-issue-footer']}>
-                <Button className={style['look-right-btn']} onClick={() => setReportOpen(false)}>
-                  {formatMessage({ id: 'talentProfile.reportIssueCancel' })}
-                </Button>
-                <Button type="primary" className={style['report-issue-submit']} loading={reportSubmitting} onClick={submitReportIssue}>
-                  {formatMessage({ id: 'talentProfile.reportIssueSubmit' })}
-                </Button>
-              </Flex>
-            }
-            classNames={{ body: style['report-issue-drawer-body'], footer: style['report-issue-drawer-footer'] }}
-          >
-            <div className={style['report-issue-body']}>
-              <div className={style['report-issue-section']}>
-                <div className={style['report-issue-section-title']}>{formatMessage({ id: 'talentProfile.reportIssueWhatWrong' })}</div>
-                <Flex vertical gap={8} className={style['report-issue-options']}>
-                  {REPORT_REASON_OPTIONS.map(option => {
-                    const selected = reportReason === option.value;
-                    return (
-                      <button key={option.value} type="button" className={classnames(style['report-issue-option'], selected && style['report-issue-option-selected'])} onClick={() => setReportReason(option.value)}>
-                        <span className={classnames(style['report-issue-radio'], selected && style['report-issue-radio-checked'])} />
-                        <span className={style['report-issue-option-text']}>
-                          <span className={style['report-issue-option-label']}>{formatMessage({ id: option.labelKey })}</span>
-                          {option.descKey ? <span className={style['report-issue-option-desc']}>{formatMessage({ id: option.descKey })}</span> : null}
+        <PinnedScrollPanel
+          className={style['task-evidence-panel']}
+          fill
+          header={
+            selectedTask ? (
+              <>
+                <div className={style['task-evidence-head']}>
+                  <Flex justify="space-between" align="flex-start" gap={8}>
+                    <div>
+                      <div className={style['task-evidence-title']}>{selectedTask.title}</div>
+                      <div className={style['task-evidence-meta']}>
+                        <span>{formatMessage({ id: 'talentProfile.currentVsRequired' })}</span>
+                        <span className={style['task-evidence-score']}>
+                          {selectedTask.status === 'unknown' ? (selectedTask.required ?? 0) : formatMessage({ id: 'talentProfile.scoreSlash' }, { current: selectedTask.current ?? 0, required: selectedTask.required ?? 0 })}
                         </span>
-                      </button>
-                    );
-                  })}
-                </Flex>
-              </div>
-              <div className={style['report-issue-section']}>
-                <div className={style['report-issue-section-title']}>{formatMessage({ id: 'talentProfile.reportIssueTellMore' })}</div>
-                <div className={style['report-issue-textarea-wrap']}>
-                  <Input.TextArea
-                    value={reportComment}
-                    onChange={e => setReportComment(String(e.target.value || '').slice(0, 1000))}
-                    placeholder={formatMessage({ id: 'talentProfile.reportIssuePlaceholder' })}
-                    autoSize={{ minRows: 3, maxRows: 6 }}
-                    maxLength={1000}
-                    variant="borderless"
-                  />
-                  <div className={style['report-issue-count']}>{reportComment.length}/1000</div>
+                        {selectedTask.statusLabel ? <span className={classnames(style['status-pill'], style[selectedTask.statusTone] || style['status-gap'])}>{selectedTask.statusLabel}</span> : null}
+                      </div>
+                    </div>
+                    {canEditTaskEvidence ? (
+                      <Button type="text" className={style['edit-btn']} icon={<MdOutlineEdit />} onClick={openEditTaskEvidence}>
+                        {formatMessage({ id: 'talentProfile.editEvidence' })}
+                      </Button>
+                    ) : null}
+                  </Flex>
                 </div>
-              </div>
-            </div>
-          </Drawer>
-        </>
+                <div className={style['task-evidence-section-title']}>
+                  {formatMessage({ id: 'talentProfile.evidenceUsed' })}
+                  <span className={style['evidence-dot']} />
+                  <span className={style['evidence-group-count']}>{formatMessage({ id: 'talentProfile.evidenceItemCount' }, { count: items.length })}</span>
+                </div>
+              </>
+            ) : (
+              <Empty description={formatMessage({ id: 'talentProfile.selectTaskForEvidence' })} />
+            )
+          }
+          footer={selectedTask ? <div className={style['task-evidence-footer']}>{confidenceFooter}</div> : null}
+          bodyInnerClassName={style['task-evidence-used-inner']}
+        >
+          {selectedTask ? (
+            <EvidenceGroups items={items} formatMessage={formatMessage} emptyText={canEditTaskEvidence ? formatMessage({ id: 'talentProfile.evidenceEmptyHint' }) : formatMessage({ id: 'talentProfile.evidenceEmpty' })} />
+          ) : null}
+        </PinnedScrollPanel>
       );
     }
 

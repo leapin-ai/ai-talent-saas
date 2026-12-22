@@ -175,7 +175,7 @@ const deriveFromRows = rows => {
 const ProfileReadiness = createWithRemoteLoader({
   modules: ['components-core:Global@usePreset', 'components-core:FormInfo@useFormModal', 'components-core:Global@useGlobalValue']
 })(
-  withLocale(({ remoteModules, positionId, employeeId, displayName, readOnly, analysisOverride, onSaveAnalysis, showLooksWrong = false, apis: apisProp }) => {
+  withLocale(({ remoteModules, positionId, employeeId, displayName, readOnly, analysisOverride, onSaveAnalysis, apis: apisProp }) => {
     const [usePreset, useFormModal, useGlobalValue] = remoteModules;
     const { ajax, apis: presetApis } = usePreset();
     // 免登录分享页传入公开接口，结构与 preset apis 一致
@@ -1108,16 +1108,7 @@ const ProfileReadiness = createWithRemoteLoader({
               </div>
               <div className={style['future-task-evidence']}>
                 <div className={style['future-task-evidence-screen']}>
-                  <ProfileEvidence
-                    apis={apisProp}
-                    employeeId={employeeId}
-                    positionId={positionId}
-                    variant="task"
-                    selectedTask={selectedTask}
-                    readOnly={readOnly}
-                    showLooksWrong={showLooksWrong}
-                    onSaveTaskEvidence={!readOnly ? handleSaveTaskEvidence : undefined}
-                  />
+                  <ProfileEvidence apis={apisProp} employeeId={employeeId} variant="task" selectedTask={selectedTask} readOnly={readOnly} onSaveTaskEvidence={!readOnly ? handleSaveTaskEvidence : undefined} />
                 </div>
                 {printTasks.length ? (
                   <div className={style['future-task-evidence-print']}>
@@ -1125,7 +1116,7 @@ const ProfileReadiness = createWithRemoteLoader({
                     <Flex vertical gap={16}>
                       {printTasks.map(task => (
                         <div key={task.id} className={style['print-evidence-block']}>
-                          <ProfileEvidence apis={apisProp} employeeId={employeeId} positionId={positionId} variant="task" selectedTask={task} readOnly showLooksWrong={false} />
+                          <ProfileEvidence apis={apisProp} employeeId={employeeId} variant="task" selectedTask={task} readOnly />
                         </div>
                       ))}
                     </Flex>

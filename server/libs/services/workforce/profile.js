@@ -1,6 +1,5 @@
 const { normalizeProfileCompletionPercent } = require('../../utils/profile-completion');
 
-
 /** 档案完整度与从员工档案播种证据 */
 module.exports = ({ models, services, Op, fastify }) => {
   const checklistItem = (key, label, done) => ({ key, label, done: !!done });
@@ -116,9 +115,6 @@ module.exports = ({ models, services, Op, fastify }) => {
       await models.evidenceItem.bulkCreate(creates);
     }
   };
-
-  const REPORT_REASONS = ['level_too_low', 'level_too_high', 'evidence_incorrect', 'requirement_incorrect', 'other'];
-  const ISSUE_STATUSES = ['open', 'resolved', 'closed'];
 
   return {
     computeProfileCompletion,

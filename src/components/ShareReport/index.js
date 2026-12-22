@@ -143,11 +143,7 @@ const ShareReport = createWithRemoteLoader({
           }}
         >
           <Page title={title} toolbar={false} extra={<ReportGuideLink type={isPosition ? 'position' : 'employee'} />}>
-            {isPosition ? (
-              <RoleInsights apis={roleApis} position={position} />
-            ) : (
-              <ProfileReadiness apis={readinessApis} employeeId={employee.id} positionId={employee.positionId} displayName={employee.name} readOnly showLooksWrong={false} />
-            )}
+            {isPosition ? <RoleInsights apis={roleApis} position={position} /> : <ProfileReadiness apis={readinessApis} employeeId={employee.id} positionId={employee.positionId} displayName={employee.name} readOnly />}
           </Page>
         </SystemLayout>
       </TenantThemeProvider>
