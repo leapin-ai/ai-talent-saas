@@ -1,4 +1,5 @@
 const fp = require('fastify-plugin');
+const { FEEDBACK_TYPES } = require('../services/workforce/feedback');
 
 module.exports = fp(async (fastify, options) => {
   const { services } = fastify[options.name];
@@ -226,42 +227,36 @@ module.exports = fp(async (fastify, options) => {
   );
 
   fastify.post(
-    `${options.prefix}/tenant/employee/readiness-issue`,
+    `${options.prefix}/tenant/employee/readiness-feedback`,
     {
       onRequest: [authenticate.user, tenantAuthenticate.tenantUser],
       schema: {
         tags: ['readiness'],
-        summary: '未来任务就绪纠错反馈（It does not look right）',
+        summary: '员工档案就绪度报告反馈（Feedback）',
         body: {
           type: 'object',
           properties: {
             employeeId: { type: 'string' },
-            positionId: { type: 'string' },
-            taskId: { type: 'string' },
-            taskTitle: { type: 'string' },
-            activityGroup: { type: 'string' },
-            current: { type: 'number' },
-            required: { type: 'number' },
-            readinessStatus: { type: 'string' },
-            confidence: { type: 'string' },
-            reason: { type: 'string' },
-            comment: { type: 'string' }
+            positionId: { type: 'string', description: '员工当前岗位（roleId）' },
+            type: { type: 'string', enum: FEEDBACK_TYPES },
+            comment: { type: 'string', maxLength: 1000 },
+            options: { type: 'object', description: '扩展信息' }
           },
-          required: ['employeeId', 'reason']
+          required: ['employeeId', 'type', 'comment']
         }
       }
     },
-    async request => services.workforce.reportReadinessIssue(request.tenantUserInfo, request.body)
+    async request => services.workforce.reportReadinessFeedback(request.tenantUserInfo, request.body)
   );
 
-  /** 平台 Admin：按租户查看/处理纠错反馈 */
+  /** 平台 Admin：按租户查看/处理就绪度报告反馈 */
   fastify.get(
-    `${options.prefix}/tenant/admin/readiness-issue/list`,
+    `${options.prefix}/tenant/admin/readiness-feedback/list`,
     {
       onRequest: [authenticate.user, authenticate.admin],
       schema: {
         tags: ['readiness'],
-        summary: '平台管理-纠错反馈列表',
+        summary: '平台管理-就绪度报告反馈列表',
         query: {
           type: 'object',
           properties: {
@@ -276,17 +271,17 @@ module.exports = fp(async (fastify, options) => {
     },
     async request => {
       const { tenantId, currentPage, perPage, filter } = request.query;
-      return services.workforce.listReadinessIssues({ tenantId }, { currentPage, perPage, filter });
+      return services.workforce.listReadinessFeedback({ tenantId }, { currentPage, perPage, filter });
     }
   );
 
   fastify.get(
-    `${options.prefix}/tenant/admin/readiness-issue/detail`,
+    `${options.prefix}/tenant/admin/readiness-feedback/detail`,
     {
       onRequest: [authenticate.user, authenticate.admin],
       schema: {
         tags: ['readiness'],
-        summary: '平台管理-纠错反馈详情',
+        summary: '平台管理-就绪度报告反馈详情',
         query: {
           type: 'object',
           properties: {
@@ -299,17 +294,17 @@ module.exports = fp(async (fastify, options) => {
     },
     async request => {
       const { tenantId, id } = request.query;
-      return services.workforce.getReadinessIssueDetail({ tenantId }, { id });
+      return services.workforce.getReadinessFeedbackDetail({ tenantId }, { id });
     }
   );
 
   fastify.post(
-    `${options.prefix}/tenant/admin/readiness-issue/resolve`,
+    `${options.prefix}/tenant/admin/readiness-feedback/resolve`,
     {
       onRequest: [authenticate.user, authenticate.admin],
       schema: {
         tags: ['readiness'],
-        summary: '平台管理-处理纠错反馈',
+        summary: '平台管理-处理就绪度报告反馈',
         body: {
           type: 'object',
           properties: {
@@ -324,7 +319,7 @@ module.exports = fp(async (fastify, options) => {
     },
     async request => {
       const { tenantId, ...body } = request.body;
-      return services.workforce.resolveReadinessIssue({ tenantId, id: request.userInfo?.id }, body);
+      return services.workforce.resolveReadinessFeedback({ tenantId, id: request.userInfo?.id }, body);
     }
   );
 

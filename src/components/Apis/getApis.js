@@ -48,17 +48,17 @@ const getApis = options => {
             method: 'POST'
           }
         },
-        readinessIssue: {
+        readinessFeedback: {
           list: {
-            url: `${prefix}/tenant/admin/readiness-issue/list`,
+            url: `${prefix}/tenant/admin/readiness-feedback/list`,
             method: 'GET'
           },
           detail: {
-            url: `${prefix}/tenant/admin/readiness-issue/detail`,
+            url: `${prefix}/tenant/admin/readiness-feedback/detail`,
             method: 'GET'
           },
           resolve: {
-            url: `${prefix}/tenant/admin/readiness-issue/resolve`,
+            url: `${prefix}/tenant/admin/readiness-feedback/resolve`,
             method: 'POST'
           }
         },
@@ -327,8 +327,8 @@ const getApis = options => {
             url: `${prefix}/tenant/employee/evidence/remove`,
             method: 'POST'
           },
-          reportReadinessIssue: {
-            url: `${prefix}/tenant/employee/readiness-issue`,
+          reportReadinessFeedback: {
+            url: `${prefix}/tenant/employee/readiness-feedback`,
             method: 'POST'
           },
           create: {

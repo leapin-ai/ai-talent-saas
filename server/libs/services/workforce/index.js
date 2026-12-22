@@ -4,7 +4,7 @@ const createTasks = require('./tasks');
 const createPersonReadiness = require('./personReadiness');
 const createEvidence = require('./evidence');
 const createProfile = require('./profile');
-const createIssues = require('./issues');
+const createFeedback = require('./feedback');
 const createInject = require('./inject');
 
 module.exports = fp(async (fastify, options) => {
@@ -17,7 +17,7 @@ module.exports = fp(async (fastify, options) => {
   const personReadiness = createPersonReadiness(ctx);
   const evidence = createEvidence(ctx);
   const profile = createProfile(ctx);
-  const issues = createIssues(ctx);
+  const feedback = createFeedback(ctx);
   const inject = createInject({
     models,
     services,
@@ -34,7 +34,7 @@ module.exports = fp(async (fastify, options) => {
       ...personReadiness,
       ...evidence,
       ...profile,
-      ...issues,
+      ...feedback,
       ...inject
     }
   });
