@@ -1,4 +1,4 @@
-const { countRoleAiMix } = require('../../utils/role-ai-mix');
+const { countRoleAiMix, toAiMix } = require('../../utils/role-ai-mix');
 const { isReadinessPublishedQuery, readinessPublishedIdWhere, readinessPublishedPositionIds, notListPublishedWhere } = require('../../utils/readiness-published-positions');
 const { normalizeAiEfficiencyGain } = require('./constants');
 
@@ -391,6 +391,7 @@ module.exports = ({ models, services, Op, fastify }) => {
   };
 
   // 任务 AI 构成与详情/列表共用：position.skill.aiExposure → high/medium/low（缺省计 unassessed）
+  // 计数供提示文案；占比一律用 aiMix（toAiMix），前端不再自算
   // 默认按 readiness 评估完成并排除已关闭。readinessPublished 时只保留列表「状态=已发布」的岗位
   const workforceAiMix = async (authenticatePayload, { tenantOrgIds, assessmentStatus, readinessPublished } = {}) => {
     const { tenantId } = authenticatePayload;
@@ -444,7 +445,8 @@ module.exports = ({ models, services, Op, fastify }) => {
         automated: counted.automated,
         augmented: counted.augmented,
         humanLed: counted.humanLed,
-        unassessed: counted.unassessed
+        unassessed: counted.unassessed,
+        aiMix: toAiMix(counted)
       };
     });
 
@@ -452,6 +454,7 @@ module.exports = ({ models, services, Op, fastify }) => {
       positionCount: positions.length,
       taskCount: roles.reduce((sum, item) => sum + item.total, 0),
       mix,
+      aiMix: toAiMix(mix),
       roles,
       capacity: {
         percent: gainWeight ? Math.round(weightedGain / gainWeight) : null,

@@ -9,9 +9,8 @@ import withLocale from './withLocale';
 import { formatMixPercent, roundMixPercent } from './aiMixFormat';
 import style from './workforceAiMix.module.scss';
 
-// 未评估只计数，不参与占比
+// 未评估只计数，不参与占比；占比一律取接口 aiMix（服务端 toAiMix），不在前端自算
 const ASSESSED_KEYS = ['automated', 'augmented', 'humanLed'];
-const sumAssessed = mix => ASSESSED_KEYS.reduce((sum, key) => sum + (mix?.[key] || 0), 0);
 // 标准色板：主色 #4F46E5、辅色 #22d3ee、warning #f59e0b
 const MIX_COLORS = {
   automated: '#4F46E5',
@@ -21,8 +20,6 @@ const MIX_COLORS = {
 };
 // 与总览一致：按 readiness 评估完成，不按职位 status=published
 const DEFAULT_ASSESSMENT_STATUS = ['completed'];
-
-const toPercent = (count, total) => (total ? roundMixPercent((count / total) * 100) : 0);
 
 const MixLegend = ({ formatMessage }) => (
   <Flex wrap gap={12} className={style.legend}>
@@ -40,11 +37,11 @@ const DONUT_LABEL_MIN_PERCENT = 5;
 // 标签落在环宽中线：外径 84px、环宽 28px
 const DONUT_LABEL_RADIUS = 70;
 
-const Donut = ({ mix, total, formatMessage }) => {
-  const assessed = sumAssessed(mix);
+const Donut = ({ aiMix, total, formatMessage }) => {
+  const assessed = aiMix?.total || 0;
   let start = 0;
   const segments = ASSESSED_KEYS.map(key => {
-    const percent = assessed ? (mix[key] / assessed) * 100 : 0;
+    const percent = assessed ? roundMixPercent(aiMix[key]) : 0;
     const segment = { key, start, end: start + percent, percent };
     start += percent;
     return segment;
@@ -65,7 +62,7 @@ const Donut = ({ mix, total, formatMessage }) => {
                 top: `calc(50% - ${Math.cos(angle) * DONUT_LABEL_RADIUS}px)`
               }}
             >
-              {formatMixPercent(toPercent(mix[key], assessed))}%
+              {formatMixPercent(percent)}%
             </span>
           );
         })}
@@ -80,7 +77,7 @@ const Donut = ({ mix, total, formatMessage }) => {
 const StackedBar = ({ role, formatMessage }) => (
   <div className={style['stack-bar']}>
     {ASSESSED_KEYS.map(key => {
-      const percent = toPercent(role[key], sumAssessed(role));
+      const percent = roundMixPercent(role.aiMix?.[key]);
       if (!percent) {
         return null;
       }
@@ -95,7 +92,7 @@ const StackedBar = ({ role, formatMessage }) => (
   </div>
 );
 
-const TopStrip = ({ mix, taskCount, capacityPercent, roleCount, formatMessage }) => (
+const TopStrip = ({ mix, aiMix, taskCount, capacityPercent, roleCount, formatMessage }) => (
   <Row gutter={[12, 12]} align="stretch" className={style['top-strip']}>
     <Col xs={24} lg={16} className={style['panel-col']}>
       <div className={style.stats}>
@@ -108,7 +105,7 @@ const TopStrip = ({ mix, taskCount, capacityPercent, roleCount, formatMessage })
         </div>
         {['automated', 'augmented', 'humanLed'].map(key => (
           <div className={style.stat} key={key}>
-            <div className={style['stat-value']}>{formatMixPercent(toPercent(mix[key], sumAssessed(mix)))}%</div>
+            <div className={style['stat-value']}>{formatMixPercent(aiMix?.[key] || 0)}%</div>
             <div className={style['stat-label']}>
               <i className={style['stat-dot']} style={{ background: MIX_COLORS[key] }} />
               {formatMessage({ id: `position.aiMix.${key}` })}
@@ -175,7 +172,7 @@ export const WorkforceAiMixTopStrip = createWithRemoteLoader({
     const mix = data?.mix || { automated: 0, augmented: 0, humanLed: 0, unassessed: 0 };
     return (
       <Spin spinning={loading} className={style.root}>
-        <TopStrip mix={mix} taskCount={data?.taskCount || 0} capacityPercent={data?.capacity?.percent} roleCount={data?.capacity?.roleCount || 0} formatMessage={formatMessage} />
+        <TopStrip mix={mix} aiMix={data?.aiMix} taskCount={data?.taskCount || 0} capacityPercent={data?.capacity?.percent} roleCount={data?.capacity?.roleCount || 0} formatMessage={formatMessage} />
       </Spin>
     );
   })
@@ -235,7 +232,7 @@ const WorkforceAiMix = createWithRemoteLoader({
     }, [ajax, apis?.workforceAiMix, orgIdsKey, readinessPublished, sharedData, useShared]);
 
     // 按岗位列表只展示已评估；未评估仍计入整体 mix.unassessed，不出现在右侧行
-    const roles = useMemo(() => (data?.roles || []).filter(item => item.total > 0 && sumAssessed(item) > 0).sort((a, b) => (b.aiEfficiencyGain || 0) - (a.aiEfficiencyGain || 0) || b.total - a.total), [data]);
+    const roles = useMemo(() => (data?.roles || []).filter(item => item.total > 0 && item.aiMix?.total > 0).sort((a, b) => (b.aiEfficiencyGain || 0) - (a.aiEfficiencyGain || 0) || b.total - a.total), [data]);
     const maxGain = useMemo(() => roles.reduce((max, role) => Math.max(max, role.aiEfficiencyGain || 0), 0), [roles]);
 
     if (!apis?.workforceAiMix) {
@@ -250,7 +247,7 @@ const WorkforceAiMix = createWithRemoteLoader({
     return (
       <Card className={style.root}>
         <Spin spinning={loading}>
-          {showTopStrip ? <TopStrip mix={mix} taskCount={taskCount} capacityPercent={capacityPercent} roleCount={data?.capacity?.roleCount || 0} formatMessage={formatMessage} /> : null}
+          {showTopStrip ? <TopStrip mix={mix} aiMix={data?.aiMix} taskCount={taskCount} capacityPercent={capacityPercent} roleCount={data?.capacity?.roleCount || 0} formatMessage={formatMessage} /> : null}
           <Flex justify="space-between" align="center" wrap gap={12} className={style.header}>
             <div className={style.title}>{formatMessage({ id: 'position.roleAiMixTitle' })}</div>
             <Flex gap={8} wrap className={style.filters}>
@@ -275,7 +272,7 @@ const WorkforceAiMix = createWithRemoteLoader({
                 </div>
                 {taskCount ? (
                   <Flex vertical align="center" gap={16} className={style['donut-wrap']}>
-                    <Donut mix={mix} total={taskCount} formatMessage={formatMessage} />
+                    <Donut aiMix={data?.aiMix} total={taskCount} formatMessage={formatMessage} />
                     <MixLegend formatMessage={formatMessage} />
                   </Flex>
                 ) : (

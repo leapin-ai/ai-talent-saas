@@ -49,9 +49,9 @@ export const projectTaskValueEffort = skill => {
 export const pointsFromSkills = skills => (Array.isArray(skills) ? skills : []).map(projectTaskValueEffort).filter(Boolean);
 
 /**
- * Map skill.aiExposure → automated / augmented / humanLed.
- * Missing exposure is skipped (not treated as medium).
- * 须与 server/libs/utils/role-ai-mix.js（列表 deriveAiMix / 总览 workforceAiMix）保持同一规则。
+ * 仅供写回前预览（没有接口可取 aiMix）现算；列表 / 详情 / 总览一律用接口返回的 aiMix。
+ * 返回结构与 server/libs/utils/role-ai-mix.js toAiMix 一致：{ automated, augmented, humanLed, total } | null。
+ * aiExposure 缺省跳过（不计 medium）。
  */
 export const buildRoleAiMix = skills => {
   const counts = { automated: 0, augmented: 0, humanLed: 0 };
@@ -66,14 +66,14 @@ export const buildRoleAiMix = skills => {
     }
   });
   const total = counts.automated + counts.augmented + counts.humanLed;
-  const percent = key => (total ? roundMixPercent((counts[key] / total) * 100) : 0);
+  if (!total) {
+    return null;
+  }
+  const percent = key => roundMixPercent((counts[key] / total) * 100);
   return {
-    total,
-    counts,
-    percent: {
-      automated: percent('automated'),
-      augmented: percent('augmented'),
-      humanLed: percent('humanLed')
-    }
+    automated: percent('automated'),
+    augmented: percent('augmented'),
+    humanLed: percent('humanLed'),
+    total
   };
 };

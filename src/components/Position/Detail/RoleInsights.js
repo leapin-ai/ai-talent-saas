@@ -134,6 +134,7 @@ const RoleInsights = createWithRemoteLoader({
     return (
       <RoleInsightsContent
         skill={skills}
+        aiMix={position?.aiMix}
         verdict={outlookToVerdict(position?.outlook)}
         impact={impact}
         skillChange={position?.outlook?.skillChange || position?.outlook?.skill_change || []}

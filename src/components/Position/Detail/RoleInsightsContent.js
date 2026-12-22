@@ -8,7 +8,7 @@ import RoleAiMixBar from './RoleAiMixBar';
 import TaskValueEffortChart from './TaskValueEffortChart';
 import RoleSkillFlowCard from './RoleSkillFlowCard';
 import { buildFlowFromSkillChange } from './skillChangeFlow';
-import { pointsFromSkills } from './taskValueEffort';
+import { buildRoleAiMix, pointsFromSkills } from './taskValueEffort';
 import HintMark from '../../../commons/HintMark';
 import style from './RoleInsights.module.scss';
 
@@ -16,13 +16,15 @@ import style from './RoleInsights.module.scss';
  * Role Insights 只读展示：指标行 + 研判（含 AI 构成）/ 任务价值与投入 + 技能变化 + Task 列表。
  * 岗位详情与分析任务预览共用；分区卡走 system-layout CARD_THEME.section。
  */
-const RoleInsightsContent = withLocale(({ skill, verdict, impact = null, skillChange = null, onOpenTalent }) => {
+const RoleInsightsContent = withLocale(({ skill, aiMix, verdict, impact = null, skillChange = null, onOpenTalent }) => {
   const { formatMessage } = useIntl();
   const [changeFilter, setChangeFilter] = useState('all');
   const [taskView, setTaskView] = useState('list');
   const [focusedSkillId, setFocusedSkillId] = useState(null);
   const skills = Array.isArray(skill) ? skill : [];
   const vePoints = useMemo(() => pointsFromSkills(skills), [skills]);
+  // 有接口 aiMix（含 null）就用接口值；未传（写回前预览）才现算
+  const mix = useMemo(() => (aiMix !== undefined ? aiMix : buildRoleAiMix(skills)), [aiMix, skills]);
   const notInRoleName = formatMessage({ id: 'position.skillFlow.notInRole' });
   const skillFlow = useMemo(() => buildFlowFromSkillChange(skillChange, { notInRoleName }), [skillChange, notInRoleName]);
 
@@ -40,7 +42,7 @@ const RoleInsightsContent = withLocale(({ skill, verdict, impact = null, skillCh
         >
           <SkillOverview skill={skills} verdict={verdict} hideTitle hideMetrics />
           <div className={style['ai-mix-foot']}>
-            <RoleAiMixBar skills={skills} />
+            <RoleAiMixBar value={mix} />
           </div>
         </Card>
         <Card

@@ -6,7 +6,6 @@ import { createWithRemoteLoader } from '@kne/remote-loader';
 import { useIntl } from '@kne/react-intl';
 import { useNavigate } from 'react-router-dom';
 import WorkforceAiMix from '@components/Position/WorkforceAiMix';
-import { roundMixPercent } from '@components/Position/aiMixFormat';
 import { TENANT_ADMIN_PERMISSIONS } from '@components/TenantAdmin/constants';
 import withLocale from './withLocale';
 import OpportunityMetrics from './OpportunityMetrics';
@@ -76,8 +75,8 @@ const WorkforceOverview = createWithRemoteLoader({
         setRoles(
           pageList.map(item => {
             const mix = mixById.get(String(item.id)) || {};
-            const assessed = (mix.automated || 0) + (mix.augmented || 0) + (mix.humanLed || 0);
-            const pct = key => (assessed ? roundMixPercent(((mix[key] || 0) / assessed) * 100) : 0);
+            // 占比直接取接口 aiMix（服务端 toAiMix），不在前端自算
+            const pct = key => mix.aiMix?.[key] || 0;
             return {
               id: item.id,
               name: item.name,

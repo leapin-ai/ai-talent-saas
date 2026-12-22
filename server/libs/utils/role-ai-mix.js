@@ -1,8 +1,8 @@
 /**
- * 与前端详情 RoleAiMixBar / buildRoleAiMix 同一套规则：
+ * 人机工作构成唯一计算口径（列表 / 详情 / 总览接口共用）：
  * skill.aiExposure high→automated / medium→augmented / low→humanLed；
  * 缺省或非法值跳过（不计 medium，也不进占比分母）。
- * 列表、详情写回后的 skill、总览 workforceAiMix 均应走此逻辑。
+ * 前端仅写回前预览（无接口）用 buildRoleAiMix 现算，规则须与此保持一致。
  */
 
 const MIX_KEYS = ['automated', 'augmented', 'humanLed'];
@@ -43,24 +43,30 @@ const countRoleAiMix = skills => {
   });
 };
 
-/** 列表 aiMix：百分比 + 已评估条数作 total（与 AiMixCell / 详情 percent 一致） */
-const deriveAiMixPercents = skills => {
-  const counted = countRoleAiMix(skills);
-  if (!counted.assessed) {
+/**
+ * 计数 → 对外统一的 aiMix：百分比（一位小数，分母仅已评估）+ 已评估条数作 total；无已评估返回 null。
+ * 列表 / 详情 / 总览接口都返回这个结构，前端只展示不再自算。
+ */
+const toAiMix = counts => {
+  const assessed = MIX_KEYS.reduce((sum, key) => sum + (counts?.[key] || 0), 0);
+  if (!assessed) {
     return null;
   }
-  const percent = count => Math.round((count / counted.assessed) * 1000) / 10;
+  const percent = key => Math.round(((counts[key] || 0) / assessed) * 1000) / 10;
   return {
-    automated: percent(counted.automated),
-    augmented: percent(counted.augmented),
-    humanLed: percent(counted.humanLed),
-    total: counted.assessed
+    automated: percent('automated'),
+    augmented: percent('augmented'),
+    humanLed: percent('humanLed'),
+    total: assessed
   };
 };
+
+const deriveAiMixPercents = skills => toAiMix(countRoleAiMix(skills));
 
 module.exports = {
   MIX_KEYS,
   classifyAiExposure,
   countRoleAiMix,
+  toAiMix,
   deriveAiMixPercents
 };
