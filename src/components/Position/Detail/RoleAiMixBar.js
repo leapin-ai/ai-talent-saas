@@ -1,8 +1,6 @@
-import { useMemo } from 'react';
 import { useIntl } from '@kne/react-intl';
 import withLocale from '../withLocale';
 import { formatMixPercent, roundMixPercent } from '../aiMixFormat';
-import { buildRoleAiMix } from './taskValueEffort';
 import HintMark from '../../../commons/HintMark';
 import style from './RoleAiMixBar.module.scss';
 
@@ -12,25 +10,19 @@ const SEGMENTS = [
   { key: 'humanLed', className: style.human }
 ];
 
-const RoleAiMixBar = ({ skills }) => {
+/** value 为接口 aiMix：{ automated, augmented, humanLed, total } | null，只展示不计算 */
+const RoleAiMixBar = ({ value }) => {
   const { formatMessage } = useIntl();
-  const mix = useMemo(() => buildRoleAiMix(skills), [skills]);
+  const mix = value && value.total ? value : null;
 
   return (
-    <div
-      className={style.root}
-      title={
-        mix.total
-          ? `A${formatMixPercent(mix.percent.automated)}% / G${formatMixPercent(mix.percent.augmented)}% / H${formatMixPercent(mix.percent.humanLed)}%`
-          : undefined
-      }
-    >
+    <div className={style.root} title={mix ? `A${formatMixPercent(mix.automated)}% / G${formatMixPercent(mix.augmented)}% / H${formatMixPercent(mix.humanLed)}%` : undefined}>
       <div className={style.head}>
         <span className={style.label}>
           {formatMessage({ id: 'position.roleAiMixTitle' })}
           <HintMark title={formatMessage({ id: 'position.roleAiMixTip' })} />
         </span>
-        {mix.total ? (
+        {mix ? (
           <div className={style.legend}>
             {SEGMENTS.map(item => (
               <span key={item.key}>
@@ -41,10 +33,10 @@ const RoleAiMixBar = ({ skills }) => {
           </div>
         ) : null}
       </div>
-      {mix.total ? (
+      {mix ? (
         <div className={style.bar} aria-hidden="true">
           {SEGMENTS.map(item => {
-            const pct = roundMixPercent(mix.percent[item.key]);
+            const pct = roundMixPercent(mix[item.key]);
             if (!pct) {
               return null;
             }
