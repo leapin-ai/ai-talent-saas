@@ -15,6 +15,7 @@ import RightColumn from './RightColumn';
 import ProfileReadiness from './ProfileReadiness';
 import CardGate from './CardGate';
 import ReportGuideLink from '../../commons/ReportGuideLink';
+import FeedbackButton from './FeedbackButton';
 import style from './style.module.scss';
 import { resolveIntentionDisplay } from './intentionPositionUtils';
 
@@ -49,8 +50,6 @@ const TalentProfile = createWithRemoteLoader({
       hideProfileData = false,
       /** 岗位详情跳转路径前缀（相对 baseUrl） */
       positionPath = 'general/position',
-      /** 证据区「看起来不对」：默认展示；仅手动 Task（如完善档案生成审核）传 false */
-      showLooksWrong = true,
       embed,
       empty,
       onData,
@@ -469,7 +468,14 @@ const TalentProfile = createWithRemoteLoader({
               className={style['profile-tabs']}
               defaultActiveKey={defaultProfileTab}
               renderTabBar={showReadinessTab ? undefined : () => null}
-              tabBarExtraContent={showReadinessTab ? <ReportGuideLink type="employee" /> : null}
+              tabBarExtraContent={
+                showReadinessTab ? (
+                  <Flex align="center">
+                    <FeedbackButton employeeId={employeeId} positionId={positionId} />
+                    <ReportGuideLink type="employee" />
+                  </Flex>
+                ) : null
+              }
               items={[
                 showReadinessTab
                   ? {
@@ -483,7 +489,6 @@ const TalentProfile = createWithRemoteLoader({
                           displayName={profileData.name}
                           positionId={positionId}
                           readOnly={readOnly || readinessReadOnly}
-                          showLooksWrong={showLooksWrong}
                           analysisOverride={data.skillAnalysisDraft || null}
                           onSaveAnalysis={saveSkillAnalysis}
                           onGenerateInsight={onGenerateInsight}
