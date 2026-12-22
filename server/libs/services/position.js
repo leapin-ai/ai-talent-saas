@@ -89,6 +89,7 @@ module.exports = fp(async (fastify, options) => {
       position.setDataValue('tenantOrgId', null);
     }
     position.setDataValue('orgEnums', orgEnums);
+    position.setDataValue('aiMix', deriveAiMix(position.skill));
     try {
       const strategies = await models.positionWorkforceStrategy.findAll({
         where: { tenantId, positionId: position.id },
@@ -1044,8 +1045,9 @@ module.exports = fp(async (fastify, options) => {
     return 'low';
   };
 
-  /** 列表 AI 构成：与详情 buildRoleAiMix / 总览 workforceAiMix 共用 role-ai-mix（缺省不回落 medium） */
-  const deriveAiMix = skill => deriveAiMixPercents(normalizePositionSkills(skill));
+  /** 列表 / 详情 aiMix：与总览 workforceAiMix 共用 role-ai-mix（缺省不回落 medium） */
+  // 不能先过 normalizePositionSkills：它会把缺省 aiExposure 补成 medium，导致 AI 增强偏高
+  const deriveAiMix = skill => deriveAiMixPercents(Array.isArray(skill) ? skill : []);
 
   const normalizeAiEfficiencyGain = value => {
     if (value == null || value === '') {

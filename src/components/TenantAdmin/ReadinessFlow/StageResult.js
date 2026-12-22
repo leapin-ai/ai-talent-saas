@@ -882,7 +882,7 @@ const RoleApplyResult = ({ output, input, tr, personDirectory = [] }) => {
         {
           key: 'insights',
           label: formatMessage({ id: 'position.tabRoleInsights' }),
-          children: <RoleInsightsContent skill={skills} verdict={verdict} impact={impact} skillChange={skillChange} onOpenTalent={() => setTab('analyze')} />
+          children: <RoleInsightsContent skill={skills} aiMix={position?.aiMix} verdict={verdict} impact={impact} skillChange={skillChange} onOpenTalent={() => setTab('analyze')} />
         },
         {
           key: 'analyze',
