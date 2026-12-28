@@ -6,7 +6,7 @@ import { useIntl } from '@kne/react-intl';
 const LinkEmployeeAction = createWithRemoteLoader({
   modules: ['components-core:FormInfo@useFormModal', 'components-core:FormInfo', 'components-core:Global@usePreset']
 })(
-  withLocale(({ remoteModules, data, apis, onSuccess, ...props }) => {
+  withLocale(({ remoteModules, data, apis, onSuccess, fetchOptions, getFormInner, options, ...props }) => {
     const { formatMessage } = useIntl();
     const [useFormModal, FormInfo, usePreset] = remoteModules;
     const { SuperSelect } = FormInfo.fields;

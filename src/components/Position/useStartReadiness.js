@@ -1,5 +1,5 @@
 import { useCallback } from 'react';
-import { message } from 'antd';
+import message from '../../commons/appMessage';
 import { useIntl } from '@kne/react-intl';
 import CreateFormInner, { buildJdFromPosition, pickCreateEmployees, pickCreateManagers } from '@components/TenantAdmin/ReadinessFlow/CreateFormInner';
 

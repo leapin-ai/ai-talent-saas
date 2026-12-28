@@ -17,7 +17,7 @@ const CertificateCard = withLocale(({ items, onAdd, onRemove, onItemChange }) =>
         <MdCardMembership className={style['card-icon-yellow']} />
         <Title level={4}>{formatMessage({ id: 'employeeInfoForm.certificateTitle' })}</Title>
       </Flex>
-      <Space direction="vertical" className={style['tag-list']}>
+      <Space orientation="vertical" className={style['tag-list']}>
         {items.map((item, index) => (
           <Flex key={index} align="center" gap={8}>
             <Input placeholder={formatMessage({ id: 'employeeInfoForm.certificatePlaceholder' })} value={item} onChange={e => onItemChange(index, e.target.value)} />

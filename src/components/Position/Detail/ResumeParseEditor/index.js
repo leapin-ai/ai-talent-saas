@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useCallback, useMemo } from 'react';
 import { Button, Descriptions, Empty, Flex, Typography } from 'antd';
 import { createWithRemoteLoader } from '@kne/remote-loader';
 import { formatDateRange, formatValue } from './assessmentReviewUtils';
@@ -88,11 +88,14 @@ const ResumeParseEditor = createWithRemoteLoader({
   const { Input, TextArea, DatePicker, Select, PhoneNumber } = FormInfo.fields;
   const readOnly = !onChange;
 
-  const resume = data && typeof data === 'object' ? data : {};
+  const resume = useMemo(() => (data && typeof data === 'object' ? data : {}), [data]);
 
-  const patch = patchData => {
-    onChange?.(Object.assign({}, resume, patchData));
-  };
+  const patch = useCallback(
+    patchData => {
+      onChange?.(Object.assign({}, resume, patchData));
+    },
+    [onChange, resume]
+  );
 
   const listHandlers = useMemo(
     () => ({
@@ -112,7 +115,7 @@ const ResumeParseEditor = createWithRemoteLoader({
         onDelete: index => patch({ projectList: removeListItem(resume.projectList, index) })
       }
     }),
-    [resume]
+    [patch, resume]
   );
 
   if (mode === 'original') {

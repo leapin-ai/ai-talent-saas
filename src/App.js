@@ -8,12 +8,14 @@ import TenantPortal from '@components/TenantPortal';
 import UserSystemLayout from '@components/UserSystemLayout';
 import PublicSystemLayout from '@components/PublicSystemLayout';
 import ShareReport from '@components/ShareReport';
+import { PublicApply, PublicInterviewFeedback } from '@components/TalentAcquisition';
 import ReadinessConfirm from '@components/ReadinessConfirm';
 import { Page } from '@kne/system-layout';
 import { getManualTaskAction } from '@components/DefaultManualCompleteTask';
 import withLocale from './withLocale';
 import { useIntl } from '@kne/react-intl';
 import { getOidcClient } from './commons/oidcClient';
+import BindAppMessage from './commons/BindAppMessage';
 import './index.scss';
 
 const Protected = ({ children }) => <RemoteLoader module="components-admin:Oidc@OidcAuthenticate">{children}</RemoteLoader>;
@@ -179,6 +181,20 @@ const AppContent = withLocale(({ baseUrl, appManagerEnabled, AfterUserLoginLayou
           element: <ShareReport />
         },
         {
+          path: 'ta-apply',
+          title: 'Apply',
+          element: (
+            <PublicSystemLayout>
+              <PublicApply />
+            </PublicSystemLayout>
+          )
+        },
+        {
+          path: 'ta-interview-feedback',
+          title: 'Interview Feedback',
+          element: <PublicInterviewFeedback />
+        },
+        {
           path: 'readiness-confirm',
           title: 'Confirm Survey',
           element: <ReadinessConfirm />
@@ -254,6 +270,7 @@ const App = createWithRemoteLoader({
   const baseUrl = '';
   return (
     <Global preset={globalPreset} themeToken={globalPreset.themeToken}>
+      <BindAppMessage />
       <AppContent baseUrl={baseUrl} appManagerEnabled={!!globalPreset.capabilities?.appManager} AfterUserLoginLayout={AfterUserLoginLayout} AdminLayout={AdminLayout} />
     </Global>
   );

@@ -58,7 +58,7 @@ const BaseFormInner = createWithRemoteLoader({
     return (
       <Flex vertical gap={10}>
         {action !== 'edit' && (
-          <Spin tip="简历解析中..." spinning={parseResume}>
+          <Spin description="简历解析中..." spinning={parseResume}>
             <FormInfo
               title="从简历解析"
               bordered

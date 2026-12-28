@@ -59,7 +59,7 @@ const OpportunityMetrics = createWithRemoteLoader({
       return () => {
         cancelled = true;
       };
-    }, [ajax, apis?.workforceSummary, apis?.workforcePeopleSummary, aiMixData]);
+    }, [ajax, apis?.workforceSummary, apis?.workforcePeopleSummary, apis?.workforceAiMix, aiMixData]);
 
     if (!metrics) {
       return null;

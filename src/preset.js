@@ -1,6 +1,7 @@
 import React from 'react';
 import { preset as fetchPreset } from '@kne/react-fetch';
-import { Empty, message } from 'antd';
+import { Empty } from 'antd';
+import message from './commons/appMessage';
 import { preset as remoteLoaderPreset, loadModule } from '@kne/remote-loader';
 import createAjax from '@kne/axios-fetch';
 import localStorage from '@kne/local-storage';

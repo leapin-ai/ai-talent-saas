@@ -113,6 +113,14 @@ export const ManagementModuleIcon = () => (
   </ModuleGlyph>
 );
 
+export const AcquisitionModuleIcon = () => (
+  <ModuleGlyph>
+    <rect x="3.4" y="5.2" width="13.2" height="10.4" rx="1.6" {...moduleStrokeProps} />
+    <path d="M7.2 5.2V4.4c0-.8.6-1.4 1.4-1.4h2.8c.8 0 1.4.6 1.4 1.4v.8" {...moduleStrokeProps} />
+    <path d="M3.4 9.2h13.2" {...moduleStrokeProps} />
+  </ModuleGlyph>
+);
+
 export const DevelopmentModuleIcon = () => (
   <ModuleGlyph>
     <path d="M10 17.2V9.6" {...moduleStrokeProps} />
@@ -305,7 +313,9 @@ export const resolveSubAppMenuIcon = (icon, base, iconSvg) => {
 
   const srcIsAbsolute = /^(https?:)?\/\//i.test(src);
   const srcIsSameOriginAbsolute =
-    srcIsAbsolute && typeof window !== 'undefined' && (() => {
+    srcIsAbsolute &&
+    typeof window !== 'undefined' &&
+    (() => {
       try {
         return new URL(src, window.location.origin).origin === window.location.origin;
       } catch (_) {

@@ -11,6 +11,7 @@ import withLocale from './withLocale';
 import { StatCard, StatIcons, StatusTag } from './common';
 import { BIZ_UNIT_FILTER, filterValueOf, formatDate, getDimensionList, getProjectStatus, localPage } from './constants';
 import { useApiAction } from './useApiAction';
+import omitBizUnitActionProps from '../../commons/omitBizUnitActionProps';
 import style from './style.module.scss';
 
 const STATUS_OPTIONS = ['draft', 'notStarted', 'inProgress', 'completed'];
@@ -125,18 +126,18 @@ const ProjectTable = ({ remoteModules, data, baseUrl, canCreate, canEdit, refres
     });
   const getActionList = ({ data: item, ...actionProps }) => {
     if (item.viewStatus === 'completed') {
-      return [{ ...actionProps, data: item, type: 'primary', children: formatMessage({ id: 'viewReport' }), onClick: go(item, '/report') }];
+      return [{ ...omitBizUnitActionProps(actionProps), type: 'primary', children: formatMessage({ id: 'viewReport' }), onClick: go(item, '/report') }];
     }
-    const actions = [{ ...actionProps, data: item, children: formatMessage({ id: 'viewDetail' }), onClick: go(item, '') }];
+    const actions = [{ ...omitBizUnitActionProps(actionProps), children: formatMessage({ id: 'viewDetail' }), onClick: go(item, '') }];
     if (canEdit && item.viewStatus === 'draft') {
-      actions.push({ ...actionProps, data: item, children: formatMessage({ id: 'startReview' }), onClick: () => startReview(item) });
+      actions.push({ ...omitBizUnitActionProps(actionProps), children: formatMessage({ id: 'startReview' }), onClick: () => startReview(item) });
     }
     if (item.status === 'open') {
-      actions.push({ ...actionProps, data: item, children: formatMessage({ id: 'endReview' }), onClick: () => endReview(item) });
+      actions.push({ ...omitBizUnitActionProps(actionProps), children: formatMessage({ id: 'endReview' }), onClick: () => endReview(item) });
     }
     actions.push(
-      { ...actionProps, data: item, children: formatMessage({ id: 'addParticipant' }), disabled: item.status !== 'open', onClick: go(item, '/invite') },
-      { ...actionProps, data: item, children: formatMessage({ id: 'viewReport' }), onClick: go(item, '/report') }
+      { ...omitBizUnitActionProps(actionProps), children: formatMessage({ id: 'addParticipant' }), disabled: item.status !== 'open', onClick: go(item, '/invite') },
+      { ...omitBizUnitActionProps(actionProps), children: formatMessage({ id: 'viewReport' }), onClick: go(item, '/report') }
     );
     return actions;
   };
@@ -199,9 +200,7 @@ const ProjectList = createWithRemoteLoader({
     return guard(
       <Fetch
         {...apis.talentSaas.tenant.talentReview.projectList}
-        render={({ data, refresh }) => (
-          <ProjectTable remoteModules={[BizUnit, TablePageRender, Filter, usePreset]} data={data || {}} baseUrl={baseUrl} canCreate={canCreate} canEdit={canEdit} refresh={refresh} />
-        )}
+        render={({ data, refresh }) => <ProjectTable remoteModules={[BizUnit, TablePageRender, Filter, usePreset]} data={data || {}} baseUrl={baseUrl} canCreate={canCreate} canEdit={canEdit} refresh={refresh} />}
       />
     );
   })

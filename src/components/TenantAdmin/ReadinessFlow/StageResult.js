@@ -648,7 +648,7 @@ const ClaimsResult = ({ output, input, tr }) => {
 
 /** 个人报告：映射为 ProfileReadiness 只读预览 */
 const PersonReportResult = ({ output, input, personName, tr }) => {
-  const params = input?.params || {};
+  const params = useMemo(() => input?.params || {}, [input]);
   const analysis = useMemo(
     () =>
       buildPersonAnalysis({
@@ -656,7 +656,7 @@ const PersonReportResult = ({ output, input, personName, tr }) => {
         assess: params.assess,
         forecast: forecastFromParams(params)
       }),
-    [output, input]
+    [output, params]
   );
   const displayName = personName || params.person_name || params.name || params.person_id || '';
   return (

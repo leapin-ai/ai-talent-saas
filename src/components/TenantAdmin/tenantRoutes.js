@@ -26,6 +26,17 @@ export const TENANT_ROUTE = {
   development: {
     ext: (appName, menuKey) => `/development/ext/${appName}/${menuKey}`
   },
+  acquisition: {
+    jobs: '/ta/jobs',
+    jobCreate: '/ta/jobs/create',
+    jobDetail: id => `/ta/jobs/${id}`,
+    candidates: '/ta/candidates',
+    candidateDetail: id => `/ta/candidates/${id}`,
+    models: '/ai-interview/models',
+    modelDetail: id => `/ai-interview/models/${id}`,
+    hiringHealth: '/ta/insights/hiring-health',
+    aiResults: '/ta/insights/ai-results'
+  },
   general: {
     profile: '/profile',
     apps: '/apps',

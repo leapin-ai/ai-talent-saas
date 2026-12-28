@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import { message } from 'antd';
+import message from '../../commons/appMessage';
 import dayjs from 'dayjs';
 import { useIntl } from '@kne/react-intl';
 import ShareReportFormInner from './ShareReportFormInner';

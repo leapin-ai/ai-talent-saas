@@ -1,5 +1,6 @@
 const fp = require('fastify-plugin');
 const { getApiBase, createSignedHeaders, openApiRequest } = require('../utils/aiInterviewOpenApi');
+const { normalizeInvitePhone, isInvitePhoneReady } = require('../utils/invite-phone');
 
 /** 租户 AI 面试连接统一取自「AI 面试设置」（talentReviewSetting），本服务只负责 open-api 调用 */
 module.exports = fp(async (fastify, options) => {
@@ -31,7 +32,8 @@ module.exports = fp(async (fastify, options) => {
         filter: Object.assign({}, filter || {}, {
           status: 'open',
           startTime: { endTime: now },
-          endTime: { startTime: now }
+          endTime: { startTime: now },
+          scene: 'interview'
         })
       }
     });
@@ -110,17 +112,19 @@ module.exports = fp(async (fastify, options) => {
       getProjects,
       inviteCandidate: async ({ tenantId, projectId, name, email, phone, description, expires, needLoginShorten = true, needNotice = true }) => {
         const credentials = await getCredentials(tenantId);
+        const normalizedPhone = normalizeInvitePhone(phone);
+        // 邮箱或手机有其一即可；邮箱已有效时不把无法识别的号码送去开放接口，避免整单失败
+        const phoneForInvite = !normalizedPhone ? undefined : isInvitePhoneReady(normalizedPhone) || !email ? normalizedPhone : undefined;
         return openApiRequest(credentials, 'project/invite-candidate', {
           method: 'POST',
           body: {
             id: projectId,
             name,
             email: email || undefined,
-            phone: phone || undefined,
+            phone: phoneForInvite,
             description: description || undefined,
             expires,
             needLoginShorten,
-            // open-api 后续正式支持；当前 inviteCandidateWithNoLogin 内部已默认不发提醒，仍透传
             needNotice
           }
         });
@@ -188,6 +192,17 @@ module.exports = fp(async (fastify, options) => {
         const localId = await transferToLocal(credentials, fileId);
         return fastify.fileManager.services.getFileUrl({ id: localId });
       },
+      /** 只取 AI 面试域文件地址，不下载转存；取不到返回 null（供列表里的头像、预览视频使用） */
+      resolveFileUrl: async ({ tenantId, id }) => {
+        const fileId = String(id || '').split('?')[0];
+        if (!fileId) {
+          return null;
+        }
+        if (/^https?:\/\//i.test(fileId)) {
+          return String(id);
+        }
+        return resolveRemoteUrl(await getCredentials(tenantId), fileId);
+      },
       /**
        * 把 AI 面试域的文件（如面试录像）转存到本仓文件系统，返回本仓文件 ID
        * 先取 static/file-url 的真实地址下载，取不到再走 static/file-id
@@ -201,6 +216,95 @@ module.exports = fp(async (fastify, options) => {
       getAjaxBaseUrl: apiUrl => {
         const apiBase = getApiBase(apiUrl);
         return apiBase.replace(/\/api\/v\d+$/i, '');
+      },
+      clientRequest: async ({ tenantId, pathname, method, body, query }) => {
+        const credentials = await getCredentials(tenantId);
+        return openApiRequest(credentials, pathname, { method, body, query });
+      },
+      listQuestionModels: async ({ tenantId, currentPage = 1, perPage = 50, filter }) => {
+        const credentials = await getCredentials(tenantId);
+        return openApiRequest(credentials, 'client/question-model/list', {
+          query: { currentPage, perPage, filter: Object.assign({}, filter || {}, { scene: 'interview', type: 'interview' }) }
+        });
+      },
+      getQuestionModel: async ({ tenantId, id }) => {
+        const credentials = await getCredentials(tenantId);
+        return openApiRequest(credentials, 'client/question-model/detail', { query: { id } });
+      },
+      listDigitals: async ({ tenantId, currentPage = 1, perPage = 100 }) => {
+        const credentials = await getCredentials(tenantId);
+        return openApiRequest(credentials, 'client/digital/list', { query: { currentPage, perPage } });
+      },
+      listDigitalQuestions: async ({ tenantId, query }) => {
+        const credentials = await getCredentials(tenantId);
+        return openApiRequest(credentials, 'client/digital-list', { query: query || {} });
+      },
+      listMultiRelations: async ({ tenantId, query }) => {
+        const credentials = await getCredentials(tenantId);
+        return openApiRequest(credentials, 'client/multi-relations', { query: query || {} });
+      },
+      createInterviewProject: async ({ tenantId, body }) => {
+        const credentials = await getCredentials(tenantId);
+        return openApiRequest(credentials, 'client/project/create', {
+          method: 'POST',
+          body: Object.assign({}, body, { scene: 'interview' })
+        });
+      },
+      saveInterviewProject: async ({ tenantId, body }) => {
+        const credentials = await getCredentials(tenantId);
+        return openApiRequest(credentials, 'client/project/save', { method: 'POST', body });
+      },
+      setInterviewProjectStatus: async ({ tenantId, id, status }) => {
+        const credentials = await getCredentials(tenantId);
+        return openApiRequest(credentials, 'client/project/status', { method: 'POST', body: { id, status } });
+      },
+      createProjectQuestions: async ({ tenantId, body }) => {
+        const credentials = await getCredentials(tenantId);
+        return openApiRequest(credentials, 'client/project-question/create', { method: 'POST', body });
+      },
+      listInterviewProjects: async ({ tenantId, currentPage = 1, perPage = 50, filter }) => {
+        const credentials = await getCredentials(tenantId);
+        return openApiRequest(credentials, 'project/list', {
+          query: {
+            currentPage,
+            perPage,
+            filter: Object.assign({}, filter || {}, { scene: 'interview' })
+          }
+        });
+      },
+      batchInvite: async ({ tenantId, body }) => {
+        const credentials = await getCredentials(tenantId);
+        return openApiRequest(credentials, 'project/batch-invite', { method: 'POST', body });
+      },
+      listInvites: async ({ tenantId, projectId, currentPage = 1, perPage = 50, filter }) => {
+        const credentials = await getCredentials(tenantId);
+        return openApiRequest(credentials, 'project/invite-list', {
+          query: { id: projectId, currentPage, perPage, filter: filter || {} }
+        });
+      },
+      resendInvite: async ({ tenantId, body }) => {
+        const credentials = await getCredentials(tenantId);
+        return openApiRequest(credentials, 'project/invite-resend', { method: 'POST', body });
+      },
+      modifyInviteExpires: async ({ tenantId, body }) => {
+        const credentials = await getCredentials(tenantId);
+        return openApiRequest(credentials, 'project/invite-modify-expires', { method: 'POST', body });
+      },
+      cancelInterview: async ({ tenantId, body }) => {
+        const credentials = await getCredentials(tenantId);
+        return openApiRequest(credentials, 'project/interview-cancel', { method: 'POST', body });
+      },
+      regetReport: async ({ tenantId, body }) => {
+        const credentials = await getCredentials(tenantId);
+        return openApiRequest(credentials, 'project/interview-reget-report', { method: 'POST', body });
+      },
+      shareInterview: async ({ tenantId, query }) => {
+        const credentials = await getCredentials(tenantId);
+        return openApiRequest(credentials, 'project/share', { query: query || {} });
+      },
+      statisticsDashboard: async ({ tenantId, query }) => {
+        const credentials = await getCredentials(tenantId);
+        return openApiRequest(credentials, 'statistics/dashboard', { query: query || {} });
       }
     }
   });

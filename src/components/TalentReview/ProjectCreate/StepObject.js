@@ -58,15 +58,7 @@ const QuestionFields = ({ FormInfo }) => {
         />,
         hasOptions(formData.type) ? <MultiField name="options" label={formatMessage({ id: 'options' })} rule="REQ LEN-0-100" field={FormInput} placeholder={formatMessage({ id: 'optionPlaceholder' })} block /> : null,
         <FormSwitch name="showInReport" label={formatMessage({ id: 'showInReport' })} />,
-        formData.showInReport ? (
-          <FormInput
-            name="reportTitle"
-            label={formatMessage({ id: 'reportDisplayTitle' })}
-            rule="LEN-0-60"
-            placeholder={formData.title || formatMessage({ id: 'reportDisplayTitlePlaceholder' })}
-            block
-          />
-        ) : null,
+        formData.showInReport ? <FormInput name="reportTitle" label={formatMessage({ id: 'reportDisplayTitle' })} rule="LEN-0-60" placeholder={formData.title || formatMessage({ id: 'reportDisplayTitlePlaceholder' })} block /> : null,
         hasOptions(formData.type) ? <FormSwitch name="showInTalentPortrait" label={formatMessage({ id: 'showInTalentPortrait' })} /> : null
       ].filter(Boolean)}
     />
@@ -105,7 +97,8 @@ const QuestionModal = createWithRemoteLoader({
           });
           delete next.showInTalentPortrait;
           onOk(next);
-        }      }}
+        }
+      }}
     >
       <QuestionFields FormInfo={FormInfo} />
     </FormModal>
@@ -135,7 +128,7 @@ const StepObject = createWithRemoteLoader({
     const next = localizeQuestions(questions, locale);
     const changed = next.some((item, index) => item.title !== questions[index]?.title || JSON.stringify(item.options) !== JSON.stringify(questions[index]?.options));
     if (changed) onChange(next);
-  }, [locale]);
+  }, [locale, onChange, questions]);
 
   const onPresetChange = checkedIds => {
     const keep = questions.filter(q => {
@@ -231,11 +224,7 @@ const StepObject = createWithRemoteLoader({
               ) : null}
               <div className={style['question-card-settings']}>
                 <div className={style['question-card-setting-row']}>
-                  <Switch
-                    size="small"
-                    checked={!!item.showInReport}
-                    onChange={checked => patchQuestion(item.key, { showInReport: checked, reportTitle: checked ? item.reportTitle || '' : '' })}
-                  />
+                  <Switch size="small" checked={!!item.showInReport} onChange={checked => patchQuestion(item.key, { showInReport: checked, reportTitle: checked ? item.reportTitle || '' : '' })} />
                   <span>{formatMessage({ id: 'showInReport' })}</span>
                 </div>
                 {item.showInReport ? (
@@ -252,11 +241,7 @@ const StepObject = createWithRemoteLoader({
                 ) : null}
                 {isChoiceQuestion(item.type) ? (
                   <div className={style['question-card-setting-row']}>
-                    <Switch
-                      size="small"
-                      checked={item.showInDensity !== false}
-                      onChange={checked => patchQuestion(item.key, { showInDensity: checked })}
-                    />
+                    <Switch size="small" checked={item.showInDensity !== false} onChange={checked => patchQuestion(item.key, { showInDensity: checked })} />
                     <span>{formatMessage({ id: 'showInTalentPortrait' })}</span>
                   </div>
                 ) : null}

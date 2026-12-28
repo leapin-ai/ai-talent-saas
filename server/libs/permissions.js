@@ -1,9 +1,10 @@
 /**
- * 管理端权限树 — 按侧栏三大模块 + 通用重组。
+ * 管理端权限树 — 按侧栏四大模块 + 通用重组。
  * code 路径含分组前缀，例如 tenant-admin:strategy:position-management:view。
  *
  * - 组织人才战略 strategy：总览 / 岗位转型 / 人员就绪度
  * - 人才管理 management：内部人才市场（发现）/ 人才盘点
+ * - 人才招聘 acquisition：职位 / 候选人 / 模型 / 洞察
  * - 人才发展 development：AI入职 / AI教练
  * - 通用 general：个人档案 / 岗位列表（原市场）/ 员工列表（原市场）/ 应用中心
  */
@@ -202,6 +203,32 @@ module.exports = {
                   code: 'invite'
                 }
               ]
+            }
+          ]
+        },
+        {
+          name: '人才招聘',
+          code: 'acquisition',
+          modules: [
+            {
+              name: '职位',
+              code: 'jobs',
+              permissions: [{ name: '查看', code: 'view' }]
+            },
+            {
+              name: '候选人',
+              code: 'candidates',
+              permissions: [{ name: '查看', code: 'view' }]
+            },
+            {
+              name: '模型',
+              code: 'models',
+              permissions: [{ name: '查看', code: 'view' }]
+            },
+            {
+              name: '洞察',
+              code: 'insights',
+              permissions: [{ name: '查看', code: 'view' }]
             }
           ]
         },

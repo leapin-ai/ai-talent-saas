@@ -150,7 +150,7 @@ const HeaderCard = createWithRemoteLoader({
           </div>
         </Card>
         {showProfileData ? (
-          <Drawer title={formatMessage({ id: 'talentProfile.viewSources' })} open={sourcesOpen} onClose={() => setSourcesOpen(false)} width={mobile ? '100%' : 420} destroyOnClose>
+          <Drawer title={formatMessage({ id: 'talentProfile.viewSources' })} open={sourcesOpen} onClose={() => setSourcesOpen(false)} width={mobile ? '100%' : 420} destroyOnHidden>
             <ProfileEvidence employeeId={employeeId} percent={percent} checklist={checklist} variant="sources" />
           </Drawer>
         ) : null}
