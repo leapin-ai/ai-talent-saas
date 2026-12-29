@@ -1,9 +1,10 @@
-import { Button, message } from 'antd';
+import { Button } from 'antd';
+import message from '../../commons/appMessage';
 import { createWithRemoteLoader } from '@kne/remote-loader';
 
 const DefaultManualCompleteTask = createWithRemoteLoader({
   modules: ['components-core:Global@usePreset']
-})(({ remoteModules, data, onSuccess, children, ...props }) => {
+})(({ remoteModules, data, onSuccess, children, fetchOptions, getFormInner, apis: _apis, options, ...props }) => {
   const [usePreset] = remoteModules;
   const { apis, ajax } = usePreset();
 

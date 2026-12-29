@@ -13,7 +13,6 @@ const FORM_INFO_CLASS = 'position-form-info';
 
 const JobTitleField = ({ FormInfo, formModal, apis, isEdit, ajax, recordData, basicsInline = false }) => {
   const { useFormContext, fields } = FormInfo;
-  const FormInfoList = FormInfo;
   const { Input } = fields;
   const { formData, openApi } = useFormContext();
   const { formatMessage } = useIntl();
@@ -53,9 +52,9 @@ const JobTitleField = ({ FormInfo, formModal, apis, isEdit, ajax, recordData, ba
           }
         }
       },
-      children: <FormInfoList column={1} className={FORM_INFO_CLASS} list={buildDetailsFields({ FormInfo, apis, formatMessage, mobile, required: true, orgInterceptor: false })} />
+      children: <FormInfo column={1} className={FORM_INFO_CLASS} list={buildDetailsFields({ FormInfo, apis, formatMessage, mobile, required: true, orgInterceptor: false })} />
     });
-  }, [ajax, apis, formModal, formatMessage, FormInfo, FormInfoList, getFormSnapshot, isEdit, message, mobile, openApi, recordData]);
+  }, [ajax, apis, formModal, formatMessage, FormInfo, getFormSnapshot, isEdit, message, mobile, openApi, recordData]);
 
   return (
     <div className={style.field} data-job-title-field>

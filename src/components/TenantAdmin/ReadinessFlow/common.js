@@ -1,5 +1,5 @@
 import { useCallback } from 'react';
-import { message } from 'antd';
+import message from '../../../commons/appMessage';
 
 /**
  * 仅走 Readiness 流程接口：统一取 data，业务错误抛出。

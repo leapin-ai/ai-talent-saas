@@ -16,6 +16,7 @@ import { defaultInviteExpires, disableInviteExpiresDate, isInviteExpiresInvalid 
 import { useApiAction } from './useApiAction';
 import { TENANT_ROUTE, tenantHref } from '../TenantAdmin/tenantRoutes';
 import PageSpin from '../../commons/PageSpin';
+import omitBizUnitActionProps from '../../commons/omitBizUnitActionProps';
 import style from './style.module.scss';
 
 /** 组织成员 / 评估邀请 → 雇员 id（employeeNo 或邮箱/手机匹配） */
@@ -213,10 +214,7 @@ const PerformanceUploadModal = createWithRemoteLoader({
     [formatMessage]
   );
 
-  const previewData = useMemo(
-    () => previewRows.map((row, index) => Object.assign({}, row, { id: `${row.employeeNo}-${row.rowNumber || index}` })),
-    [previewRows]
-  );
+  const previewData = useMemo(() => previewRows.map((row, index) => Object.assign({}, row, { id: `${row.employeeNo}-${row.rowNumber || index}` })), [previewRows]);
 
   const downloadTemplate = async () => {
     setDownloading(true);
@@ -307,9 +305,7 @@ const PerformanceUploadModal = createWithRemoteLoader({
           >
             <p className="ant-upload-drag-icon">{previewLoading ? <Spin /> : <InboxOutlined />}</p>
             <p className="ant-upload-text">{formatMessage({ id: 'performanceUploadText' })}</p>
-            <p className="ant-upload-hint">
-              {fileName ? formatMessage({ id: 'performanceFileReadyImmediate' }, { name: fileName }) : formatMessage({ id: 'performanceUploadImmediateTip' })}
-            </p>
+            <p className="ant-upload-hint">{fileName ? formatMessage({ id: 'performanceFileReadyImmediate' }, { name: fileName }) : formatMessage({ id: 'performanceUploadImmediateTip' })}</p>
           </Upload.Dragger>
         </div>
         {previewRows.length > 0 ? (
@@ -361,16 +357,7 @@ const EditPerformanceModal = createWithRemoteLoader({
         column={1}
         list={[
           <Input name="name" label={formatMessage({ id: 'name' })} disabled block />,
-          <InputNumber
-            name="totalScore"
-            label={formatMessage({ id: 'performanceScore' })}
-            rule="REQ"
-            min={min}
-            max={max}
-            precision={2}
-            description={formatMessage({ id: 'performanceScoreScaleHint' }, { scale: scoreScale })}
-            block
-          />
+          <InputNumber name="totalScore" label={formatMessage({ id: 'performanceScore' })} rule="REQ" min={min} max={max} precision={2} description={formatMessage({ id: 'performanceScoreScaleHint' }, { scale: scoreScale })} block />
         ]}
       />
     </FormModal>
@@ -601,11 +588,9 @@ const MemberTable = ({ remoteModules, projects, usePreset, baseUrl, initialProje
   const projectLabel = formatMessage({ id: 'reviewProject' });
   const optionOf = item => ({ value: String(item.id), label: item.name });
   const locked = !!fixedProject;
-  const projectList = locked ? [fixedProject] : projects;
+  const projectList = useMemo(() => (locked ? [fixedProject] : projects), [locked, fixedProject, projects]);
   const initialProject = locked ? fixedProject : projectList.find(item => String(item.id) === initialProjectId) || projectList[0];
-  const [filterValue, setFilterValue] = useState(
-    locked ? [] : [{ name: 'projectId', label: projectLabel, value: optionOf(initialProject) }]
-  );
+  const [filterValue, setFilterValue] = useState(locked ? [] : [{ name: 'projectId', label: projectLabel, value: optionOf(initialProject) }]);
   const projectId = locked ? String(fixedProject.id) : filterValueOf(filterValue.find(item => item.name === 'projectId')?.value);
   const project = projectList.find(item => String(item.id) === projectId) || (locked ? fixedProject : undefined);
   const reload = () => setListKey(key => key + 1);
@@ -629,10 +614,7 @@ const MemberTable = ({ remoteModules, projects, usePreset, baseUrl, initialProje
     }
     let cancelled = false;
     (async () => {
-      const [{ data: resData }, { data: sourceRes }] = await Promise.all([
-        ajax(Object.assign({}, api.projectOrg, { params: { id: String(projectId) } })),
-        ajax(api.orgSource)
-      ]);
+      const [{ data: resData }, { data: sourceRes }] = await Promise.all([ajax(Object.assign({}, api.projectOrg, { params: { id: String(projectId) } })), ajax(api.orgSource)]);
       if (cancelled) return;
       if (resData.code !== 0) {
         setDeptOptions([]);
@@ -669,10 +651,7 @@ const MemberTable = ({ remoteModules, projects, usePreset, baseUrl, initialProje
           const targetId = locked ? projectIdRef.current : filterValueOf(params.filter?.projectId) || projectIdRef.current;
           const target = projectList.find(item => String(item.id) === String(targetId));
           if (!target) return { pageData: [], totalCount: 0 };
-          const [{ data: resData }, { data: sourceRes }] = await Promise.all([
-            ajax(Object.assign({}, api.projectOrg, { params: { id: String(target.id) } })),
-            ajax(api.orgSource)
-          ]);
+          const [{ data: resData }, { data: sourceRes }] = await Promise.all([ajax(Object.assign({}, api.projectOrg, { params: { id: String(target.id) } })), ajax(api.orgSource)]);
           if (resData.code !== 0) throw new Error(resData.msg);
           const pageData = resData.data?.pageData || [];
           const deptTree = buildDeptTreeOptions(pageData);
@@ -707,12 +686,7 @@ const MemberTable = ({ remoteModules, projects, usePreset, baseUrl, initialProje
                 return false;
               }
             }
-            return (
-              !keyword ||
-              [item.name, item.employeeNo, item.email, item.departmentName, item.positionName, item.position]
-                .filter(Boolean)
-                .some(value => String(value).toLowerCase().includes(keyword))
-            );
+            return !keyword || [item.name, item.employeeNo, item.email, item.departmentName, item.positionName, item.position].filter(Boolean).some(value => String(value).toLowerCase().includes(keyword));
           });
         }
       }
@@ -737,16 +711,7 @@ const MemberTable = ({ remoteModules, projects, usePreset, baseUrl, initialProje
       const enableManual = !!get(item, 'project.setting.enableManualScore');
       if (!enableManual) return <span className={style['muted']}>-</span>;
       const roleWeight = Number(get(item, `project.setting.manualRoleWeight.${role}`)) || 0;
-      return (
-        <EvaluatorCell
-          member={item}
-          role={role}
-          onResend={resendEvaluator}
-          onModify={target => setModifyingEvaluator({ member: target })}
-          allowResend={!projectNotStarted}
-          canAssign={roleWeight > 0}
-        />
-      );
+      return <EvaluatorCell member={item} role={role} onResend={resendEvaluator} onModify={target => setModifyingEvaluator({ member: target })} allowResend={!projectNotStarted} canAssign={roleWeight > 0} />;
     }
   });
 
@@ -905,11 +870,7 @@ const MemberTable = ({ remoteModules, projects, usePreset, baseUrl, initialProje
         modal.confirm({
           title: formatMessage({ id: 'batchDeleteParticipantsConfirm' }, { count: targets.length }),
           onOk: async () => {
-            const result = await run(
-              api.removeMember,
-              { id: String(project.id), memberIds: targets.map(item => String(item.memberId)) },
-              formatMessage({ id: 'batchDeleteParticipantsSuccess' }, { count: targets.length })
-            );
+            const result = await run(api.removeMember, { id: String(project.id), memberIds: targets.map(item => String(item.memberId)) }, formatMessage({ id: 'batchDeleteParticipantsSuccess' }, { count: targets.length }));
             result && reload();
           }
         });
@@ -942,8 +903,7 @@ const MemberTable = ({ remoteModules, projects, usePreset, baseUrl, initialProje
           const actions = [];
           if (item.viewStatus === 'memberSubmitted') {
             actions.push({
-              ...actionProps,
-              data: item,
+              ...omitBizUnitActionProps(actionProps),
               children: formatMessage({ id: 'viewPersonalReport' }),
               disabled: !item.clientUser?.id,
               onClick: () => openReport(item)
@@ -951,34 +911,27 @@ const MemberTable = ({ remoteModules, projects, usePreset, baseUrl, initialProje
           } else if (!canDeleteParticipant) {
             // 未开始不展示重新邀请（尚未到发送时机）
             actions.push({
-              ...actionProps,
-              data: item,
+              ...omitBizUnitActionProps(actionProps),
               children: formatMessage({ id: 'resendInvitation' }),
               onClick: () => setResending({ members: [item], project: item.project || project })
             });
           }
           if (showUploadPerformance && item.memberId) {
             actions.push({
-              ...actionProps,
-              data: item,
+              ...omitBizUnitActionProps(actionProps),
               children: formatMessage({ id: 'performanceEdit' }),
               onClick: () => setEditingPerformance(item)
             });
           }
           if (canDeleteParticipant && item.memberId) {
             actions.push({
-              ...actionProps,
-              data: item,
+              ...omitBizUnitActionProps(actionProps),
               children: formatMessage({ id: 'delete' }),
               confirm: true,
               isDelete: true,
               message: formatMessage({ id: 'deleteParticipantConfirm' }, { name: item.name }),
               onClick: async () => {
-                const result = await run(
-                  api.removeMember,
-                  { id: String(project.id), memberId: String(item.memberId) },
-                  formatMessage({ id: 'deleteParticipantSuccess' })
-                );
+                const result = await run(api.removeMember, { id: String(project.id), memberId: String(item.memberId) }, formatMessage({ id: 'deleteParticipantSuccess' }));
                 result && reload();
               }
             });
@@ -1003,12 +956,7 @@ const MemberTable = ({ remoteModules, projects, usePreset, baseUrl, initialProje
           },
           list: locked
             ? [statusFilter, departmentFilter, positionFilter]
-            : [
-                { type: SuperSelectFilterItem, props: { name: 'projectId', label: projectLabel, single: true, options: projectList.map(optionOf) } },
-                statusFilter,
-                departmentFilter,
-                positionFilter
-              ]
+            : [{ type: SuperSelectFilterItem, props: { name: 'projectId', label: projectLabel, single: true, options: projectList.map(optionOf) } }, statusFilter, departmentFilter, positionFilter]
         }}
         options={{
           bizName: formatMessage({ id: 'participants' }),
@@ -1074,9 +1022,7 @@ const MemberTable = ({ remoteModules, projects, usePreset, baseUrl, initialProje
                 memberIds: targets.map(item => String(item.memberId)),
                 expires
               },
-              targets.length > 1
-                ? formatMessage({ id: 'batchResendSuccess' }, { count: targets.length })
-                : formatMessage({ id: 'resendSuccess' })
+              targets.length > 1 ? formatMessage({ id: 'batchResendSuccess' }, { count: targets.length }) : formatMessage({ id: 'resendSuccess' })
             );
             if (result) {
               setResending(null);
@@ -1091,19 +1037,11 @@ const MemberTable = ({ remoteModules, projects, usePreset, baseUrl, initialProje
           project={project}
           onCancel={() => setModifyingEvaluator(null)}
           onOk={async ({ employeeId, evaluators }) => {
-            const result = await run(
-              api.saveEvaluators,
-              { id: String(project.id), employeeIds: [employeeId], evaluators },
-              formatMessage({ id: 'saveEvaluatorsSuccess' }, { saved: 1 })
-            );
+            const result = await run(api.saveEvaluators, { id: String(project.id), employeeIds: [employeeId], evaluators }, formatMessage({ id: 'saveEvaluatorsSuccess' }, { saved: 1 }));
             if (!result) return false;
             if (result.errors?.length) {
               const names = result.errors.map(item => item.name).filter(Boolean);
-              message.warning(
-                names.length
-                  ? formatMessage({ id: 'inviteScoreErrorsNamed' }, { count: result.errors.length, names: names.join('、') })
-                  : formatMessage({ id: 'inviteScoreErrors' }, { count: result.errors.length })
-              );
+              message.warning(names.length ? formatMessage({ id: 'inviteScoreErrorsNamed' }, { count: result.errors.length, names: names.join('、') }) : formatMessage({ id: 'inviteScoreErrors' }, { count: result.errors.length }));
               return false;
             }
             setModifyingEvaluator(null);
@@ -1151,13 +1089,7 @@ const MemberTable = ({ remoteModules, projects, usePreset, baseUrl, initialProje
   return table;
 };
 
-const participantModules = [
-  'components-core:Global@usePreset',
-  'components-admin:BizUnit',
-  'components-admin:BizUnit@TablePageRender',
-  'components-core:Filter',
-  'components-core:TablePage@Table'
-];
+const participantModules = ['components-core:Global@usePreset', 'components-admin:BizUnit', 'components-admin:BizUnit@TablePageRender', 'components-core:Filter', 'components-core:TablePage@Table'];
 
 /** 详情 Tab 等嵌入场景：固定当前项目，不可切换 */
 export const ParticipantsPanel = createWithRemoteLoader({
@@ -1165,18 +1097,7 @@ export const ParticipantsPanel = createWithRemoteLoader({
 })(({ remoteModules, project, baseUrl, canInvite, canViewPosition }) => {
   const [usePreset, BizUnit, TablePageRender, Filter, Table] = remoteModules;
   if (!project?.id) return null;
-  return (
-    <MemberTable
-      remoteModules={[BizUnit, TablePageRender, Filter, Table]}
-      projects={[project]}
-      usePreset={usePreset}
-      baseUrl={baseUrl}
-      fixedProject={project}
-      embedded
-      canInvite={!!canInvite}
-      canViewPosition={!!canViewPosition}
-    />
-  );
+  return <MemberTable remoteModules={[BizUnit, TablePageRender, Filter, Table]} projects={[project]} usePreset={usePreset} baseUrl={baseUrl} fixedProject={project} embedded canInvite={!!canInvite} canViewPosition={!!canViewPosition} />;
 });
 
 const Participants = createWithRemoteLoader({

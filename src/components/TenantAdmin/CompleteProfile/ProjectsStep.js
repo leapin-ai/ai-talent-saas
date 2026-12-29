@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Button, Flex, Tag, Typography, message } from 'antd';
+import { Button, Flex, Tag, Typography } from 'antd';
+import message from '../../../commons/appMessage';
 import { EditOutlined, PlusOutlined, DeleteOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { useIntl } from '@kne/react-intl';

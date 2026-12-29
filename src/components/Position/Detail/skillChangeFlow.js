@@ -114,14 +114,8 @@ const normalizeSkillChange = input => {
           return {
             shift: edge.shift || '',
             coachingNote: edge.coachingNote || edge.coaching_note || '',
-            skillToday:
-              skillToday && typeof skillToday === 'object'
-                ? { name: String(skillToday.name || '').trim(), category: String(skillToday.category || '').trim() }
-                : null,
-            skillFuture:
-              skillFuture && typeof skillFuture === 'object'
-                ? { name: String(skillFuture.name || '').trim(), category: String(skillFuture.category || '').trim() }
-                : null
+            skillToday: skillToday && typeof skillToday === 'object' ? { name: String(skillToday.name || '').trim(), category: String(skillToday.category || '').trim() } : null,
+            skillFuture: skillFuture && typeof skillFuture === 'object' ? { name: String(skillFuture.name || '').trim(), category: String(skillFuture.category || '').trim() } : null
           };
         })
         .filter(edge => edge && edge.skillFuture && edge.skillFuture.name);
@@ -209,7 +203,6 @@ export const buildFlowFromSkillChange = (skillChange, options = {}) => {
     .map(row => {
       const hasReal = [...row.growsFromIds].some(id => id !== NOT_IN_ROLE_ID);
       const growsFromIds = hasReal ? [...row.growsFromIds].filter(id => id !== NOT_IN_ROLE_ID) : [...row.growsFromIds];
-      const kind = hasReal ? (row.kind === 'new' && growsFromIds.every(id => id === NOT_IN_ROLE_ID) ? 'new' : 'evolves') : 'new';
       return {
         id: `future:${row.name}`,
         name: row.name,
@@ -224,8 +217,7 @@ export const buildFlowFromSkillChange = (skillChange, options = {}) => {
 
   // kind / readiness 收敛：仅占位 → 新技能 emerging；演进误标 emerging → not_yet
   futureRaw.forEach(f => {
-    const onlyPlaceholder =
-      !f.growsFromIds.length || (f.growsFromIds.length === 1 && f.growsFromIds[0] === NOT_IN_ROLE_ID);
+    const onlyPlaceholder = !f.growsFromIds.length || (f.growsFromIds.length === 1 && f.growsFromIds[0] === NOT_IN_ROLE_ID);
     if (onlyPlaceholder) {
       f.kind = 'new';
       f.readiness = 'emerging';

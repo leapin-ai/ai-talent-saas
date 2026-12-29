@@ -5,7 +5,7 @@ import { useIntl } from '@kne/react-intl';
 const UnlinkEmployeeAction = createWithRemoteLoader({
   modules: ['components-core:Global@usePreset', 'components-core:ConfirmButton']
 })(
-  withLocale(({ remoteModules, data, apis, onSuccess, ...props }) => {
+  withLocale(({ remoteModules, data, apis, onSuccess, fetchOptions, getFormInner, options, ...props }) => {
     const { formatMessage } = useIntl();
     const [usePreset, ConfirmButton] = remoteModules;
     const { ajax } = usePreset();

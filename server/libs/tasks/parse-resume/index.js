@@ -57,8 +57,34 @@ const runner = async (fastify, options, { task }) => {
   };
 
   const formatDate = input => {
-    if (input && dayjs(input).isValid()) {
-      return dayjs(input).format('YYYY-MM-DD');
+    if (input === null || input === undefined || input === '' || input === '至今') {
+      return null;
+    }
+    if (typeof input === 'object') {
+      return null;
+    }
+    const text = String(input).trim();
+    const chineseMonthMatch = text.match(/^(\d{4})\s*年\s*(\d{1,2})\s*月?(?:\s*\d{1,2}\s*日)?$/);
+    if (chineseMonthMatch) {
+      const parsed = dayjs(`${chineseMonthMatch[1]}-${chineseMonthMatch[2].padStart(2, '0')}-01`);
+      if (parsed.isValid()) {
+        return parsed.format('YYYY-MM-DD');
+      }
+    }
+    const normalized = text.replace(/\./g, '-').replace(/\//g, '-');
+    const parsed = dayjs(normalized);
+    if (parsed.isValid()) {
+      return parsed.format('YYYY-MM-DD');
+    }
+    return null;
+  };
+
+  const getItemDate = (item, keys) => {
+    for (const key of keys) {
+      const value = get(item, key);
+      if (value !== null && value !== undefined && value !== '') {
+        return value;
+      }
     }
     return null;
   };
@@ -112,13 +138,18 @@ const runner = async (fastify, options, { task }) => {
     address: get(resumeInfo, 'result.address'),
     workStartTime: formatDate(get(resumeInfo, 'result.work_start_time') || get(resumeInfo, 'result.work_start_time_inf')),
     educationList: (get(resumeInfo, 'result.education_objs') || []).map(item => {
+      const startRaw = getItemDate(item, ['start_date', 'start_time', 'startDate', 'startTime', 'edu_start_date', 'edu_startDate']);
+      const endRaw = getItemDate(item, ['end_date', 'end_time', 'endDate', 'endTime', 'edu_end_date', 'edu_endDate']);
+      const startDate = formatDate(startRaw);
+      const endDate = formatDate(endRaw);
       return {
         college: get(item, 'edu_college'),
         type: get(item, 'edu_college_type'),
         degree: formatDegree(get(item, 'edu_degree_norm')),
         major: get(item, 'edu_major'),
-        startDate: formatDate(item, 'start_date'),
-        endDate: formatDate(item, 'end_date')
+        startDate,
+        endDate,
+        sofar: endRaw === '至今'
       };
     }),
     workList: (get(resumeInfo, 'result.job_exp_objs') || []).map(item => {

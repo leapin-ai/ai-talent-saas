@@ -51,7 +51,7 @@ const SearchList = ({ list, totalCount, onViewProfile, onLoadMore, noMore, isLoa
             {noMore ? (
               ''
             ) : (
-              <Spin tip={formatMessage({ id: 'talentMarket.LoadMore' })}>
+              <Spin description={formatMessage({ id: 'talentMarket.LoadMore' })}>
                 <span style={{ visibility: 'hidden' }}>{formatMessage({ id: 'talentMarket.LoadMore' })}</span>
               </Spin>
             )}
@@ -143,7 +143,7 @@ const TalentMarket = withLocale(({ baseUrl, onMoreProfile, apis }) => {
       />
       <main className={style.main}>
         {searchValue && (isLoading || (data && data.pageData?.length > 0)) ? (
-          <Spin spinning={isLoading} tip={formatMessage({ id: 'talentMarket.Loading' })}>
+          <Spin spinning={isLoading} description={formatMessage({ id: 'talentMarket.Loading' })}>
             <SearchList
               list={(data?.pageData || []).map(item => talentMapping(item, data.positionEnums))}
               totalCount={data?.totalCount || 0}

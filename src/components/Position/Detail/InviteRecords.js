@@ -136,7 +136,7 @@ const InviteRecords = createWithRemoteLoader({
             width: 640,
             footer: null,
             closable: true,
-            maskClosable: true,
+            mask: { closable: true },
             content: (
               <Flex vertical gap={12} style={{ marginTop: 4 }}>
                 <Typography.Text type="secondary">{formatMessage({ id: 'position.talentInviteLinkHint' })}</Typography.Text>

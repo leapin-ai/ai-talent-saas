@@ -1,0 +1,11 @@
+<!-- subject -->
+招聘摘要：{{ jobName }}
+<!-- variables -->
+[{"name":"ownerName","label":"负责人","example":"李四"},{"name":"jobName","label":"职位","example":"产品经理"},{"name":"newCandidates","label":"新候选人","example":"3"},{"name":"newReports","label":"新报告","example":"1"},{"name":"total","label":"投递总数","example":"12"}]
+<!-- html -->
+<div style="font-family:Arial,'PingFang SC',sans-serif;padding:24px;"><p>{{ ownerName }}，您好：</p><p>职位 {{ jobName }} 近 24 小时新增候选人 {{ newCandidates }} 人，新增 AI 报告 {{ newReports }} 份，当前投递共 {{ total }} 人。</p></div>
+<!-- signature -->
+LeapIn
+<!-- text -->
+{{ ownerName }}，您好：
+职位 {{ jobName }} 近 24 小时新增候选人 {{ newCandidates }} 人，新增 AI 报告 {{ newReports }} 份，当前投递共 {{ total }} 人。

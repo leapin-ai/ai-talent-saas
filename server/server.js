@@ -50,8 +50,12 @@ const createServer = () => {
         READINESS_API_URL: { type: 'string', default: '' },
         READINESS_COMPLETION_THRESHOLD: { type: 'number', default: 80 },
         READINESS_ANSWER_SYNC_CRON: { type: 'string', default: '*/5 * * * *' },
+        TA_INTERVIEW_SYNC_CRON: { type: 'string', default: '*/10 * * * *' },
+        TA_OWNER_DIGEST_CRON: { type: 'string', default: '0 8 * * *' },
+        TA_INTERVIEW_REMIND_CRON: { type: 'string', default: '* * * * *' },
 
         ORIGIN: { type: 'string', default: '' },
+        HTML_TO_PDF_API: { type: 'string', default: 'https://webpage-print.leapin-ai.com/api/v1/parseHtmlToPdf' },
         OIDC_KEY_SECRET: { type: 'string' },
         // 应用级 MFA：off 关闭 / admin 超管接口时校验 / all 登录后全员校验（须显式传入 oidc，勿只靠 process.env）
         OIDC_APP_MFA: { type: 'string', default: 'off' },
@@ -647,6 +651,50 @@ const createServer = () => {
         },
         start: true
       });
+    })
+  );
+
+  fastify.register(
+    require('fastify-plugin')(async fastify => {
+      if (fastify.config.TA_INTERVIEW_SYNC_CRON) {
+        fastify.cron.createJob({
+          cronTime: fastify.config.TA_INTERVIEW_SYNC_CRON,
+          onTick: async () => {
+            try {
+              await fastify[options.name].services.ta.syncAllInterviews();
+            } catch (e) {
+              fastify.log.warn(`TA interview sync failed: ${e.message}`);
+            }
+          },
+          start: true
+        });
+      }
+      if (fastify.config.TA_INTERVIEW_REMIND_CRON) {
+        fastify.cron.createJob({
+          cronTime: fastify.config.TA_INTERVIEW_REMIND_CRON,
+          onTick: async () => {
+            try {
+              await fastify[options.name].services.taInterview.sendReminders();
+            } catch (e) {
+              fastify.log.warn(`TA interview reminder failed: ${e.message}`);
+            }
+          },
+          start: true
+        });
+      }
+      if (fastify.config.TA_OWNER_DIGEST_CRON) {
+        fastify.cron.createJob({
+          cronTime: fastify.config.TA_OWNER_DIGEST_CRON,
+          onTick: async () => {
+            try {
+              await fastify[options.name].services.ta.sendOwnerDigests();
+            } catch (e) {
+              fastify.log.warn(`TA owner digest failed: ${e.message}`);
+            }
+          },
+          start: true
+        });
+      }
     })
   );
 

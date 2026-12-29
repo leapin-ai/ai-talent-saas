@@ -1,5 +1,6 @@
 import { Fragment } from 'react';
-import { Alert, message } from 'antd';
+import { Alert } from 'antd';
+import message from '../../../commons/appMessage';
 import { useIntl } from '@kne/react-intl';
 import ConfirmFormInner, { buildConfirmBody, buildConfirmMailBody } from './ConfirmFormInner';
 import { flowLanguage, notifyError } from './common';

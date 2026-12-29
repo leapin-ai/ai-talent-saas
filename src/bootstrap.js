@@ -10,7 +10,7 @@ const root = ReactDOM.createRoot(document.getElementById('root'));
 const renderRoot = async App => {
   const globalPreset = await globalInit();
   root.render(
-    <BrowserRouter basename={getRouterBasename()}>
+    <BrowserRouter basename={getRouterBasename()} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
       <App themeToken={globalPreset.themeToken} globalPreset={globalPreset} />
     </BrowserRouter>
   );

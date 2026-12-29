@@ -565,6 +565,33 @@ const TenantAdmin = createWithRemoteLoader({
             loader: () => import('@components/TalentReview')
           },
 
+          {
+            path: 'ta/models',
+            title: 'Redirect',
+            element: <Navigate to={tenantHref(baseUrl, TENANT_ROUTE.acquisition.models)} replace />
+          },
+          {
+            path: 'ta/models/:id',
+            title: 'Redirect',
+            element: <LegacyMap baseUrl={baseUrl} map={({ id }) => TENANT_ROUTE.acquisition.modelDetail(id)} />
+          },
+          {
+            path: 'ta/*',
+            title: 'TalentAcquisition',
+            elementProps: {
+              baseUrl: `${baseUrl}/ta`
+            },
+            loader: () => import('@components/TalentAcquisition')
+          },
+          {
+            path: 'ai-interview/*',
+            title: 'TalentAcquisitionModels',
+            elementProps: {
+              baseUrl: `${baseUrl}/ai-interview`
+            },
+            loader: () => import('@components/TalentAcquisition')
+          },
+
           // ——— 人才发展 /development ———
           capabilities?.appManager && {
             path: 'development/ext/:appName/*',
