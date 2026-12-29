@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { App, Button, Checkbox, Dropdown, Flex, InputNumber, Select } from 'antd';
+import { App, Button, Checkbox, Dropdown, Flex, InputNumber, Select, Switch } from 'antd';
 import { ArrowDownOutlined, ArrowUpOutlined, CheckOutlined, DeleteOutlined, DownOutlined, EditOutlined, PlusOutlined } from '@ant-design/icons';
 import { createWithRemoteLoader } from '@kne/remote-loader';
 import { useIntl } from '@kne/react-intl';
@@ -318,6 +318,23 @@ const CriterionItem = ({ item, expanded, onToggle, onChange, onRemove }) => {
   );
 };
 
+export const ScreeningActions = ({ passToAi, failArchive, canPassToAi = true, saving = '', onChange }) => {
+  const { formatMessage } = useIntl();
+  const rows = [
+    { key: 'passToAi', checked: !!passToAi, disabled: !canPassToAi, label: 'screeningPassToAi', hint: canPassToAi ? 'screeningPassToAiHint' : 'screeningPassToAiOff' },
+    { key: 'failArchive', checked: failArchive !== false, disabled: false, label: 'screeningFailArchive', hint: 'screeningFailArchiveHint' }
+  ];
+  return rows.map(item => (
+    <div key={item.key} className={style.setupStage}>
+      <div>
+        <strong>{formatMessage({ id: item.label })}</strong>
+        <span>{formatMessage({ id: item.hint })}</span>
+      </div>
+      <Switch checked={item.checked} disabled={item.disabled || !!saving} loading={saving === item.key} aria-label={formatMessage({ id: item.label })} onChange={checked => onChange(item.key, checked)} />
+    </div>
+  ));
+};
+
 export const ScreeningPanel = ({ getStepCache, useFormContext, criteria, setCriteria, setScreeningEnabled, addCriterion, jobData, skippable = true }) => {
   const { formatMessage } = useIntl();
   const { formData, openApi } = useFormContext();
@@ -421,6 +438,9 @@ export const AbilityMixSync = ({ useFormContext, questions, questionIds, oralQue
 
   return null;
 };
+
+// 放进 FormInfo list 的说明文字，不把表单注入的属性透传到 DOM
+const FormHint = ({ children }) => <div className={style.muted}>{children}</div>;
 
 export const QuestionPanel = ({ useFormContext, orderedQuestions, setQuestionOrder, questionIds, setQuestionIds, oralQuestionIds, setOralQuestionIds, questionModelId, digitalId }) => {
   const { formatMessage } = useIntl();
@@ -529,6 +549,8 @@ const JobCreateWizard = createWithRemoteLoader({
   const [parsing, setParsing] = useState(false);
   const [screeningEnabled, setScreeningEnabled] = useState(true);
   const [criteria, setCriteria] = useState([]);
+  const [passToAi, setPassToAi] = useState(false);
+  const [failArchive, setFailArchive] = useState(true);
   const [questionModelId, setQuestionModelId] = useState('');
   const [digitalId, setDigitalId] = useState('');
   const [questionOrder, setQuestionOrder] = useState([]);
@@ -627,7 +649,8 @@ const JobCreateWizard = createWithRemoteLoader({
         minYears: Number(experienceRule?.value || data.experience) || 0,
         requiredKeywords: keywords,
         education: educationRule?.value || data.education || '',
-        autoAdvance: true,
+        passToAi: !!passToAi && activeCriteria.length > 0,
+        failArchive: failArchive !== false,
         criteria: activeCriteria
       },
       aiInterview: {
@@ -784,6 +807,24 @@ const JobCreateWizard = createWithRemoteLoader({
             <Flex vertical gap={16}>
               <div className={style.wizardHint}>{formatMessage({ id: 'createStepScreenHint' })}</div>
               <ScreeningPanel getStepCache={getStepCache} useFormContext={useFormContext} criteria={criteria} setCriteria={setCriteria} setScreeningEnabled={setScreeningEnabled} addCriterion={addCriterion} />
+              {criteria.length ? (
+                <div className={style.wizardCard}>
+                  <div className={style.wizardCardHead}>
+                    <div>
+                      <h3>{formatMessage({ id: 'screeningActions' })}</h3>
+                      <p>{formatMessage({ id: 'screeningActionsHint' })}</p>
+                    </div>
+                  </div>
+                  <ScreeningActions
+                    passToAi={passToAi}
+                    failArchive={failArchive}
+                    onChange={(key, checked) => {
+                      if (key === 'passToAi') setPassToAi(checked);
+                      if (key === 'failArchive') setFailArchive(checked);
+                    }}
+                  />
+                </div>
+              ) : null}
             </Flex>
           )
         },
@@ -839,8 +880,7 @@ const JobCreateWizard = createWithRemoteLoader({
                 questionModelId={questionModelId}
                 digitalId={digitalId}
               />
-              <FormInfo title={formatMessage({ id: 'textQuestionnaire' })} column={1} list={[]} />
-              <div className={style.muted}>{formatMessage({ id: 'questionnaireDeferred' })}</div>
+              <FormInfo title={formatMessage({ id: 'textQuestionnaire' })} column={1} list={[<FormHint key="questionnaireDeferred">{formatMessage({ id: 'questionnaireDeferred' })}</FormHint>]} />
               <FormInfo
                 title={formatMessage({ id: 'interviewSettings' })}
                 column={2}

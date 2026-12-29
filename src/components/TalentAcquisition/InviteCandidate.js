@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Button } from 'antd';
+import { Button, Checkbox } from 'antd';
 import { CloseOutlined, FileTextOutlined, LoadingOutlined } from '@ant-design/icons';
 import { createWithRemoteLoader } from '@kne/remote-loader';
 import { FileInput, useFileUpload } from '@kne/react-file';
@@ -228,8 +228,21 @@ const InviteCandidateFields = createWithRemoteLoader({
   );
 });
 
-export const openInviteModal = ({ formModal, confirmModal, formatMessage, message, uploadFile, parseResume, jobId, jobListApi, onInvite }) => {
-  const draftRef = { current: { status: 'idle', uploading: false, resume: null, resumeFileId: '' } };
+const InviteModalBody = ({ canInvite, formatMessage, draftRef, ...fieldsProps }) => {
+  const [sendInvite, setSendInvite] = useState(false);
+  draftRef.current.sendInvite = canInvite && sendInvite;
+  return (
+    <div className={style.inviteCandidate}>
+      <InviteCandidateFields formatMessage={formatMessage} draftRef={draftRef} {...fieldsProps} />
+      <Checkbox checked={canInvite && sendInvite} disabled={!canInvite} onChange={event => setSendInvite(event.target.checked)}>
+        {formatMessage({ id: canInvite ? 'inviteDirectAi' : 'inviteCannotAi' })}
+      </Checkbox>
+    </div>
+  );
+};
+
+export const openInviteModal = ({ formModal, confirmModal, formatMessage, message, uploadFile, parseResume, jobId, jobListApi, canInvite = true, onInvite }) => {
+  const draftRef = { current: { status: 'idle', uploading: false, resume: null, resumeFileId: '', sendInvite: false } };
   const api = formModal({
     title: formatMessage({ id: 'invite' }),
     size: 'default',
@@ -250,13 +263,17 @@ export const openInviteModal = ({ formModal, confirmModal, formatMessage, messag
         }
         // 只填了联系方式时不提交简历内容，避免清掉候选人已有的简历
         const hasDetail = resumeFileId || filledEntries(Object.assign({}, resume, basic, { name: '', phone: '', email: '' })).length > 0;
-        const invited = await onInvite(Object.assign({ jobId: jobId || jobIdOf(values.jobId) }, { name, phone, email }, hasDetail ? { resumeFileId, resume: Object.assign({}, resume, basic) } : {}));
+        const invited = await onInvite(
+          Object.assign({ jobId: jobId || jobIdOf(values.jobId), sendInvite: !!draftRef.current.sendInvite }, { name, phone, email }, hasDetail ? { resumeFileId, resume: Object.assign({}, resume, basic) } : {})
+        );
         if (!invited) {
           return false;
         }
         api.close();
       }
     },
-    children: <InviteCandidateFields message={message} formatMessage={formatMessage} formModal={formModal} confirmModal={confirmModal} uploadFile={uploadFile} parseResume={parseResume} jobListApi={jobListApi} draftRef={draftRef} />
+    children: (
+      <InviteModalBody canInvite={canInvite} message={message} formatMessage={formatMessage} formModal={formModal} confirmModal={confirmModal} uploadFile={uploadFile} parseResume={parseResume} jobListApi={jobListApi} draftRef={draftRef} />
+    )
   });
 };

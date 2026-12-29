@@ -1,7 +1,23 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import dayjs from 'dayjs';
-import { App, Button, Flex, Tabs } from 'antd';
-import { ClockCircleOutlined, EditOutlined, ExclamationCircleOutlined, LoadingOutlined, SendOutlined, StopOutlined, VideoCameraOutlined } from '@ant-design/icons';
+import { App, Button, Tabs } from 'antd';
+import {
+  CalendarOutlined,
+  ClockCircleOutlined,
+  DeleteOutlined,
+  CloseOutlined,
+  EditOutlined,
+  HistoryOutlined,
+  ExclamationCircleOutlined,
+  InboxOutlined,
+  LinkOutlined,
+  LoadingOutlined,
+  MailOutlined,
+  PlusOutlined,
+  SendOutlined,
+  StopOutlined,
+  VideoCameraOutlined
+} from '@ant-design/icons';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { createWithRemoteLoader } from '@kne/remote-loader';
 import { useIntl } from '@kne/react-intl';
@@ -9,11 +25,13 @@ import { Page } from '@kne/system-layout';
 import { useFetch } from '@kne/react-fetch';
 import { applyAiInterviewRemote } from '../../preset';
 import withLocale from './withLocale';
-import { stageText } from './constants';
+import { boardStageOf, stageText } from './constants';
 import StandardResume from './StandardResume';
-import InterviewPanel, { openFeedbackModal, openFeedbackRequestModal, openScheduleModal } from './interviewArrange';
-import { openRestoreModal } from './restorePipeline';
-import { candidateActionsOf, initialsOf, interviewProgressOf, inviteActionsOf, previousStageOf, relativeTimeText, scoreTone, stageTone } from './helpers';
+import AiScoreBadge, { hasAiResult } from './AiScoreBadge';
+import createCandidateActions from './candidateActions';
+import { STAGE_ACTIONS } from './stageActions';
+import { CurrentStageInfo, pipelineItemsOf, stageVisitsOf } from './stageRecord';
+import { flagsOf, initialsOf, interviewProgressOf, relativeDays, stageTone } from './helpers';
 import style from './style.module.scss';
 
 // 与 AI 面试系统打开报告时的数据组装保持一致
@@ -111,7 +129,15 @@ const behaviorGroupsOf = events => {
 const BehaviorTimeline = ({ events, formatMessage }) => {
   const groups = behaviorGroupsOf(events);
   if (!groups.length) {
-    return <div className={style.empty}>{formatMessage({ id: 'empty' })}</div>;
+    return (
+      <div className={style.tabPlaceholder} role="status">
+        <span className={`${style.progressIcon} ${style.badgeGray}`} aria-hidden="true">
+          <HistoryOutlined />
+        </span>
+        <h3 className={style.panelTitle}>{formatMessage({ id: 'behaviorLog' })}</h3>
+        <div className={style.progressHint}>{formatMessage({ id: 'behaviorEmpty' })}</div>
+      </div>
+    );
   }
   return groups.map(group => (
     <section key={group.date} className={style.behaviorGroup}>
@@ -129,42 +155,6 @@ const BehaviorTimeline = ({ events, formatMessage }) => {
       </ol>
     </section>
   ));
-};
-
-const PIPELINE_NOTE = {
-  'auto screening': 'pipelineNoteAutoScreening',
-  'screening passed': 'pipelineNoteScreeningPassed',
-  'screening failed': 'pipelineNoteScreeningFailed',
-  invited: 'pipelineNoteInvited',
-  manual: 'pipelineNoteManualArchive',
-  archived: 'pipelineNoteArchived',
-  restored: 'pipelineNoteRestored',
-  'offer sent': 'pipelineNoteOfferSent',
-  hired: 'pipelineNoteHired',
-  'interview completed': 'pipelineNoteInterviewCompleted',
-  'interview feedback': 'activityFeedback'
-};
-
-const INVITE_STATUS = {
-  invited: 'pipelineInviteInvited',
-  resent: 'pipelineInviteResent',
-  completed: 'pipelineInviteCompleted',
-  canceled: 'pipelineInviteCanceled',
-  expired: 'pipelineInviteExpired'
-};
-
-const pipelineNoteText = (formatMessage, note, toStage) => {
-  const text = String(note || '').trim();
-  if (!text || text === toStage) {
-    return '';
-  }
-  if (PIPELINE_NOTE[text]) {
-    return formatMessage({ id: PIPELINE_NOTE[text] });
-  }
-  if (text.startsWith('scheduled ')) {
-    return formatMessage({ id: 'pipelineNoteScheduled' }, { time: text.slice('scheduled '.length).trim() });
-  }
-  return text;
 };
 
 const toneClass = tone =>
@@ -185,23 +175,17 @@ const INTERVIEW_PROGRESS = {
   canceled: { label: 'pipelineInviteCanceled', hint: 'aiProgressCanceled', tone: 'gray' }
 };
 
-const INVITE_ACTION = {
-  send: { label: 'inviteSend', api: 'applicationInvite', done: 'aiInviteSent' },
-  resend: { label: 'aiInviteResend', api: 'inviteResend', done: 'aiInviteSent' },
-  expires: { label: 'aiInviteExpires', api: 'inviteExpires', done: 'aiInviteExpiresSaved' }
-};
-
-const INVITE_DAYS = 14;
-
-/** 邀请不能晚于职位截止日；职位没有截止日或已过期时不限制，交给服务端判断 */
-const inviteDeadlineOf = job => (job?.deadline && !dayjs(job.deadline).isBefore(dayjs(), 'day') ? dayjs(job.deadline) : null);
-
-const defaultExpiresOf = (invite, deadline) => {
-  if (invite?.expiresAt && dayjs(invite.expiresAt).isAfter(dayjs())) {
-    return dayjs(invite.expiresAt);
-  }
-  const next = dayjs().add(INVITE_DAYS, 'day');
-  return deadline && deadline.isBefore(next) ? deadline : next;
+const ACTION_ICON = {
+  inviteSend: <SendOutlined />,
+  inviteResend: <SendOutlined />,
+  inviteExpires: <ClockCircleOutlined />,
+  inviteCancel: <StopOutlined />,
+  feedbackRequest: <LinkOutlined />,
+  reschedule: <CalendarOutlined />,
+  interviewResend: <MailOutlined />,
+  nextRound: <CalendarOutlined />,
+  feedbackEdit: <EditOutlined />,
+  offerResend: <SendOutlined />
 };
 
 const PROGRESS_ICON = {
@@ -213,38 +197,24 @@ const PROGRESS_ICON = {
   canceled: <StopOutlined />
 };
 
-const InterviewProgress = ({ application, interview, invites, formatMessage, onAction }) => {
+const InterviewProgress = ({ application, interview, invites, formatMessage }) => {
   const state = interviewProgressOf({ application, interview, invites });
   const { label, hint, tone } = INTERVIEW_PROGRESS[state];
   const invite = invites?.[0];
-  const actions = inviteActionsOf({ state, application });
   const times = [
     ['aiProgressSentAt', invite?.lastSentAt],
     ['cardExpiresAt', ['pending', 'expired'].includes(state) ? invite?.expiresAt : null]
   ].filter(([, value]) => value);
   return (
-    <div role="status">
-      <div className={style.profileMain}>
-        <span className={`${style.progressIcon} ${toneClass(tone)}`} aria-hidden="true">
-          {PROGRESS_ICON[state]}
-        </span>
-        <div className={style.profileInfo}>
-          <div className={style.progressTitle}>
-            <h3 className={style.panelTitle}>{formatMessage({ id: 'cardAiStatus' })}</h3>
-            <span className={`${style.badge} ${toneClass(tone)}`}>{formatMessage({ id: label })}</span>
-          </div>
-          <div className={style.progressHint}>{formatMessage({ id: hint })}</div>
-        </div>
-        {actions.length ? (
-          <Flex gap={8} wrap="wrap" className={style.profileActions}>
-            {actions.map(action => (
-              <Button key={action} onClick={() => onAction(action, invite)}>
-                {formatMessage({ id: INVITE_ACTION[action].label })}
-              </Button>
-            ))}
-          </Flex>
-        ) : null}
+    <div className={style.tabPlaceholder} role="status">
+      <span className={`${style.progressIcon} ${toneClass(tone)}`} aria-hidden="true">
+        {PROGRESS_ICON[state]}
+      </span>
+      <div className={style.progressTitle}>
+        <h3 className={style.panelTitle}>{formatMessage({ id: 'cardAiStatus' })}</h3>
+        <span className={`${style.badge} ${toneClass(tone)}`}>{formatMessage({ id: label })}</span>
       </div>
+      <div className={style.progressHint}>{formatMessage({ id: hint })}</div>
       {times.length ? (
         <dl className={style.profileFacts}>
           {times.map(([id, value]) => (
@@ -260,11 +230,19 @@ const InterviewProgress = ({ application, interview, invites, formatMessage, onA
 };
 
 const CandidateDetail = createWithRemoteLoader({
-  modules: ['components-core:Global@usePreset', 'components-core:FormInfo@useFormModal', 'components-core:FormInfo', 'components-core:Modal@useConfirmModal', 'components-core:FilePreview', 'components-core:InfoPage@Flow']
+  modules: [
+    'components-core:Global@usePreset',
+    'components-core:FormInfo@useFormModal',
+    'components-core:FormInfo',
+    'components-core:Modal@useConfirmModal',
+    'components-core:FilePreview',
+    'components-core:InfoPage@Flow',
+    'components-core:LoadingButton',
+    'components-core:Common@SimpleBar'
+  ]
 })(
   withLocale(({ remoteModules, baseUrl, guard }) => {
-    const [usePreset, useFormModal, FormInfo, useConfirmModal, FilePreview, Flow] = remoteModules;
-    const { Input, TextArea, DatePicker } = FormInfo.fields;
+    const [usePreset, useFormModal, FormInfo, useConfirmModal, FilePreview, Flow, LoadingButton, SimpleBar] = remoteModules;
     const { message } = App.useApp();
     const { ajax, apis } = usePreset();
     const { formatMessage } = useIntl();
@@ -274,36 +252,25 @@ const CandidateDetail = createWithRemoteLoader({
     const formModal = useFormModal();
     const confirmModal = useConfirmModal();
     const { data, reload } = useFetch(Object.assign({}, apis.talentSaas.tenant.ta.applicationDetail, { params: { id } }));
-    const { data: report, isLoading: reportLoading } = useFetch(Object.assign({}, apis.talentSaas.tenant.ta.applicationReport, { params: { id } }));
+    const { data: report, isLoading: reportLoading, reload: reloadReport } = useFetch(Object.assign({}, apis.talentSaas.tenant.ta.applicationReport, { params: { id } }));
     const remoteReady = useMemo(() => !!report?.remote && applyAiInterviewRemote({ cdnUrl: report.remote.url, version: report.remote.version }), [report]);
-    const application = data?.application;
+    // 报告实时获取，比定时同步的分数新：报告不可用时不展示已存的 0 分和排名
+    const application = data?.application
+      ? Object.assign({}, data.application, { offerError: data.offerError }, report?.interview?.report?.status === 'failed' ? { interviewStatus: 'report_failed', aiScore: null, aiRank: null } : null)
+      : undefined;
+    // Offer 在后台发送，发送期间定时刷新直到有结果
+    const offerSending = application?.offerStatus === 'sending';
+    const reloadRef = useRef(reload);
+    reloadRef.current = reload;
+    useEffect(() => {
+      if (!offerSending) {
+        return undefined;
+      }
+      const timer = setInterval(() => reloadRef.current(), 5000);
+      return () => clearInterval(timer);
+    }, [offerSending]);
     const parsed = data?.resume?.parsed || {};
     const tab = searchParams.get('tab') || 'report';
-    const actions = candidateActionsOf(application?.stage, application?.taJob?.pipelineConfig);
-    const flowItems = [
-      ...(data?.logs || []).map(log => {
-        const note = pipelineNoteText(formatMessage, log.note, log.toStage);
-        const time = relativeTimeText(formatMessage, log.createdAt);
-        return {
-          key: `log-${log.id}`,
-          at: log.createdAt,
-          title: stageText(formatMessage, log.toStage),
-          description: [note, log.actor === 'system' ? formatMessage({ id: 'pipelineActorSystem' }) : '', time].filter(Boolean).join(' · '),
-          status: 'finish'
-        };
-      }),
-      ...(data?.invites || []).map(invite => ({
-        key: `invite-${invite.id}`,
-        at: invite.createdAt,
-        title: formatMessage({ id: 'pipelineInvite' }),
-        description: INVITE_STATUS[invite.status] ? formatMessage({ id: INVITE_STATUS[invite.status] }) : invite.status || '',
-        status: 'finish'
-      }))
-    ].sort((left, right) => new Date(left.at || 0) - new Date(right.at || 0));
-    if (flowItems.length) {
-      flowItems[flowItems.length - 1].status = 'process';
-    }
-
     const post = async (api, payload) => {
       const { data: resData } = await ajax(Object.assign({}, api, { data: payload }));
       if (resData.code !== 0) {
@@ -314,119 +281,89 @@ const CandidateDetail = createWithRemoteLoader({
       return resData.data;
     };
 
-    const openInvite = (action, invite) => {
-      const { label, api, done } = INVITE_ACTION[action];
-      const deadline = inviteDeadlineOf(application.taJob);
-      const modalApi = formModal({
-        title: formatMessage({ id: label }),
-        size: 'small',
-        formProps: {
-          data: { expires: defaultExpiresOf(invite, deadline).format('YYYY-MM-DD') },
-          onSubmit: async values => {
-            const result = await post(apis.talentSaas.tenant.ta[api], { id: String(action === 'send' ? id : invite.id), expires: dayjs(values.expires).endOf('day').toISOString() });
-            if (!result) return false;
-            message.success(formatMessage({ id: done }));
-            modalApi.close();
-          }
-        },
-        children: (
-          <FormInfo
-            column={1}
-            list={[<DatePicker name="expires" label={formatMessage({ id: 'cardExpiresAt' })} rule="REQ" interceptor="date-string" disabledDate={date => date.isBefore(dayjs(), 'day') || (!!deadline && date.isAfter(deadline, 'day'))} />]}
-          />
-        )
-      });
-    };
-
-    const taApis = apis.talentSaas.tenant.ta;
-    const modalContext = { formModal, formatMessage, message };
-    const openSchedule = () => openScheduleModal({ formModal, formatMessage, message, application, interviews: data?.interviews || [], onSubmit: values => post(taApis.interviewSchedule, Object.assign({ id: String(id) }, values)) });
-    const resendInvitation = async interview => {
-      const result = await post(taApis.interviewResend, { id: String(interview.id) });
-      if (result) {
-        message.success(formatMessage({ id: 'interviewMailResent' }));
-      }
-    };
-    const openFeedback = interview => openFeedbackModal({ ...modalContext, interview, onSubmit: values => post(taApis.interviewFeedback, values) });
-    const openFeedbackRequest = interview => openFeedbackRequestModal({ ...modalContext, interview, onSubmit: values => post(taApis.interviewFeedbackRequest, values) });
-
-    const openFlag = () => {
-      const api = formModal({
-        title: formatMessage({ id: application.flag ? 'flagEdit' : 'flagAdd' }),
-        size: 'small',
-        formProps: {
-          data: { flag: application.flag || '' },
-          onSubmit: async values => {
-            const result = await post(apis.talentSaas.tenant.ta.applicationFlag, { id, flag: values.flag });
-            if (!result) return false;
-            api.close();
-          }
-        },
-        children: <FormInfo column={1} list={[<Input name="flag" label={formatMessage({ id: 'flag' })} placeholder={formatMessage({ id: 'flagPlaceholder' })} maxLength={20} showCount autoFocus />]} />
-      });
-    };
-
-    const restore = () =>
-      openRestoreModal({
-        formModal,
-        FormInfo,
-        formatMessage,
-        job: application.taJob,
-        defaultStage: previousStageOf(data?.logs),
-        onRestore: stage => post(apis.talentSaas.tenant.ta.applicationAdvance, { id, stage }).then(result => result != null)
-      });
-
     if (!application) {
       const loading = <Page back title={formatMessage({ id: 'candidates' })} />;
       return typeof guard === 'function' ? guard(loading) : loading;
     }
 
+    const { main, common } = createCandidateActions({
+      formModal,
+      confirmModal,
+      FormInfo,
+      formatMessage,
+      message,
+      ajax,
+      apis: apis.talentSaas.tenant.ta,
+      uploadFile: apis.file.upload,
+      onChanged: () => Promise.all([reload(), reloadReport()])
+    })({ application, interview: report?.interview, invites: data.invites, interviews: data.interviews, logs: data.logs });
+    const { TextArea } = FormInfo.fields;
+    const editNote = note => {
+      const modalApi = formModal({
+        title: formatMessage({ id: 'noteEdit' }),
+        size: 'small',
+        formProps: {
+          data: { content: note.content },
+          onSubmit: async values => {
+            const result = await post(apis.talentSaas.tenant.ta.noteUpdate, { id: String(note.id), content: values.content });
+            if (!result) return false;
+            modalApi.close();
+          }
+        },
+        children: <FormInfo column={1} list={[<TextArea name="content" label={formatMessage({ id: 'note' })} rule="REQ" block />]} />
+      });
+    };
+    const removeNote = note =>
+      confirmModal({
+        title: formatMessage({ id: 'confirmNoteRemove' }),
+        danger: true,
+        onConfirm: () => post(apis.talentSaas.tenant.ta.noteRemove, { id: String(note.id) })
+      });
+    // 打开报告时服务端会更新系统标记，取两次请求中较新的一份
+    const flagSource = report?.application && new Date(report.application.updatedAt) > new Date(application.updatedAt) ? report.application : application;
+    const flags = flagsOf(formatMessage, Object.assign({}, application, { riskFlags: flagSource.riskFlags }));
+    const removeFlag = flag =>
+      confirmModal({
+        title: formatMessage({ id: 'confirmFlagRemove' }, { name: flag.text }),
+        danger: true,
+        onConfirm: () => post(apis.talentSaas.tenant.ta.applicationFlagRemove, { id: String(application.id), key: flag.key })
+      });
+    const flowItems = pipelineItemsOf({ application, logs: data.logs, invites: data.invites, interviews: data.interviews, formatMessage });
+    const stayDays = relativeDays(stageVisitsOf(data.logs).pop()?.enteredAt);
+    // 简历、备注在各自的区域内操作，顶部和当前阶段卡片只留流程操作与归档
+    const { note: noteAction, archive: archiveAction } = Object.fromEntries(common.map(item => [item.key, item]));
+    const [primary, ...others] = main;
+    // 当前阶段卡片分三层：要做的事、其他操作、去留决定（归档 / 推进）；推进本身是主操作时只在底部突出
+    const isForward = item => ['advance', 'hire'].includes(item.key);
+    const forwardAction = main.find(isForward);
+    const stepAction = primary && !isForward(primary) ? primary : null;
+    const moreActions = others.filter(item => !isForward(item));
+    const mainButtons = primary ? [Object.assign({}, primary, { type: 'primary' }), ...others] : [];
+
     const page = (
-      <Page
-        back
-        title={application.taCandidate?.name}
-        extra={
-          <Flex gap={8} wrap="wrap">
-            {actions.restore ? (
-              <Button type="primary" onClick={restore}>
-                {formatMessage({ id: 'restore' })}
-              </Button>
-            ) : null}
-            {actions.advance ? (
-              <Button type="primary" onClick={() => post(apis.talentSaas.tenant.ta.applicationAdvance, { id })}>
-                {formatMessage({ id: 'advance' })}
-              </Button>
-            ) : null}
-            {actions.archive ? (
-              <Button
-                onClick={() =>
-                  confirmModal({
-                    title: formatMessage({ id: 'confirmArchive' }),
-                    onConfirm: () => post(apis.talentSaas.tenant.ta.applicationArchive, { id, reason: 'manual' })
-                  })
-                }
-              >
-                {formatMessage({ id: 'archive' })}
-              </Button>
-            ) : null}
-          </Flex>
-        }
-      >
-        <div className={style.muted} style={{ marginBottom: 8 }}>
+      <Page back title={application.taCandidate?.name} buttonProps={{ showLength: 2, list: archiveAction ? [...mainButtons, archiveAction] : mainButtons }}>
+        <nav className={style.breadcrumb}>
           {application.taJob?.name ? (
-            <button type="button" className={style.chip} onClick={() => navigate(`${baseUrl}/jobs/${application.jobId || application.taJob?.id}`)}>
-              {application.taJob.name}
-            </button>
+            <>
+              <button type="button" className={style.breadcrumbLink} onClick={() => navigate(`${baseUrl}/jobs/${application.jobId || application.taJob?.id}`)}>
+                {application.taJob.name}
+              </button>
+              <span className={style.breadcrumbSep} aria-hidden="true">
+                /
+              </span>
+            </>
           ) : null}
-          / {application.taCandidate?.name}
-        </div>
+          <span className={style.breadcrumbCurrent} aria-current="page">
+            {application.taCandidate?.name}
+          </span>
+        </nav>
         <div className={`${style.panel} ${style.profile}`}>
           <div className={style.profileMain}>
             <span className={style.profileAvatar}>{initialsOf(application.taCandidate?.name)}</span>
             <div className={style.profileInfo}>
               <div className={style.profileName}>
                 <span>{application.taCandidate?.name}</span>
-                <span className={`${style.badge} ${toneClass(stageTone(application.stage))}`}>{stageText(formatMessage, application.stage)}</span>
+                <span className={`${style.badge} ${toneClass(stageTone(boardStageOf(application.stage)))}`}>{stageText(formatMessage, application.stage)}</span>
               </div>
               <div className={style.profileContact}>
                 {[application.taCandidate?.email, application.taCandidate?.phone].filter(Boolean).map(value => (
@@ -434,20 +371,13 @@ const CandidateDetail = createWithRemoteLoader({
                 ))}
               </div>
             </div>
-            {actions.schedule || actions.offer || actions.hire ? (
-              <Flex gap={8} wrap="wrap" className={style.profileActions}>
-                {actions.schedule ? <Button onClick={openSchedule}>{formatMessage({ id: 'interviewSchedule' })}</Button> : null}
-                {actions.offer ? <Button onClick={() => post(apis.talentSaas.tenant.ta.offer, { id })}>{formatMessage({ id: 'sendOffer' })}</Button> : null}
-                {actions.hire ? <Button onClick={() => post(apis.talentSaas.tenant.ta.hire, { id })}>{formatMessage({ id: 'markHired' })}</Button> : null}
-              </Flex>
-            ) : null}
           </div>
           <dl className={style.profileFacts}>
-            {application.aiScore != null ? (
+            {hasAiResult(application) ? (
               <div>
                 <dt>{formatMessage({ id: 'cardAiScore' })}</dt>
                 <dd>
-                  <span className={`${style.badge} ${toneClass(scoreTone(application.aiScore))}`}>{application.aiScore}</span>
+                  <AiScoreBadge item={application} formatMessage={formatMessage} />
                 </dd>
               </div>
             ) : null}
@@ -459,13 +389,23 @@ const CandidateDetail = createWithRemoteLoader({
               <dt>{formatMessage({ id: 'contact' })}</dt>
               <dd>{application.taJob?.ownerName || '-'}</dd>
             </div>
-            <div>
-              <dt>{formatMessage({ id: 'flag' })}</dt>
-              <dd>
-                {application.flag || '-'}
-                {actions.flag ? <Button type="text" size="small" icon={<EditOutlined />} aria-label={`${formatMessage({ id: 'edit' })} ${formatMessage({ id: 'flag' })}`} onClick={openFlag} /> : null}
-              </dd>
-            </div>
+            {flags.length ? (
+              <div>
+                <dt>{formatMessage({ id: 'flag' })}</dt>
+                <dd>
+                  <span className={style.flagCell}>
+                    {flags.map(flag => (
+                      <span key={flag.key} className={`${style.badge} ${toneClass(flag.tone)}`}>
+                        {flag.text}
+                        <button type="button" className={style.flagRemove} title={formatMessage({ id: 'flagRemove' })} aria-label={`${formatMessage({ id: 'flagRemove' })} ${flag.text}`} onClick={() => removeFlag(flag)}>
+                          <CloseOutlined />
+                        </button>
+                      </span>
+                    ))}
+                  </span>
+                </dd>
+              </div>
+            ) : null}
           </dl>
         </div>
         <Tabs
@@ -484,7 +424,7 @@ const CandidateDetail = createWithRemoteLoader({
               report?.interview?.report && remoteReady ? (
                 <ReportView interview={report.interview} apiHost={report.apiHost} />
               ) : (
-                <InterviewProgress application={application} interview={report?.interview} invites={data?.invites} formatMessage={formatMessage} onAction={openInvite} />
+                <InterviewProgress application={application} interview={report?.interview} invites={data?.invites} formatMessage={formatMessage} />
               )
             ) : null}
             {tab === 'behavior' && !reportLoading ? <BehaviorTimeline events={report?.interview?.userEvents} formatMessage={formatMessage} /> : null}
@@ -493,7 +433,7 @@ const CandidateDetail = createWithRemoteLoader({
                 data={parsed}
                 fallback={application.taCandidate}
                 formatMessage={formatMessage}
-                editable
+                editable={STAGE_ACTIONS[boardStageOf(application.stage)]?.common.includes('resume')}
                 formModal={formModal}
                 confirmModal={confirmModal}
                 onSave={next => post(apis.talentSaas.tenant.ta.applicationResume, { id, resume: next }).then(result => result != null)}
@@ -510,37 +450,67 @@ const CandidateDetail = createWithRemoteLoader({
             ) : null}
           </div>
           <div>
-            <InterviewPanel interviews={data.interviews} canSchedule={actions.schedule} formatMessage={formatMessage} onSchedule={openSchedule} onFeedback={openFeedback} onRequest={openFeedbackRequest} onResend={resendInvitation} />
+            <section className={`${style.panel} ${style.currentStage}`}>
+              <div className={style.currentStageHead}>
+                <div className={style.cellNote}>{formatMessage({ id: 'currentStage' })}</div>
+                <h3 className={style.currentStageName}>{stageText(formatMessage, application.stage)}</h3>
+                {stayDays === '' ? null : <span className={style.cellNote}>{stayDays ? formatMessage({ id: 'cardStay' }, { count: stayDays }) : formatMessage({ id: 'cardStayToday' })}</span>}
+              </div>
+              <CurrentStageInfo application={application} logs={data.logs} invites={data.invites} interviews={data.interviews} formatMessage={formatMessage} />
+              {stepAction ? (
+                <LoadingButton block type="primary" onClick={stepAction.onClick}>
+                  {stepAction.children}
+                </LoadingButton>
+              ) : null}
+              {moreActions.length ? (
+                <div className={style.currentStageMore}>
+                  {moreActions.map(({ key, children, danger, onClick }) => (
+                    <LoadingButton key={key} block type="text" danger={danger} icon={ACTION_ICON[key]} onClick={onClick}>
+                      {children}
+                    </LoadingButton>
+                  ))}
+                </div>
+              ) : null}
+              {archiveAction || forwardAction ? (
+                <div className={style.currentStageFoot}>
+                  {archiveAction ? (
+                    <Button danger icon={<InboxOutlined />} onClick={archiveAction.onClick}>
+                      {archiveAction.children}
+                    </Button>
+                  ) : null}
+                  {forwardAction ? (
+                    <LoadingButton type={stepAction ? 'default' : 'primary'} onClick={forwardAction.onClick}>
+                      {forwardAction.children}
+                    </LoadingButton>
+                  ) : null}
+                </div>
+              ) : null}
+            </section>
             <div className={style.panel} style={{ marginBottom: 12 }}>
-              <h3 className={style.panelTitle}>{formatMessage({ id: 'note' })}</h3>
-              <Button
-                style={{ margin: '8px 0' }}
-                onClick={() => {
-                  const api = formModal({
-                    title: formatMessage({ id: 'note' }),
-                    size: 'small',
-                    formProps: {
-                      onSubmit: async values => {
-                        const result = await post(apis.talentSaas.tenant.ta.note, { id, content: values.content });
-                        if (!result) return false;
-                        api.close();
-                      }
-                    },
-                    children: <FormInfo column={1} list={[<TextArea name="content" label={formatMessage({ id: 'note' })} rule="REQ" block />]} />
-                  });
-                }}
-              >
-                {formatMessage({ id: 'note' })}
-              </Button>
+              <div className={style.noteHead}>
+                <h3 className={style.panelTitle}>{formatMessage({ id: 'note' })}</h3>
+                {noteAction ? (
+                  <Button type="text" size="small" icon={<PlusOutlined />} onClick={noteAction.onClick}>
+                    {noteAction.children}
+                  </Button>
+                ) : null}
+              </div>
+              {data.notes?.length ? null : <div className={style.progressHint}>{formatMessage({ id: 'noteEmpty' })}</div>}
               {(data.notes || []).map(note => (
-                <div key={note.id} className={style.muted} style={{ marginTop: 6 }}>
-                  {note.content}
+                <div key={note.id} className={style.noteItem}>
+                  <div className={style.noteContent}>{note.content}</div>
+                  <Button type="text" size="small" icon={<EditOutlined />} title={formatMessage({ id: 'noteEdit' })} aria-label={formatMessage({ id: 'noteEdit' })} onClick={() => editNote(note)} />
+                  <Button type="text" size="small" danger icon={<DeleteOutlined />} title={formatMessage({ id: 'noteRemove' })} aria-label={formatMessage({ id: 'noteRemove' })} onClick={() => removeNote(note)} />
                 </div>
               ))}
             </div>
-            <div className={style.panel}>
+            <div className={`${style.panel} ${style.pipelinePanel}`}>
               <h3 className={style.panelTitle}>{formatMessage({ id: 'pipeline' })}</h3>
-              <Flow type="dot" current={Math.max(flowItems.length - 1, 0)} dataSource={flowItems} empty={<div className={style.empty}>{formatMessage({ id: 'empty' })}</div>} />
+              <SimpleBar className={style.pipelineScroll}>
+                <div className={style.pipelineBody}>
+                  <Flow type="dot" current={Math.max(flowItems.length - 1, 0)} dataSource={flowItems} empty={<div className={style.empty}>{formatMessage({ id: 'empty' })}</div>} />
+                </div>
+              </SimpleBar>
             </div>
           </div>
         </div>

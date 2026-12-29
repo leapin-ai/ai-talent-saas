@@ -3,7 +3,7 @@ import { useIntl } from '@kne/react-intl';
 import { Page } from '@kne/system-layout';
 import { useFetch } from '@kne/react-fetch';
 import withLocale from './withLocale';
-import { STAGE_LABEL, STAGES } from './constants';
+import { FILTER_STAGES, STAGE_LABEL } from './constants';
 
 const ModuleInsights = createWithRemoteLoader({
   modules: ['components-core:Global@usePreset', 'components-core:InfoPage']
@@ -45,7 +45,7 @@ const ModuleInsights = createWithRemoteLoader({
             />
           </InfoPage.Part>
           <InfoPage.Part title={formatMessage({ id: 'funnel' })}>
-            <Content list={STAGES.map(stage => ({ label: formatMessage({ id: STAGE_LABEL[stage] }), content: data?.funnel?.[stage] ?? 0 }))} />
+            <Content list={FILTER_STAGES.map(stage => ({ label: formatMessage({ id: STAGE_LABEL[stage] }), content: data?.funnel?.[stage] ?? 0 }))} />
           </InfoPage.Part>
           {mode === 'ai' ? (
             <InfoPage.Part title={formatMessage({ id: 'bigFive' })}>

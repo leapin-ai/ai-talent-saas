@@ -5,7 +5,7 @@ const { REMIND_BEFORE_MS, MAX_REMINDER_ATTEMPTS, normalizeSchedule, normalizeFee
 
 const FEEDBACK_SHORTEN_TYPE = 'taInterviewFeedback';
 const FEEDBACK_TTL_MS = 14 * 86400000;
-const INVALID_LINK_MESSAGE = '填写链接无效或已过期';
+const INVALID_LINK_MESSAGE = '反馈链接无效或已过期';
 
 const httpError = (message, statusCode = 400) => {
   throw Object.assign(new Error(message), { statusCode });
@@ -188,7 +188,7 @@ module.exports = fp(async (fastify, options) => {
     } catch (e) {
       await shorten.remove(code);
       fastify.log.warn(`TA interview feedback mail ${interview.id}: ${e.message}`);
-      httpError('填写链接发送失败，请稍后重试');
+      httpError('反馈链接发送失败，请稍后重试');
     }
     await interview.update({ feedbackRequests: (interview.feedbackRequests || []).concat({ email: recipient.email, name: recipient.name, sentAt: new Date(), expiresAt }) });
     return interview;

@@ -20,7 +20,8 @@ const batchActionOf = ({ stage, created, sendInvite, invited, pipeline }) => {
   if (invited) {
     return 'alreadyInvited';
   }
-  return stage === 'ai_interview' || canMove(stage, 'ai_interview', pipeline) ? 'invite' : 'laterStage';
+  const current = stage === 'screening' ? 'applied' : stage;
+  return current === 'ai_interview' || canMove(current, 'ai_interview', pipeline) ? 'invite' : 'laterStage';
 };
 
 module.exports = { canInviteJob, hasActiveInvite, batchActionOf };

@@ -52,6 +52,12 @@ module.exports = (fastify, { name } = {}) => {
       errorHandler: ({ task, error }) => projectServices().readiness.onTaskFailed({ task, error }),
       cancelHandler: ({ task }) => projectServices().readiness.onTaskCanceled({ task })
     },
+    // TaOfferSend：Offer 邮件发送结果写回候选人申请
+    TaOfferSend: {
+      handler: ({ task }) => projectServices().ta.onOfferSent({ task }),
+      errorHandler: ({ task }) => projectServices().ta.onOfferFailed({ task }),
+      cancelHandler: ({ task }) => projectServices().ta.onOfferFailed({ task })
+    },
     // ReadinessRoleApply：报告完成后写回岗位任务 / outlook / 策略与个人就绪度
     ReadinessRoleApply: {
       handler: ({ task, result }) => projectServices().readiness.onTaskSuccess({ task, result }),

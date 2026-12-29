@@ -1,5 +1,7 @@
 import dayjs from 'dayjs';
-import { initialsOf, interviewState, scoreTone } from './helpers';
+import AiScoreBadge, { hasAiResult } from './AiScoreBadge';
+import { stageText } from './constants';
+import { flagsOf, initialsOf, interviewState } from './helpers';
 import style from './style.module.scss';
 
 const TONE_CLASS = {
@@ -11,6 +13,8 @@ const TONE_CLASS = {
 };
 
 const OFFER_STATUS = {
+  sending: { id: 'cardOfferSending', tone: 'blue' },
+  failed: { id: 'cardOfferFailed', tone: 'red' },
   sent: { id: 'cardOfferSent', tone: 'blue' },
   accepted: { id: 'cardOfferAccepted', tone: 'green' },
   declined: { id: 'cardOfferDeclined', tone: 'red' }
@@ -34,33 +38,51 @@ const screeningReasonText = (formatMessage, reason) => {
   return '';
 };
 
-const scoreFact = (formatMessage, item) => ({
-  label: formatMessage({ id: 'cardAiScore' }),
-  value: item.aiRank ? formatMessage({ id: 'cardScoreRank' }, { score: item.aiScore, rank: item.aiRank }) : item.aiScore,
-  tone: scoreTone(item.aiScore)
-});
+const screeningReasonsText = (formatMessage, reasons = []) =>
+  reasons
+    .map(reason => screeningReasonText(formatMessage, reason))
+    .filter(Boolean)
+    .join(' · ');
+
+/** 归档原因：筛选未通过展示未通过项，手动归档优先展示填写的理由，没填则展示从哪个阶段归档 */
+export const archiveReasonOf = (formatMessage, item, fromStage) => {
+  const reason = String(item.archivedReason || '').trim();
+  if (reason === 'screening failed') {
+    const detail = screeningReasonsText(formatMessage, item.screeningResult?.reasons);
+    return detail ? formatMessage({ id: 'archiveScreeningFailed' }, { reason: detail }) : formatMessage({ id: 'pipelineNoteScreeningFailed' });
+  }
+  if (reason && !['manual', 'archived'].includes(reason)) {
+    return reason;
+  }
+  return fromStage ? formatMessage({ id: 'archiveManualFrom' }, { stage: stageText(formatMessage, fromStage) }) : formatMessage({ id: 'pipelineNoteManualArchive' });
+};
+
+const scoreFact = (formatMessage, item) => (hasAiResult(item) ? { label: formatMessage({ id: 'cardAiScore' }), value: <AiScoreBadge item={item} formatMessage={formatMessage} /> } : null);
+
+const appliedFacts = (item, formatMessage) => {
+  if (item.screeningPending) {
+    return [
+      { label: formatMessage({ id: 'cardSource' }), value: item.taChannel?.name || '-' },
+      { label: formatMessage({ id: 'cardAppliedAt' }), value: dateText(item.appliedAt || item.createdAt) },
+      { label: formatMessage({ id: 'cardScreening' }), value: formatMessage({ id: 'cardScreeningRunning' }), tone: 'blue' }
+    ];
+  }
+  const { passed, reasons = [] } = item.screeningResult || {};
+  const screened = passed != null && !reasons.includes('screening_disabled');
+  const reasonText = screened ? screeningReasonsText(formatMessage, reasons) : '';
+  return [
+    { label: formatMessage({ id: 'cardSource' }), value: item.taChannel?.name || '-' },
+    { label: formatMessage({ id: 'cardAppliedAt' }), value: dateText(item.appliedAt || item.createdAt) },
+    screened ? { label: formatMessage({ id: 'cardScreening' }), value: formatMessage({ id: passed ? 'cardScreeningPassed' : 'cardScreeningFailed' }), tone: passed ? 'green' : 'red' } : null,
+    reasonText ? { label: formatMessage({ id: 'cardReason' }), value: reasonText } : null
+  ];
+};
 
 const FACTS_OF = {
-  applied: (item, formatMessage) => [
-    { label: formatMessage({ id: 'cardSource' }), value: item.taChannel?.name || '-' },
-    { label: formatMessage({ id: 'cardAppliedAt' }), value: dateText(item.appliedAt || item.createdAt) }
-  ],
-  screening: (item, formatMessage) => {
-    const { passed, reasons = [] } = item.screeningResult || {};
-    if (passed == null || reasons.includes('screening_disabled')) {
-      return [{ label: formatMessage({ id: 'cardScreening' }), value: formatMessage({ id: 'cardScreeningNone' }), tone: 'gray' }];
-    }
-    const reasonText = reasons
-      .map(reason => screeningReasonText(formatMessage, reason))
-      .filter(Boolean)
-      .join(' · ');
-    return [
-      { label: formatMessage({ id: 'cardScreening' }), value: formatMessage({ id: passed ? 'cardScreeningPassed' : 'cardScreeningFailed' }), tone: passed ? 'green' : 'red' },
-      reasonText ? { label: formatMessage({ id: 'cardReason' }), value: reasonText } : null
-    ];
-  },
+  applied: appliedFacts,
+  screening: appliedFacts,
   ai_interview: (item, formatMessage) => {
-    if (item.aiScore != null) {
+    if (hasAiResult(item)) {
       return [scoreFact(formatMessage, item)];
     }
     const state = interviewState(item);
@@ -72,7 +94,7 @@ const FACTS_OF = {
     }[state] || { id: 'cardAiNotInvited', tone: 'gray' };
     return [
       { label: formatMessage({ id: 'cardAiStatus' }), value: formatMessage({ id: status.id }), tone: status.tone },
-      item.card?.inviteExpiresAt && state !== 'done' ? { label: formatMessage({ id: 'cardExpiresAt' }), value: dateText(item.card.inviteExpiresAt) } : null
+      item.card?.inviteExpiresAt && !['done', 'canceled'].includes(state) ? { label: formatMessage({ id: 'cardExpiresAt' }), value: dateText(item.card.inviteExpiresAt) } : null
     ];
   },
   interview: (item, formatMessage) => [
@@ -81,11 +103,11 @@ const FACTS_OF = {
       value: item.card?.scheduledAt || formatMessage({ id: 'cardNotScheduled' }),
       tone: item.card?.scheduledAt ? 'blue' : 'orange'
     },
-    item.aiScore != null ? scoreFact(formatMessage, item) : null
+    scoreFact(formatMessage, item)
   ],
   offer: (item, formatMessage) => {
     const status = OFFER_STATUS[item.offerStatus] || { id: 'cardOfferNotSent', tone: 'orange' };
-    return [{ label: 'Offer', value: formatMessage({ id: status.id }), tone: status.tone }, item.aiScore != null ? scoreFact(formatMessage, item) : null];
+    return [{ label: 'Offer', value: formatMessage({ id: status.id }), tone: status.tone }, item.offerError ? { label: formatMessage({ id: 'cardOfferError' }), value: item.offerError } : null, scoreFact(formatMessage, item)];
   },
   hired: (item, formatMessage) => [
     { label: formatMessage({ id: 'cardHiredAt' }), value: dateText(item.hiredAt) },
@@ -93,17 +115,35 @@ const FACTS_OF = {
   ]
 };
 
-const PipelineCard = ({ item, formatMessage, onOpen, onOpenReport, ...props }) => {
+/** 某个阶段的结果，候选人详情的当前阶段与流程节点共用 */
+export const StageFacts = ({ item, stage, formatMessage }) => {
+  const facts = (FACTS_OF[stage === 'screening' ? 'applied' : stage]?.(item, formatMessage) || []).filter(Boolean);
+  return facts.length ? (
+    <dl className={style.interviewFacts}>
+      {facts.map(fact => (
+        <div key={fact.label}>
+          <dt>{fact.label}</dt>
+          <dd className={TONE_CLASS[fact.tone] || ''}>{fact.value}</dd>
+        </div>
+      ))}
+    </dl>
+  ) : null;
+};
+
+const PipelineCard = ({ item, formatMessage, onOpen, onOpenReport, ButtonGroup, actions, arriving, ...props }) => {
   const candidate = item.taCandidate || {};
-  const locked = item.stage === 'hired';
-  const facts = (FACTS_OF[item.stage]?.(item, formatMessage) || []).filter(Boolean);
+  const pending = !!item.screeningPending;
+  const locked = item.stage === 'hired' || pending;
+  const facts = (FACTS_OF[item.stage === 'screening' ? 'applied' : item.stage]?.(item, formatMessage) || []).filter(Boolean);
   const profile = [item.card?.years ? formatMessage({ id: 'cardYears' }, { count: item.card.years }) : '', item.card?.education].filter(Boolean).join(' · ') || candidate.email || candidate.phone;
   const stay = item.card?.stageAt && !['applied', 'hired'].includes(item.stage) ? calendarDays(item.card.stageAt, new Date()) : null;
-  const action = item.stage === 'interview' ? { id: 'schedule', onClick: onOpen } : item.stage === 'ai_interview' && interviewState(item) === 'done' ? { id: 'viewReport', onClick: onOpenReport } : null;
-  const hasRisk = (item.riskFlags || []).length > 0;
+  const report = item.stage === 'ai_interview' && interviewState(item) === 'done' ? [{ key: 'viewReport', children: formatMessage({ id: 'viewReport' }), onClick: onOpenReport }] : [];
+  const main = pending ? [] : [...report, ...actions.main];
+  const actionList = pending ? [] : [...main, ...actions.common].map(action => Object.assign({ type: 'link', size: 'small' }, action));
+  const flags = pending ? [] : flagsOf(formatMessage, item);
 
   return (
-    <div {...props} className={`${style.card} ${locked ? style.cardLocked : style.cardDraggable}`} draggable={!locked} onClick={onOpen}>
+    <div {...props} className={`${style.card} ${locked ? style.cardLocked : style.cardDraggable} ${pending ? style.cardScreening : ''} ${arriving ? style.cardArrive : ''}`} draggable={!locked} onClick={onOpen}>
       <div className={style.cardTop}>
         <span className={style.avatar}>{initialsOf(candidate.name)}</span>
         <div className={style.cardIdentity}>
@@ -125,10 +165,13 @@ const PipelineCard = ({ item, formatMessage, onOpen, onOpenReport, ...props }) =
           ) : null}
         </div>
       </div>
-      {item.flag || hasRisk ? (
+      {flags.length ? (
         <div className={style.cardTags}>
-          {item.flag ? <span className={`${style.badge} ${style.badgeOrange}`}>{item.flag}</span> : null}
-          {hasRisk ? <span className={`${style.badge} ${style.badgeRed}`}>{formatMessage({ id: 'risk' })}</span> : null}
+          {flags.map(flag => (
+            <span key={flag.key} className={`${style.badge} ${flag.tone === 'red' ? style.badgeRed : style.badgeOrange}`}>
+              {flag.text}
+            </span>
+          ))}
         </div>
       ) : null}
       <dl className={style.cardFacts}>
@@ -139,20 +182,21 @@ const PipelineCard = ({ item, formatMessage, onOpen, onOpenReport, ...props }) =
           </div>
         ))}
       </dl>
-      {stay != null || action ? (
+      {stay != null || actionList.length ? (
         <div className={style.cardFoot}>
-          <span>{stay == null ? '' : stay === 0 ? formatMessage({ id: 'cardStayToday' }) : formatMessage({ id: 'cardStay' }, { count: stay })}</span>
-          {action ? (
-            <button
-              type="button"
-              className={style.cardAction}
-              onClick={event => {
+          {stay == null ? null : <span>{stay === 0 ? formatMessage({ id: 'cardStayToday' }) : formatMessage({ id: 'cardStay' }, { count: stay })}</span>}
+          {actionList.length ? (
+            <div
+              className={style.cardActions}
+              draggable
+              onClick={event => event.stopPropagation()}
+              onDragStart={event => {
+                event.preventDefault();
                 event.stopPropagation();
-                action.onClick();
               }}
             >
-              {formatMessage({ id: action.id })}
-            </button>
+              <ButtonGroup list={actionList} showLength={main.length ? 1 : 0} moreType="link" size={4} placement="bottomLeft" getPopupContainer={() => document.body} />
+            </div>
           ) : null}
         </div>
       ) : null}

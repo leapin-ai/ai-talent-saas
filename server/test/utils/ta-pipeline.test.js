@@ -6,9 +6,14 @@ const {
   canMove,
   stageAfterInterview,
   funnelOf,
+  screeningRulesOf,
+  boardStageOf,
+  cumulativeFunnelOf,
   isInterviewDone,
   mapDashboard,
   interviewAbilityStats,
+  interviewScoreOf,
+  ranksOf,
   screeningRuleStats,
   filterValueOf,
   normalizeParsedResume,
@@ -29,7 +34,7 @@ test('screening passes when keywords and years match', () => {
 });
 
 test('pipeline advances through enabled stages only', () => {
-  assert.equal(nextStage('applied', { screening: true, aiInterview: true }), 'screening');
+  assert.equal(nextStage('applied', { screening: true, aiInterview: true }), 'ai_interview');
   assert.equal(nextStage('screening', { screening: true, aiInterview: false, interview: true }), 'interview');
   assert.equal(stageAfterInterview({ interview: false, offer: true }), 'offer');
 });
@@ -41,13 +46,14 @@ test('cannot leave hired except stay, archived is allowed before hired', () => {
 });
 
 test('pipeline drag only moves forward into enabled stages', () => {
-  assert.equal(canMove('applied', 'screening'), true);
+  assert.equal(canMove('applied', 'screening'), false);
+  assert.equal(canMove('applied', 'ai_interview'), true);
   assert.equal(canMove('applied', 'offer'), true);
   assert.equal(canMove('offer', 'hired'), true);
   assert.equal(canMove('interview', 'applied'), false);
   assert.equal(canMove('offer', 'offer'), false);
-  assert.equal(canMove('applied', 'screening', { screening: false, aiInterview: true }), false);
   assert.equal(canMove('applied', 'ai_interview', { screening: false, aiInterview: true }), true);
+  assert.equal(canMove('screening', 'ai_interview', { screening: true, aiInterview: true }), true);
 });
 
 test('archived candidate can rejoin a chosen enabled stage', () => {
@@ -55,12 +61,22 @@ test('archived candidate can rejoin a chosen enabled stage', () => {
   assert.equal(canMove('archived', 'interview'), true);
   assert.equal(canMove('archived', 'archived'), false);
   assert.equal(canMove('archived', 'ai_interview', { aiInterview: false }), false);
-  assert.equal(canMove('archived', 'screening', { screening: true }), true);
+  assert.equal(canMove('archived', 'screening', { screening: true }), false);
+  assert.equal(canMove('archived', 'applied'), true);
+});
+
+test('legacy screening rules map autoAdvance onto the two later actions', () => {
+  assert.deepEqual(screeningRulesOf({ autoAdvance: true }), Object.assign(screeningRulesOf({}), { autoAdvance: true, passToAi: true, failArchive: true }));
+  assert.equal(screeningRulesOf({ autoAdvance: false }).passToAi, false);
+  assert.equal(screeningRulesOf({ autoAdvance: false }).failArchive, false);
+  assert.equal(screeningRulesOf({}).passToAi, false);
+  assert.equal(screeningRulesOf({}).failArchive, true);
+  assert.equal(boardStageOf('screening'), 'applied');
 });
 
 test('funnel counts stages and interview done statuses', () => {
-  const funnel = funnelOf([{ stage: 'applied' }, { stage: 'hired' }, { stage: 'hired' }]);
-  assert.equal(funnel.applied, 1);
+  const funnel = funnelOf([{ stage: 'applied' }, { stage: 'screening' }, { stage: 'hired' }, { stage: 'hired' }]);
+  assert.equal(funnel.applied, 2);
   assert.equal(funnel.hired, 2);
   ['completed', 'check', 'ended'].forEach(status => assert.equal(isInterviewDone(status), true));
   ['pending', 'running', 'cancel'].forEach(status => assert.equal(isInterviewDone(status), false));
@@ -145,7 +161,7 @@ test('board card reads stage entry time, current schedule and resume digest', ()
     { fromStage: 'archived', toStage: 'interview', note: 'restored', createdAt: '2026-01-04' }
   ];
   const card = boardCardOf({ application, logs, invites: [{ expiresAt: '2026-01-10' }, { expiresAt: '2026-01-20' }] });
-  assert.deepEqual(card, { stageAt: '2026-01-04', scheduledAt: '', inviteExpiresAt: '2026-01-20', years: 5, education: 'MIT 本科' });
+  assert.deepEqual(card, { stageAt: '2026-01-04', fromStage: 'archived', scheduledAt: '', inviteExpiresAt: '2026-01-20', years: 5, education: 'MIT 本科' });
   const rescheduled = logs.concat({ fromStage: 'interview', toStage: 'interview', note: 'scheduled 1月6日 10:00', createdAt: '2026-01-05' });
   const next = boardCardOf({ application, logs: rescheduled });
   assert.equal(next.scheduledAt, '1月6日 10:00');
@@ -184,4 +200,38 @@ test('reviewed resume recalculates years from the edited start date and keeps th
   const draft = resumeDraftOf({ name: '张三', years: 1, workStartTime: start, rawContent: '熟悉 Kubernetes' });
   assert.equal(draft.years, 6);
   assert.equal(runScreening({ enabled: true, requiredKeywords: ['kubernetes'], minYears: 5 }, draft).passed, true);
+});
+
+test('an unavailable report has no score, but a real zero stays a score', () => {
+  const failed = { options: { reportScore: 0 }, report: { status: 'failed', total_score: 0, soft_skill: { score: 0 } } };
+  assert.equal(interviewScoreOf(failed), null);
+  assert.equal(interviewScoreOf({ report: { status: 'success', total_score: 0 } }), 0);
+  assert.equal(isInterviewDone('report_failed'), true);
+  const stats = interviewAbilityStats([failed, { report: { total_score: 80, soft_skill: { score: 60 } } }]);
+  assert.deepEqual([stats.overall.avg, stats.soft.avg], [80, 60]);
+  assert.equal(interviewAbilityStats([failed]).overall, null);
+});
+
+test('equal scores share a rank', () => {
+  assert.deepEqual(ranksOf([90, 90, 70]), [1, 1, 3]);
+});
+
+test('cumulative funnel counts everyone who reached each stage including archived candidates', () => {
+  const pipeline = { screening: false, aiInterview: true, interview: true, offer: true, hired: true };
+  const applications = [
+    { id: '1', stage: 'ai_interview' },
+    { id: '2', stage: 'hired' },
+    { id: '3', stage: 'archived' }
+  ];
+  const logs = [
+    { applicationId: '3', fromStage: 'applied', toStage: 'ai_interview' },
+    { applicationId: '3', fromStage: 'ai_interview', toStage: 'archived' }
+  ];
+  assert.deepEqual(cumulativeFunnelOf(applications, logs, pipeline), {
+    applied: 3,
+    ai_interview: 3,
+    interview: 1,
+    offer: 1,
+    hired: 1
+  });
 });

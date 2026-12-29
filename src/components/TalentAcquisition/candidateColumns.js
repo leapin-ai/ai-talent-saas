@@ -1,5 +1,6 @@
-import { stageText } from './constants';
-import { initialsOf, interviewProgressOf, interviewState, relativeDays, scoreTone, stageTone } from './helpers';
+import { boardStageOf, stageText } from './constants';
+import { flagsOf, initialsOf, interviewProgressOf, interviewState, relativeDays, stageTone } from './helpers';
+import AiScoreBadge, { hasAiResult } from './AiScoreBadge';
 import style from './style.module.scss';
 
 const TONE_CLASS = {
@@ -19,7 +20,7 @@ const INTERVIEW_LABEL = {
   canceled: 'pipelineInviteCanceled'
 };
 
-const OFFER_LABEL = { sent: 'cardOfferSent', accepted: 'cardOfferAccepted', declined: 'cardOfferDeclined' };
+const OFFER_LABEL = { sending: 'cardOfferSending', failed: 'cardOfferFailed', sent: 'cardOfferSent', accepted: 'cardOfferAccepted', declined: 'cardOfferDeclined' };
 
 const ACTIVITY_LABEL = {
   applied: 'applied',
@@ -27,6 +28,7 @@ const ACTIVITY_LABEL = {
   'screening passed': 'pipelineNoteScreeningPassed',
   'screening failed': 'pipelineNoteScreeningFailed',
   invited: 'activityInvited',
+  'invite canceled': 'pipelineNoteInviteCanceled',
   manual: 'archived',
   archived: 'archived',
   restored: 'pipelineNoteRestored',
@@ -49,9 +51,9 @@ const interviewProgress = item => {
 const stageDetailOf = (formatMessage, item) => {
   const screening = screeningOf(item);
   const screeningText = screening == null ? '' : formatMessage({ id: screening ? 'listMatched' : 'listNotMatched' });
-  switch (item.stage) {
-    case 'screening':
-      return screeningText || formatMessage({ id: 'cardScreeningNone' });
+  switch (boardStageOf(item.stage)) {
+    case 'applied':
+      return screeningText;
     case 'ai_interview':
       return formatMessage({ id: INTERVIEW_LABEL[interviewProgress(item)] });
     case 'interview':
@@ -63,20 +65,6 @@ const stageDetailOf = (formatMessage, item) => {
     default:
       return '';
   }
-};
-
-const flagsOf = (formatMessage, item) => {
-  const flags = [];
-  if (item.flag) {
-    flags.push({ text: item.flag, tone: 'orange' });
-  }
-  if ((item.riskFlags || []).length) {
-    flags.push({ text: formatMessage({ id: 'listRisk' }), tone: 'red' });
-  }
-  if (item.archivedReason === 'screening failed') {
-    flags.push({ text: formatMessage({ id: 'listScreeningFailed' }), tone: 'red' });
-  }
-  return flags;
 };
 
 const activityOf = (formatMessage, item) => {
@@ -94,7 +82,7 @@ const activityOf = (formatMessage, item) => {
 
 const EMPTY = <span className={style.cellEmpty}>—</span>;
 
-const candidateColumns = ({ formatMessage, onOpen, onRestore, showJob }) => [
+const candidateColumns = ({ formatMessage, onOpen, actionsOf, showJob }) => [
   {
     name: 'name',
     title: formatMessage({ id: 'candidates' }),
@@ -126,7 +114,7 @@ const candidateColumns = ({ formatMessage, onOpen, onRestore, showJob }) => [
     getValueOf: item => {
       const detail = stageDetailOf(formatMessage, item);
       return (
-        <span className={`${style.stageCell} ${TONE_CLASS[stageTone(item.stage)]}`}>
+        <span className={`${style.stageCell} ${TONE_CLASS[stageTone(boardStageOf(item.stage))]}`}>
           <strong>{stageText(formatMessage, item.stage)}</strong>
           {detail ? <span>{detail}</span> : null}
         </span>
@@ -148,15 +136,10 @@ const candidateColumns = ({ formatMessage, onOpen, onRestore, showJob }) => [
   {
     name: 'aiScore',
     title: formatMessage({ id: 'aiInterviewCol' }),
-    width: 130,
+    width: 170,
     getValueOf: item => {
-      if (item.aiScore != null) {
-        return (
-          <span className={style.scoreCell}>
-            {item.aiRank ? <span>#{item.aiRank}</span> : null}
-            <span className={`${style.scoreBadge} ${TONE_CLASS[scoreTone(item.aiScore)]}`}>{item.aiScore}</span>
-          </span>
-        );
+      if (hasAiResult(item)) {
+        return <AiScoreBadge item={item} formatMessage={formatMessage} />;
       }
       return interviewState(item) === 'done' ? <span className={style.cellNote}>{formatMessage({ id: 'aiProgressFetching' })}</span> : EMPTY;
     }
@@ -164,7 +147,7 @@ const candidateColumns = ({ formatMessage, onOpen, onRestore, showJob }) => [
   {
     name: 'flag',
     title: formatMessage({ id: 'flag' }),
-    width: 130,
+    width: 180,
     getValueOf: item => {
       const flags = flagsOf(formatMessage, item);
       if (!flags.length) {
@@ -173,7 +156,7 @@ const candidateColumns = ({ formatMessage, onOpen, onRestore, showJob }) => [
       return (
         <span className={style.flagCell}>
           {flags.map(flag => (
-            <span key={flag.text} className={`${style.flagBadge} ${TONE_CLASS[flag.tone]}`}>
+            <span key={flag.key} className={`${style.flagBadge} ${TONE_CLASS[flag.tone]}`}>
               {flag.text}
             </span>
           ))}
@@ -202,7 +185,11 @@ const candidateColumns = ({ formatMessage, onOpen, onRestore, showJob }) => [
     title: '',
     renderType: 'options',
     fixed: 'right',
-    getValueOf: item => [{ children: formatMessage({ id: 'viewDetail' }), onClick: () => onOpen(item) }, item.stage === 'archived' ? { children: formatMessage({ id: 'restore' }), onClick: () => onRestore(item) } : null].filter(Boolean)
+    width: 220,
+    getValueOf: item => {
+      const { main, common } = actionsOf({ application: item, invites: item.invites, interviews: item.interviews });
+      return [{ children: formatMessage({ id: 'viewDetail' }), onClick: () => onOpen(item) }, ...main, ...common];
+    }
   }
 ];
 

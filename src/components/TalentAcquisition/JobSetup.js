@@ -7,13 +7,14 @@ import { useFetch } from '@kne/react-fetch';
 import MailTemplateEditor from './MailTemplateEditor';
 import InterviewPreview from './InterviewPreview';
 import { applyAiInterviewRemote } from '../../preset';
-import { jobStatusText, optionList } from './constants';
+import { jobStatusText, optionList, screeningActionsOf } from './constants';
 import {
   DIGESTS,
   EDUCATION,
   EXPERIENCE,
   OwnerSelect,
   QuestionPanel,
+  ScreeningActions,
   ScreeningPanel,
   createCriterion,
   criterionSummary,
@@ -409,7 +410,6 @@ const ChannelTable = createWithRemoteLoader({
   const [name, setName] = useState('');
   const [adding, setAdding] = useState(false);
   const closed = job.status === 'closed';
-  const applications = (board?.columns || []).flatMap(column => column.items || []);
 
   const save = async (api, data) => {
     const result = await post(api, data);
@@ -515,7 +515,7 @@ const ChannelTable = createWithRemoteLoader({
           {
             name: 'candidates',
             title: formatMessage({ id: 'candidates' }),
-            getValueOf: item => String(applications.filter(entry => String(entry.channelId) === String(item.id)).length)
+            getValueOf: item => String(board?.channelCounts?.[item.id] || 0)
           },
           { name: 'actions', title: formatMessage({ id: 'channelActions' }), getValueOf: item => actionsOf(item) }
         ]}
@@ -733,8 +733,24 @@ const JobSetup = createWithRemoteLoader({
         <InterviewSummary ai={ai} questions={questions?.pageData || []} modelOptions={modelOptions} digitalOptions={digitalOptions} />
       </Section>
 
-      <Section title={formatMessage({ id: 'screening' })} hint={formatMessage({ id: 'screeningHint' })} locked={locked ? formatMessage({ id: 'screeningLocked' }) : null} onEdit={locked ? null : () => setEditing('screening')}>
+      <Section title={formatMessage({ id: 'screening' })} hint={formatMessage({ id: 'screeningHint' })} locked={locked ? formatMessage({ id: 'screeningLocked' }) : null} onEdit={() => setEditing('screening')}>
         <ScreeningSummary criteria={criteria} />
+        {criteria.length ? (
+          <ScreeningActions
+            passToAi={screeningActionsOf(job.screeningRules).passToAi}
+            failArchive={screeningActionsOf(job.screeningRules).failArchive}
+            canPassToAi={job.pipelineConfig?.aiInterview !== false}
+            saving={savingStage}
+            onChange={async (key, checked) => {
+              setSavingStage(key);
+              try {
+                await save({ screeningRules: { [key]: checked } });
+              } finally {
+                setSavingStage('');
+              }
+            }}
+          />
+        ) : null}
       </Section>
 
       <Section title={formatMessage({ id: 'humanTemplate' })} hint={formatMessage({ id: 'humanTemplateHint' })} onEdit={() => setEditing('mail')}>

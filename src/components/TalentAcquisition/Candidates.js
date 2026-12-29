@@ -6,11 +6,11 @@ import { Page } from '@kne/system-layout';
 import { useFetch } from '@kne/react-fetch';
 import { useNavigate } from 'react-router-dom';
 import withLocale from './withLocale';
-import { STAGE_LABEL, STAGES } from './constants';
-import { interviewDoneFilterOf, interviewState } from './helpers';
+import { FILTER_STAGES, STAGE_LABEL } from './constants';
+import { interviewDoneFilterOf, interviewState, isReportFailed } from './helpers';
 import BatchUpload from './BatchUpload';
 import { openInviteModal } from './InviteCandidate';
-import { openRestoreModal } from './restorePipeline';
+import createCandidateActions from './candidateActions';
 import candidateColumns from './candidateColumns';
 import style from './style.module.scss';
 
@@ -37,24 +37,7 @@ const Candidates = createWithRemoteLoader({
     };
     const [batchOpen, setBatchOpen] = useState(false);
     const { data, reload } = useFetch(Object.assign({}, apis.talentSaas.tenant.ta.applicationList, { params: { currentPage: 1, perPage: 100 } }));
-    const readyReports = (data?.pageData || []).filter(item => interviewState(item) === 'done').length;
-    const restoreCandidate = item =>
-      openRestoreModal({
-        formModal,
-        FormInfo,
-        formatMessage,
-        job: item.taJob,
-        onRestore: async stage => {
-          const { data: resData } = await ajax(Object.assign({}, apis.talentSaas.tenant.ta.applicationAdvance, { data: { id: item.id, stage } }));
-          if (resData.code !== 0) {
-            return false;
-          }
-          tableRef.current?.reload();
-          reload();
-          return true;
-        }
-      });
-
+    const readyReports = (data?.pageData || []).filter(item => interviewState(item) === 'done' && !isReportFailed(item)).length;
     const taApis = apis.talentSaas.tenant.ta;
     const post = async (api, data) => {
       const { data: resData } = await ajax(Object.assign({}, api, { data }));
@@ -65,9 +48,27 @@ const Candidates = createWithRemoteLoader({
       if (result) {
         tableRef.current?.reload();
         reload();
+        if (result.screeningFailed) {
+          message.warning(formatMessage({ id: 'batchScreeningFailed' }));
+        }
       }
       return result;
     };
+    const actionsOf = createCandidateActions({
+      formModal,
+      confirmModal,
+      FormInfo,
+      formatMessage,
+      message,
+      ajax,
+      apis: taApis,
+      uploadFile: apis.file.upload,
+      onChanged: () => {
+        tableRef.current?.reload();
+        reload();
+      },
+      onEditResume: item => navigate(`${baseUrl}/candidates/${item.id}?tab=resume`)
+    });
     const inviteProps = { formModal, confirmModal, formatMessage, message, jobListApi: taApis.jobList };
     const buttonProps = {
       showLength: 2,
@@ -119,7 +120,7 @@ const Candidates = createWithRemoteLoader({
                     name: 'stage',
                     label: formatMessage({ id: 'stage' }),
                     single: true,
-                    options: STAGES.map(value => ({ value, label: formatMessage({ id: STAGE_LABEL[value] }) }))
+                    options: FILTER_STAGES.map(value => ({ value, label: formatMessage({ id: STAGE_LABEL[value] }) }))
                   }
                 },
                 {
@@ -131,7 +132,7 @@ const Candidates = createWithRemoteLoader({
                 filter: Filter.getFilterValue(value)
               })
             }}
-            columns={candidateColumns({ formatMessage, showJob: true, onOpen: item => navigate(`${baseUrl}/candidates/${item.id}`), onRestore: restoreCandidate })}
+            columns={candidateColumns({ formatMessage, showJob: true, onOpen: item => navigate(`${baseUrl}/candidates/${item.id}`), actionsOf })}
           />
         </div>
         {batchOpen ? (

@@ -13,8 +13,27 @@ const DEFAULT_SCREENING = {
   minYears: 0,
   requiredKeywords: [],
   education: '',
-  autoAdvance: true
+  autoAdvance: true,
+  passToAi: false,
+  failArchive: true
 };
+
+/** 旧数据只有 autoAdvance：开则通过进 AI、不通过归档；关则两项都不动 */
+const screeningRulesOf = (rules = {}) => {
+  const raw = rules && typeof rules === 'object' ? rules : {};
+  const merged = Object.assign({}, DEFAULT_SCREENING, raw);
+  if (!Object.prototype.hasOwnProperty.call(raw, 'passToAi') && !Object.prototype.hasOwnProperty.call(raw, 'failArchive') && Object.prototype.hasOwnProperty.call(raw, 'autoAdvance')) {
+    merged.passToAi = raw.autoAdvance !== false;
+    merged.failArchive = raw.autoAdvance !== false;
+  } else {
+    merged.passToAi = merged.passToAi === true;
+    merged.failArchive = merged.failArchive !== false;
+  }
+  return merged;
+};
+
+/** 初筛已并入已投递，历史 screening 按已投递处理 */
+const boardStageOf = stage => (stage === 'screening' ? 'applied' : stage);
 
 const DEFAULT_AI = {
   questionModelId: '',
@@ -162,6 +181,7 @@ const boardCardOf = ({ application, logs = [], invites = [] }) => {
   const scheduled = logs.slice(Math.max(enteredIndex, 0)).findLast(log => String(log.note || '').startsWith('scheduled '));
   return {
     stageAt: logs[enteredIndex]?.createdAt || application.appliedAt || null,
+    fromStage: logs[enteredIndex]?.fromStage || '',
     scheduledAt: scheduled ? scheduled.note.slice('scheduled '.length).trim() : '',
     inviteExpiresAt: invites[invites.length - 1]?.expiresAt || null,
     years: resume.years,
@@ -182,7 +202,7 @@ const lastActivityOf = ({ logs = [], invites = [] }) => {
 
 /** 按规则给简历打分并判定通过/不通过 */
 const runScreening = (rules = {}, parsed = {}) => {
-  const merged = Object.assign({}, DEFAULT_SCREENING, rules || {});
+  const merged = screeningRulesOf(rules);
   if (!merged.enabled) {
     return { passed: true, score: 100, reasons: ['screening_disabled'] };
   }
@@ -213,7 +233,6 @@ const runScreening = (rules = {}, parsed = {}) => {
 const pipelineStages = (pipeline = {}) => {
   const config = Object.assign({}, DEFAULT_PIPELINE, pipeline || {});
   const order = ['applied'];
-  if (config.screening) order.push('screening');
   if (config.aiInterview) order.push('ai_interview');
   if (config.interview) order.push('interview');
   if (config.offer) order.push('offer');
@@ -223,28 +242,29 @@ const pipelineStages = (pipeline = {}) => {
 
 const nextStage = (current, pipeline = {}) => {
   const order = pipelineStages(pipeline);
-  const index = order.indexOf(current);
+  const index = order.indexOf(boardStageOf(current));
   if (index < 0 || index >= order.length - 1) {
-    return current;
+    return boardStageOf(current);
   }
   return order[index + 1];
 };
 
 const canMove = (from, to, pipeline) => {
-  if (!STAGES.includes(to)) {
+  if (!STAGES.includes(to) || to === 'screening') {
     return false;
   }
+  const fromStage = boardStageOf(from);
   if (to === 'archived') {
-    return from !== 'hired' && from !== 'archived';
+    return fromStage !== 'hired' && fromStage !== 'archived';
   }
-  if (from === 'hired') {
+  if (fromStage === 'hired') {
     return false;
   }
-  if (from === 'archived') {
+  if (fromStage === 'archived') {
     return pipelineStages(pipeline).includes(to);
   }
   const order = pipelineStages(pipeline);
-  const fromIndex = order.indexOf(from);
+  const fromIndex = order.indexOf(fromStage);
   const toIndex = order.indexOf(to);
   return fromIndex >= 0 && toIndex > fromIndex;
 };
@@ -258,7 +278,34 @@ const stageAfterInterview = (pipeline = {}) => {
   return 'ai_interview';
 };
 
-const INTERVIEW_DONE_STATUSES = ['completed', 'complete', 'finished', 'done', 'reported', 'success', 'check', 'ended'];
+/** 面试已完成，但报告没有产生有效得分（远端 report.status=failed，此时 total_score 固定为 0） */
+const REPORT_FAILED_STATUS = 'report_failed';
+
+const isReportFailed = row => row?.report?.status === 'failed';
+
+const CHEAT_TYPES = ['read', 'change', 'keyboard', 'digital', 'device', 'camera', 'hand'];
+
+/** AI 面试被标记作弊时的标记 key：每种作弊类型一条，没有具体类型时只有一条 cheat */
+const cheatKeysOf = feedback => {
+  const marks = Object.values(feedback?.marks || {}).filter(mark => mark?.isCheat === 'yes');
+  if (!feedback?.hasCheat && !marks.length) {
+    return [];
+  }
+  const types = marks.flatMap(mark => (Array.isArray(mark.cheatType) ? mark.cheatType : []));
+  const keys = CHEAT_TYPES.filter(type => types.includes(type)).map(type => `cheat:${type}`);
+  return keys.length ? keys : ['cheat'];
+};
+
+/** 按最新的作弊结果重算系统标记；用户删除过的保留 removed，避免下次同步又加回来 */
+const mergeRiskFlags = (riskFlags, feedback) => {
+  const list = riskFlags || [];
+  const keys = cheatKeysOf(feedback);
+  return [...list.filter(item => item.removed || keys.includes(item.key)), ...keys.filter(key => !list.some(item => item.key === key)).map(key => ({ key }))];
+};
+
+const hasRiskFlag = application => (application.riskFlags || []).some(item => item.key && !item.removed);
+
+const INTERVIEW_DONE_STATUSES = [REPORT_FAILED_STATUS, 'completed', 'complete', 'finished', 'done', 'reported', 'success', 'check', 'ended'];
 
 const isInterviewDone = status => {
   const value = String(status || '').toLowerCase();
@@ -271,8 +318,38 @@ const funnelOf = applications => {
     return acc;
   }, {});
   (applications || []).forEach(item => {
-    const stage = STAGES.includes(item.stage) ? item.stage : 'applied';
+    const stage = boardStageOf(STAGES.includes(item.stage) ? item.stage : 'applied');
     counts[stage] += 1;
+  });
+  return counts;
+};
+
+/** 累计转化漏斗：按流程顺序统计到达过各阶段的人数（单调递减），已归档候选人按历史到达的最远阶段计入 */
+const cumulativeFunnelOf = (applications = [], logs = [], pipeline = {}) => {
+  const order = pipelineStages(pipeline);
+  const indexOf = stage => order.indexOf(boardStageOf(stage));
+  const logsByApp = new Map();
+  (logs || []).forEach(log => {
+    const key = String(log.applicationId);
+    const list = logsByApp.get(key) || [];
+    list.push(log);
+    logsByApp.set(key, list);
+  });
+  const counts = order.reduce((acc, stage) => {
+    acc[stage] = 0;
+    return acc;
+  }, {});
+  (applications || []).forEach(item => {
+    let furthest = indexOf(item.stage);
+    (logsByApp.get(String(item.id)) || []).forEach(log => {
+      furthest = Math.max(furthest, indexOf(log.fromStage), indexOf(log.toStage));
+    });
+    if (furthest < 0) {
+      furthest = 0;
+    }
+    for (let i = 0; i <= furthest; i += 1) {
+      counts[order[i]] += 1;
+    }
   });
   return counts;
 };
@@ -377,6 +454,9 @@ const mapDashboard = dashboard => {
 };
 
 const interviewScoreOf = row => {
+  if (isReportFailed(row)) {
+    return null;
+  }
   const score = row?.score ?? row?.totalScore ?? row?.options?.reportScore ?? row?.report?.total_score ?? row?.report?.score;
   return score == null || score === '' || !Number.isFinite(Number(score)) ? null : Number(score);
 };
@@ -391,12 +471,18 @@ const scoreStatsOf = values => {
   return { avg: round1(list.reduce((sum, value) => sum + value, 0) / list.length), min: Math.min(...list), max: Math.max(...list), values: list };
 };
 
-const interviewAbilityStats = rows => ({
-  overall: scoreStatsOf((rows || []).map(interviewScoreOf)),
-  soft: scoreStatsOf((rows || []).map(row => row.report?.soft_skill?.score)),
-  hard: scoreStatsOf((rows || []).map(row => row.report?.hard_skill?.score)),
-  oral: scoreStatsOf((rows || []).map(row => row.report?.oral?.score))
-});
+const interviewAbilityStats = rows => {
+  const list = (rows || []).filter(row => !isReportFailed(row));
+  return {
+    overall: scoreStatsOf(list.map(interviewScoreOf)),
+    soft: scoreStatsOf(list.map(row => row.report?.soft_skill?.score)),
+    hard: scoreStatsOf(list.map(row => row.report?.hard_skill?.score)),
+    oral: scoreStatsOf(list.map(row => row.report?.oral?.score))
+  };
+};
+
+/** 按分数降序的名次，同分并列（1、1、3）；scores 须已降序 */
+const ranksOf = scores => scores.map(score => scores.indexOf(score) + 1);
 
 /** 各条实际参与筛选的规则命中人数；未启用筛选时的记录不计入 */
 const screeningRuleStats = (rules = {}, applications = []) => {
@@ -422,6 +508,8 @@ module.exports = {
   STAGES,
   DEFAULT_PIPELINE,
   DEFAULT_SCREENING,
+  screeningRulesOf,
+  boardStageOf,
   DEFAULT_AI,
   DEFAULT_HUMAN,
   DEFAULT_OFFER,
@@ -433,12 +521,18 @@ module.exports = {
   INTERVIEW_DONE_STATUSES,
   isInterviewDone,
   funnelOf,
+  cumulativeFunnelOf,
   channelStats,
   timeToHireDays,
   makeCode,
   filterValueOf,
   mapDashboard,
   interviewScoreOf,
+  REPORT_FAILED_STATUS,
+  isReportFailed,
+  mergeRiskFlags,
+  hasRiskFlag,
+  ranksOf,
   interviewAbilityStats,
   screeningRuleStats,
   normalizeParsedResume,

@@ -60,7 +60,7 @@ module.exports = ({ DataTypes, definePrimaryType, options }) => {
       offerStatus: {
         type: DataTypes.STRING,
         defaultValue: '',
-        comment: 'none|sent|accepted|declined'
+        comment: 'none|sending|sent|failed|accepted|declined'
       },
       hiredAt: {
         type: DataTypes.DATE,

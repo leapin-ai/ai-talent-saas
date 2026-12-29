@@ -69,6 +69,20 @@ module.exports = fp(async (fastify, options) => {
     return services.ta.pipelineBoard({ tenantId: tenantIdOf(request), jobId: request.query.id });
   });
 
+  fastify.get(
+    `${base}/job/pipeline/column`,
+    {
+      onRequest,
+      schema: {
+        summary: 'TA-职位 Pipeline 单列分页',
+        query: { type: 'object', properties: { id: { type: 'string' }, stage: { type: 'string' }, currentPage: { type: 'number', default: 1 } }, required: ['id', 'stage'] }
+      }
+    },
+    async request => {
+      return services.ta.pipelineColumn({ tenantId: tenantIdOf(request), jobId: request.query.id, stage: request.query.stage, currentPage: request.query.currentPage });
+    }
+  );
+
   fastify.get(`${base}/job/insights`, { onRequest, schema: { summary: 'TA-职位 Insights', query: idQuery } }, async request => {
     return services.ta.jobInsights({ tenantId: tenantIdOf(request), jobId: request.query.id });
   });
@@ -85,7 +99,7 @@ module.exports = fp(async (fastify, options) => {
     return services.ta.parseResume({ id: request.body.id });
   });
 
-  fastify.post(`${base}/invite`, { onRequest, schema: { summary: 'TA-邀请候选人' } }, async request => {
+  fastify.post(`${base}/invite`, { onRequest, schema: { summary: 'TA-添加候选人' } }, async request => {
     return services.ta.inviteCandidate(Object.assign({ tenantId: tenantIdOf(request), actor: actorOf(request) }, request.body || {}));
   });
 
@@ -141,6 +155,10 @@ module.exports = fp(async (fastify, options) => {
     return services.ta.modifyInviteExpires(Object.assign({ tenantId: tenantIdOf(request) }, request.body || {}));
   });
 
+  fastify.post(`${base}/invite/cancel`, { onRequest, schema: { summary: 'TA-作废 AI 面试邀请', body: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] } } }, async request => {
+    return services.ta.cancelInvite({ tenantId: tenantIdOf(request), id: request.body.id, actor: actorOf(request) });
+  });
+
   fastify.get(`${base}/application/list`, { onRequest, schema: { summary: 'TA-候选人投递列表' } }, async request => {
     return services.ta.listApplications(Object.assign({ tenantId: tenantIdOf(request) }, request.query, { filter: filterOf(request.query) }));
   });
@@ -161,13 +179,23 @@ module.exports = fp(async (fastify, options) => {
     return services.ta.archiveApplication(Object.assign({ tenantId: tenantIdOf(request), actor: actorOf(request) }, request.body || {}));
   });
 
-  fastify.post(`${base}/application/flag`, { onRequest, schema: { summary: 'TA-设置旗帜' } }, async request => {
-    return services.ta.setFlag(Object.assign({ tenantId: tenantIdOf(request) }, request.body || {}));
-  });
+  fastify.post(`${base}/application/flag/remove`, { onRequest, schema: { summary: 'TA-删除标记', body: { type: 'object', properties: { id: { type: 'string' }, key: { type: 'string' } }, required: ['id', 'key'] } } }, async request =>
+    services.ta.removeFlag({ tenantId: tenantIdOf(request), id: request.body.id, key: request.body.key })
+  );
 
   fastify.post(`${base}/application/note`, { onRequest, schema: { summary: 'TA-添加备注' } }, async request => {
     return services.ta.addNote(Object.assign({ tenantId: tenantIdOf(request), author: actorOf(request) }, request.body || {}));
   });
+
+  fastify.post(
+    `${base}/note/update`,
+    { onRequest, schema: { summary: 'TA-修改备注', body: { type: 'object', properties: { id: { type: 'string' }, content: { type: 'string', minLength: 1 } }, required: ['id', 'content'] } } },
+    async request => services.ta.updateNote({ tenantId: tenantIdOf(request), id: request.body.id, content: request.body.content })
+  );
+
+  fastify.post(`${base}/note/remove`, { onRequest, schema: { summary: 'TA-删除备注', body: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] } } }, async request =>
+    services.ta.removeNote({ tenantId: tenantIdOf(request), id: request.body.id })
+  );
 
   fastify.get(`${base}/application/report`, { onRequest, schema: { summary: 'TA-AI 面试报告', query: idQuery } }, async request => {
     return services.ta.interviewReport({ tenantId: tenantIdOf(request), id: request.query.id });
@@ -246,9 +274,32 @@ module.exports = fp(async (fastify, options) => {
     async request => services.taInterview.requestFeedback(Object.assign({}, request.body, { tenantId: tenantIdOf(request) }))
   );
 
-  fastify.post(`${base}/application/offer`, { onRequest, schema: { summary: 'TA-发送 Offer' } }, async request => {
-    return services.ta.sendOffer({ tenantId: tenantIdOf(request), id: request.body.id, actor: actorOf(request) });
+  const stringBody = (summary, keys, properties) => ({ summary, body: { type: 'object', properties: Object.assign(Object.fromEntries(keys.map(key => [key, { type: 'string' }])), properties), required: keys } });
+  const offerValues = { values: { type: 'object', additionalProperties: { type: 'string' }, description: 'Offer 填写项，日期为 YYYY-MM-DD' } };
+
+  fastify.post(`${base}/application/offer`, { onRequest, schema: stringBody('TA-发送 Offer', ['id', 'templateId'], Object.assign({ email: { type: 'string', description: '收件邮箱，默认候选人邮箱' } }, offerValues)) }, async request => {
+    return services.ta.sendOffer({ tenantId: tenantIdOf(request), id: request.body.id, templateId: request.body.templateId, values: request.body.values, email: request.body.email, actor: actorOf(request) });
   });
+
+  fastify.get(`${base}/offer-template/list`, { onRequest, schema: { summary: 'TA-Offer 模版列表' } }, async request => services.taOffer.list({ tenantId: tenantIdOf(request) }));
+
+  fastify.get(`${base}/offer-template/starter`, { onRequest, schema: { summary: 'TA-新建 Offer 模版的起始内容' } }, async request => services.taOffer.starter({ tenantId: tenantIdOf(request), language: request.query.language }));
+
+  fastify.get(`${base}/offer-template/values`, { onRequest, schema: { summary: 'TA-Offer 填写项初始值', query: { type: 'object', properties: { applicationId: { type: 'string' } }, required: ['applicationId'] } } }, async request =>
+    services.taOffer.initialValues({ tenantId: tenantIdOf(request), applicationId: request.query.applicationId })
+  );
+
+  fastify.post(`${base}/offer-template/preview`, { onRequest, schema: stringBody('TA-按候选人预览 Offer', ['id', 'applicationId'], offerValues) }, async request =>
+    services.taOffer.preview(Object.assign({}, request.body, { tenantId: tenantIdOf(request) }))
+  );
+
+  fastify.post(`${base}/offer-template/create`, { onRequest, schema: stringBody('TA-添加 Offer 模版并保存为 .live', ['name', 'subject', 'html']) }, async request =>
+    services.taOffer.create(Object.assign({}, request.body, { tenantId: tenantIdOf(request), author: actorOf(request) }))
+  );
+
+  fastify.post(`${base}/offer-template/upload`, { onRequest, schema: stringBody('TA-上传 .live 格式的 Offer 模版', ['fileId', 'filename']) }, async request =>
+    services.taOffer.upload(Object.assign({}, request.body, { tenantId: tenantIdOf(request), author: actorOf(request) }))
+  );
 
   fastify.post(`${base}/application/hire`, { onRequest, schema: { summary: 'TA-标记 Hired' } }, async request => {
     return services.ta.markHired({ tenantId: tenantIdOf(request), id: request.body.id, actor: actorOf(request) });

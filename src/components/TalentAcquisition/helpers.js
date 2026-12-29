@@ -10,20 +10,6 @@ export const initialsOf = name => {
   return `${parts[0][0] || ''}${parts[1][0] || ''}`.toUpperCase();
 };
 
-export const scoreTone = score => {
-  if (score == null || score === '') {
-    return 'gray';
-  }
-  const value = Number(score);
-  if (value >= 80) {
-    return 'green';
-  }
-  if (value >= 60) {
-    return 'orange';
-  }
-  return 'red';
-};
-
 export const stageTone = stage => {
   if (stage === 'archived') {
     return 'red';
@@ -31,7 +17,7 @@ export const stageTone = stage => {
   if (stage === 'interview' || stage === 'offer' || stage === 'hired') {
     return 'blue';
   }
-  if (stage === 'ai_interview' || stage === 'screening') {
+  if (stage === 'ai_interview') {
     return 'green';
   }
   return 'gray';
@@ -42,7 +28,7 @@ export const interviewState = item => {
   if (!status) {
     return '';
   }
-  if (['completed', 'complete', 'finished', 'done', 'reported', 'success', 'check', 'ended'].includes(status)) {
+  if (['completed', 'complete', 'finished', 'done', 'reported', 'success', 'check', 'ended', 'report_failed'].includes(status)) {
     return 'done';
   }
   if (['invited', 'pending'].includes(status)) {
@@ -53,6 +39,9 @@ export const interviewState = item => {
   }
   return 'progress';
 };
+
+/** 面试已完成，但报告没有产生有效得分 */
+export const isReportFailed = item => item?.interviewStatus === 'report_failed';
 
 /** 候选人列表的「已完成 AI 面试」筛选项，报告提醒条点击后直接套用 */
 export const interviewDoneFilterOf = formatMessage => {
@@ -77,40 +66,27 @@ export const interviewProgressOf = ({ application, interview, invites = [] }) =>
   return invite.status === 'expired' || (invite.expiresAt && new Date(invite.expiresAt).getTime() <= Date.now()) ? 'expired' : 'pending';
 };
 
-/** AI 面试邀请可做的操作：send 首次发送 | resend 重新发送 | expires 只改截止时间 */
-export const inviteActionsOf = ({ state, application }) => {
-  const { stage, taJob: job } = application || {};
-  if (['archived', 'hired'].includes(stage) || job?.status !== 'active' || !job?.projectId) {
-    return [];
+const flagTextOf = (formatMessage, key) => {
+  const [, type] = key.split(':');
+  return type ? formatMessage({ id: 'cheatFlagDetail' }, { detail: formatMessage({ id: `cheatType_${type}` }) }) : formatMessage({ id: 'cheatFlag' });
+};
+
+/** 候选人的全部标记，由系统添加，用户只能删除；manual 为改版前手填的旧标记 */
+export const flagsOf = (formatMessage, item) => {
+  const riskFlags = (item.riskFlags || []).filter(flag => flag.key);
+  const flags = riskFlags.filter(flag => !flag.removed).map(flag => ({ key: flag.key, text: flagTextOf(formatMessage, flag.key), tone: 'red' }));
+  if (item.archivedReason === 'screening failed' && !riskFlags.some(flag => flag.key === 'screening')) {
+    flags.push({ key: 'screening', text: formatMessage({ id: 'listScreeningFailed' }), tone: 'red' });
   }
-  if (state === 'notInvited') {
-    return pipelineOn(job.pipelineConfig, 'aiInterview') && ['applied', 'screening', 'ai_interview'].includes(stage) ? ['send'] : [];
+  if (item.flag) {
+    flags.push({ key: 'manual', text: item.flag, tone: 'orange' });
   }
-  return { pending: ['resend', 'expires'], expired: ['resend'] }[state] || [];
+  return flags;
 };
 
 export const stageValueOf = value => (value && typeof value === 'object' ? value.value : value);
 
 export const restoreStageOf = (stages, preferred) => (stages.includes(preferred) ? preferred : stages[0]);
-
-const pipelineOn = (pipeline, key) => pipeline?.[key] !== false;
-
-export const candidateActionsOf = (stage, pipeline = {}) => {
-  const interviewOn = pipelineOn(pipeline, 'interview');
-  const offerOn = pipelineOn(pipeline, 'offer');
-  const hiredOn = pipelineOn(pipeline, 'hired');
-  const beforeOffer = interviewOn ? 'interview' : pipelineOn(pipeline, 'aiInterview') ? 'ai_interview' : pipelineOn(pipeline, 'screening') ? 'screening' : 'applied';
-  const beforeHired = offerOn ? 'offer' : beforeOffer;
-  return {
-    schedule: stage === 'interview' && interviewOn,
-    offer: offerOn && (stage === beforeOffer || stage === 'offer'),
-    hire: hiredOn && (stage === beforeHired || stage === 'offer'),
-    flag: stage !== 'archived',
-    advance: stage !== 'archived' && stage !== 'hired',
-    archive: stage !== 'archived' && stage !== 'hired',
-    restore: stage === 'archived'
-  };
-};
 
 export const previousStageOf = logs => {
   const list = Array.isArray(logs) ? logs : [];

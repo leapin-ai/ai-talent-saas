@@ -55,6 +55,7 @@ const createServer = () => {
         TA_INTERVIEW_REMIND_CRON: { type: 'string', default: '* * * * *' },
 
         ORIGIN: { type: 'string', default: '' },
+        HTML_TO_PDF_API: { type: 'string', default: 'https://webpage-print.leapin-ai.com/api/v1/parseHtmlToPdf' },
         OIDC_KEY_SECRET: { type: 'string' },
         // 应用级 MFA：off 关闭 / admin 超管接口时校验 / all 登录后全员校验（须显式传入 oidc，勿只靠 process.env）
         OIDC_APP_MFA: { type: 'string', default: 'off' },

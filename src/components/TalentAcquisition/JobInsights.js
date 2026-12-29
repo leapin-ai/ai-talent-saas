@@ -3,16 +3,21 @@ import { useNavigate } from 'react-router-dom';
 import { Button, Flex, Spin } from 'antd';
 import { BarChartOutlined, DownloadOutlined, DownOutlined, ExportOutlined, FileDoneOutlined, FunnelPlotOutlined, RadarChartOutlined, SafetyCertificateOutlined, TeamOutlined, UpOutlined } from '@ant-design/icons';
 import { useIntl } from '@kne/react-intl';
-import { BigFiveRadar, ChartEmpty, DonutChart, FunnelChart, ScoreDistribution } from './charts';
-import { STAGE_LABEL, STAGES } from './constants';
+import { BOX_COLORS, BOX_PALETTE, BigFiveRadar, ChartEmpty, DonutChart, FunnelChart, HorizontalRateChart, ScoreDistribution, UsageBarChart } from './charts';
+import { STAGE_LABEL, pipelineStages } from './constants';
 import style from './style.module.scss';
 
 const BIG_FIVE = ['openness', 'conscientiousness', 'extraversion', 'agreeableness', 'neuroticism'];
-const ABILITIES = ['soft', 'hard', 'oral'];
-const CHANNEL_COLORS = ['#0a66c2', '#8b5cf6', '#0ea5e9', '#f59e0b', '#14b8a6', '#ec4899', '#64748b'];
+const ABILITIES = [
+  { key: 'soft', color: BOX_COLORS.purple },
+  { key: 'hard', color: BOX_COLORS.green },
+  { key: 'oral', color: BOX_COLORS.orange }
+];
 const CHANNEL_LABEL = { default: 'defaultChannel', share: 'systemShare', unknown: 'unknownChannel' };
 
 const percentOf = (value, total) => (total > 0 ? Math.min(100, Math.round((value / total) * 100)) : 0);
+
+const rateColorOf = rate => (rate >= 80 ? BOX_COLORS.green : rate >= 60 ? BOX_COLORS.yellow : BOX_COLORS.red);
 
 const downloadCsv = (name, rows) => {
   // 以 = + - @ 开头的文本会被表格软件当成公式执行，前面补单引号
@@ -28,12 +33,14 @@ const downloadCsv = (name, rows) => {
   URL.revokeObjectURL(url);
 };
 
-const InsightCard = ({ icon, title, hint, extra, wide, children }) => (
+const InsightCard = ({ icon, iconColor = BOX_COLORS.blue, title, hint, extra, wide, children }) => (
   <section className={`${style.panel} ${wide ? style.panelWide : ''}`}>
     <div className={style.insightHead}>
       <div>
         <h3 className={style.panelTitle}>
-          <span className={style.insightIcon}>{icon}</span>
+          <span className={style.insightIcon} style={{ color: iconColor }}>
+            {icon}
+          </span>
           {title}
         </h3>
         <p className={style.insightHint}>{hint}</p>
@@ -44,19 +51,30 @@ const InsightCard = ({ icon, title, hint, extra, wide, children }) => (
   </section>
 );
 
-const ScoreRow = ({ stats }) => {
+const ScoreRow = ({ stats, color = BOX_COLORS.blue, height = 160 }) => {
   const { formatMessage } = useIntl();
   if (!stats) {
-    return <ChartEmpty height={96} />;
+    return <ChartEmpty height={height} />;
   }
   return (
     <div className={style.scoreRow}>
-      <div>
-        <div className={style.scoreNum}>{stats.avg}</div>
+      <div className={style.scoreSummary}>
+        <div className={style.scoreNum} style={{ color }}>
+          {stats.avg}
+        </div>
         <div className={style.muted}>{formatMessage({ id: 'avgScore' })}</div>
+        <div className={style.scoreMeta}>
+          <span>
+            {formatMessage({ id: 'lowestShort' })} {stats.min}
+          </span>
+          <span>
+            {formatMessage({ id: 'highestShort' })} {stats.max}
+          </span>
+          <span>{formatMessage({ id: 'peopleCount' }, { count: stats.values?.length || 0 })}</span>
+        </div>
       </div>
       <div className={style.scoreChart}>
-        <ScoreDistribution stats={stats} />
+        <ScoreDistribution stats={stats} color={color} height={height} />
       </div>
     </div>
   );
@@ -65,15 +83,19 @@ const ScoreRow = ({ stats }) => {
 const ScoreCard = ({ abilities, extra }) => {
   const { formatMessage } = useIntl();
   const [openKey, setOpenKey] = useState('');
+  const active = ABILITIES.find(item => item.key === openKey);
   return (
-    <InsightCard wide icon={<BarChartOutlined />} title={formatMessage({ id: 'aiScoreTitle' })} hint={formatMessage({ id: 'aiScoreHint' })} extra={extra}>
-      <ScoreRow stats={abilities.overall} />
+    <InsightCard wide icon={<BarChartOutlined />} iconColor={BOX_COLORS.blue} title={formatMessage({ id: 'aiScoreTitle' })} hint={formatMessage({ id: 'aiScoreHint' })} extra={extra}>
+      <ScoreRow stats={abilities.overall} color={BOX_COLORS.blue} height={160} />
       <div className={style.skillRow}>
-        {ABILITIES.map(key => {
+        {ABILITIES.map(({ key, color }) => {
           const open = openKey === key;
           return (
             <button key={key} type="button" className={`${style.skillChip} ${open ? style.skillChipOpen : ''}`} aria-expanded={open} disabled={!abilities[key]} onClick={() => setOpenKey(open ? '' : key)}>
-              <span>{formatMessage({ id: `${key}Score` })}</span>
+              <span className={style.skillChipLabel}>
+                <i style={{ background: color }} />
+                {formatMessage({ id: `${key}Score` })}
+              </span>
               <span className={style.muted}>
                 {formatMessage({ id: 'averageShort' })} <strong>{abilities[key]?.avg ?? '-'}</strong> {open ? <UpOutlined /> : <DownOutlined />}
               </span>
@@ -81,36 +103,47 @@ const ScoreCard = ({ abilities, extra }) => {
           );
         })}
       </div>
-      {openKey && abilities[openKey] ? (
+      {active && abilities[active.key] ? (
         <div className={style.skillPanel}>
-          <p className={style.insightHint}>{formatMessage({ id: `${openKey}AbilityHint` })}</p>
-          <ScoreRow key={openKey} stats={abilities[openKey]} />
+          <p className={style.insightHint}>{formatMessage({ id: `${active.key}AbilityHint` })}</p>
+          <ScoreRow key={active.key} stats={abilities[active.key]} color={active.color} height={136} />
         </div>
       ) : null}
     </InsightCard>
   );
 };
 
-const UsageCard = ({ usage }) => {
+const UsageCard = ({ usage, wide }) => {
   const { formatMessage } = useIntl();
   const { applications = 0, invites = 0, participated = 0, completed = 0, reports = 0 } = usage || {};
+  const participateRate = `${percentOf(participated, invites)}%`;
+  const completeRate = `${percentOf(completed, participated)}%`;
   const cells = [
-    ['usageInvites', invites, `${invites}/${applications}`],
-    ['participationRate', `${percentOf(participated, invites)}%`, `${participated}/${invites}`],
-    ['completionRate', `${percentOf(completed, participated)}%`, `${completed}/${participated}`],
-    ['reports', reports]
+    ['usageInvites', invites, `${invites}/${applications}`, BOX_COLORS.blue],
+    ['participationRate', participateRate, `${participated}/${invites}`, BOX_COLORS.purple],
+    ['completionRate', completeRate, `${completed}/${participated}`, BOX_COLORS.green],
+    ['reports', reports, '', BOX_COLORS.yellow]
+  ];
+  const chartRows = [
+    { name: formatMessage({ id: 'usageInvites' }), value: invites, extra: applications ? `${percentOf(invites, applications)}%` : '', color: BOX_COLORS.blue },
+    { name: formatMessage({ id: 'participated' }), value: participated, extra: invites ? participateRate : '', color: BOX_COLORS.purple },
+    { name: formatMessage({ id: 'weekCompletedTotal' }), value: completed, extra: participated ? completeRate : '', color: BOX_COLORS.green },
+    { name: formatMessage({ id: 'reports' }), value: reports, extra: '', color: BOX_COLORS.yellow }
   ];
   return (
-    <InsightCard icon={<BarChartOutlined />} title={formatMessage({ id: 'aiUsageTitle' })} hint={formatMessage({ id: 'aiUsageHint' })}>
-      <div className={style.usageGrid}>
-        {cells.map(([label, value, pair]) => (
-          <div key={label} className={style.usageCell}>
+    <InsightCard wide={wide} icon={<BarChartOutlined />} iconColor={BOX_COLORS.blue} title={formatMessage({ id: 'aiUsageTitle' })} hint={formatMessage({ id: 'aiUsageHint' })}>
+      <div className={style.usageSummary}>
+        {cells.map(([label, value, pair, color]) => (
+          <div key={label} className={style.usageMetric}>
             <div className={style.muted}>{formatMessage({ id: label })}</div>
-            <div className={style.usageValue}>{value}</div>
+            <div className={style.usageValue} style={{ color }}>
+              {value}
+            </div>
             {pair ? <div className={style.muted}>{pair}</div> : null}
           </div>
         ))}
       </div>
+      <UsageBarChart rows={chartRows} />
     </InsightCard>
   );
 };
@@ -118,8 +151,8 @@ const UsageCard = ({ usage }) => {
 const BigFiveCard = ({ bigFive }) => {
   const { formatMessage } = useIntl();
   return (
-    <InsightCard icon={<RadarChartOutlined />} title={formatMessage({ id: 'bigFiveTitle' })} hint={formatMessage({ id: 'bigFiveHint' })}>
-      {bigFive ? <BigFiveRadar rows={BIG_FIVE.map(key => ({ label: formatMessage({ id: `big5_${key}` }), value: Number(bigFive[key]) || 0 }))} /> : <ChartEmpty height={260} />}
+    <InsightCard icon={<RadarChartOutlined />} iconColor={BOX_COLORS.purple} title={formatMessage({ id: 'bigFiveTitle' })} hint={formatMessage({ id: 'bigFiveHint' })}>
+      {bigFive ? <BigFiveRadar rows={BIG_FIVE.map(key => ({ label: formatMessage({ id: `big5_${key}` }), value: Number(bigFive[key]) || 0 }))} /> : <ChartEmpty height={270} />}
     </InsightCard>
   );
 };
@@ -128,13 +161,25 @@ const ScreeningCard = ({ screening }) => {
   const { formatMessage } = useIntl();
   const [open, setOpen] = useState(false);
   const { passed = 0, failed = 0, rules = [] } = screening || {};
+  const ruleRows = rules.map(item => {
+    const cond = item.type === 'experience' ? `≥ ${item.value} ${formatMessage({ id: 'yearUnit' })}` : item.value;
+    const label = formatMessage({ id: `criterion_${item.type}` });
+    const rate = percentOf(item.passed, item.total);
+    return {
+      name: label,
+      fullName: cond ? `${label}（${cond}）` : label,
+      rate,
+      detail: `${rate}% · ${item.passed}/${item.total}`,
+      color: BOX_COLORS.blue
+    };
+  });
   return (
-    <InsightCard icon={<FileDoneOutlined />} title={formatMessage({ id: 'screeningResultTitle' })} hint={formatMessage({ id: 'screeningResultHint' })}>
+    <InsightCard icon={<FileDoneOutlined />} iconColor={BOX_COLORS.green} title={formatMessage({ id: 'screeningResultTitle' })} hint={formatMessage({ id: 'screeningResultHint' })}>
       <DonutChart
         inline
         rows={[
-          { key: 'passed', name: formatMessage({ id: 'matched' }), value: passed, color: '#2563eb' },
-          { key: 'failed', name: formatMessage({ id: 'notMatched' }), value: failed, color: '#94a3b8' }
+          { key: 'passed', name: formatMessage({ id: 'matched' }), value: passed, color: BOX_COLORS.green },
+          { key: 'failed', name: formatMessage({ id: 'notMatched' }), value: failed, color: BOX_COLORS.gray }
         ]}
         centerValue={`${percentOf(passed, passed + failed)}%`}
         centerLabel={formatMessage({ id: 'passRate' })}
@@ -148,23 +193,9 @@ const ScreeningCard = ({ screening }) => {
             </span>
           </button>
           {open ? (
-            <ul className={style.barList}>
-              {rules.map(item => (
-                <li key={item.type}>
-                  <div className={style.barHead}>
-                    <span>
-                      {formatMessage({ id: `criterion_${item.type}` })} <em>{item.type === 'experience' ? `≥ ${item.value} ${formatMessage({ id: 'yearUnit' })}` : item.value}</em>
-                    </span>
-                    <span>
-                      {formatMessage({ id: 'matched' })} {item.passed}/{item.total}
-                    </span>
-                  </div>
-                  <div className={style.bar}>
-                    <i style={{ width: `${percentOf(item.passed, item.total)}%` }} />
-                  </div>
-                </li>
-              ))}
-            </ul>
+            <div className={style.ruleChart}>
+              <HorizontalRateChart rows={ruleRows} />
+            </div>
           ) : null}
         </>
       ) : null}
@@ -174,8 +205,17 @@ const ScreeningCard = ({ screening }) => {
 
 const AntiCheatCard = ({ antiCheat }) => {
   const { formatMessage } = useIntl();
+  const checkRows = (antiCheat?.checks || []).map(item => {
+    const rate = percentOf(item.passed, item.total);
+    return {
+      name: formatMessage({ id: `check_${item.key}` }),
+      rate,
+      detail: `${rate}% · ${item.passed}/${item.total}`,
+      color: rateColorOf(rate)
+    };
+  });
   return (
-    <InsightCard icon={<SafetyCertificateOutlined />} title={formatMessage({ id: 'antiCheatTitle' })} hint={formatMessage({ id: 'antiCheatHint' })}>
+    <InsightCard icon={<SafetyCertificateOutlined />} iconColor={BOX_COLORS.red} title={formatMessage({ id: 'antiCheatTitle' })} hint={formatMessage({ id: 'antiCheatHint' })}>
       {antiCheat ? (
         <>
           <div className={style.antiStats}>
@@ -188,24 +228,12 @@ const AntiCheatCard = ({ antiCheat }) => {
               <strong>{antiCheat.exceptions}</strong>
             </div>
           </div>
-          <ul className={`${style.barList} ${style.antiBars}`}>
-            {antiCheat.checks.map(item => (
-              <li key={item.key}>
-                <div className={style.barHead}>
-                  <span>{formatMessage({ id: `check_${item.key}` })}</span>
-                  <span>
-                    {formatMessage({ id: 'checkPassRate' })} {percentOf(item.passed, item.total)}% · {item.passed}/{item.total}
-                  </span>
-                </div>
-                <div className={style.bar}>
-                  <i style={{ width: `${percentOf(item.passed, item.total)}%` }} />
-                </div>
-              </li>
-            ))}
-          </ul>
+          <div className={style.antiChart}>
+            <HorizontalRateChart rows={checkRows} />
+          </div>
         </>
       ) : (
-        <ChartEmpty height={180} />
+        <ChartEmpty height={200} />
       )}
     </InsightCard>
   );
@@ -226,22 +254,24 @@ const JobInsights = ({ insights, error, job, baseUrl }) => {
   const abilities = insights.abilities || {};
   const usage = insights.usage || {};
   const modelId = job.aiInterview?.questionModelId;
-  const steps = STAGES.filter(stage => stage !== 'archived' && (job.pipelineConfig?.[stage === 'ai_interview' ? 'aiInterview' : stage] !== false || insights.funnel?.[stage])).map(stage => ({
+  const showScreening = (job.pipelineConfig?.screening !== false && job.screeningRules?.enabled !== false) || (insights.screening?.passed || 0) + (insights.screening?.failed || 0) > 0;
+  const steps = pipelineStages(job.pipelineConfig).map(stage => ({
     label: formatMessage({ id: STAGE_LABEL[stage] }),
-    value: insights.funnel?.[stage] ?? 0
+    value: insights.conversionFunnel?.[stage] ?? insights.funnel?.[stage] ?? 0,
+    current: insights.funnel?.[stage] ?? 0
   }));
   const channels = (insights.channels || []).map((item, index) => ({
     key: item.id || item.type,
     name: CHANNEL_LABEL[item.type] ? formatMessage({ id: CHANNEL_LABEL[item.type] }) : item.name,
     value: item.count,
-    color: CHANNEL_COLORS[index % CHANNEL_COLORS.length]
+    color: BOX_PALETTE[index % BOX_PALETTE.length]
   }));
 
   const exportReport = () => {
     const t = id => formatMessage({ id });
     downloadCsv(`${job.name}-${t('insights')}`, [
       [t('aiScoreTitle'), t('averageShort'), t('lowestShort'), t('highestShort')],
-      ...[['avgScore', abilities.overall], ...ABILITIES.map(key => [`${key}Score`, abilities[key]])].map(([label, stats]) => [t(label), stats?.avg, stats?.min, stats?.max]),
+      ...[['avgScore', abilities.overall], ...ABILITIES.map(({ key }) => [`${key}Score`, abilities[key]])].map(([label, stats]) => [t(label), stats?.avg, stats?.min, stats?.max]),
       [],
       [t('aiUsageTitle')],
       [t('usageInvites'), usage.invites],
@@ -251,10 +281,7 @@ const JobInsights = ({ insights, error, job, baseUrl }) => {
       [],
       [t('bigFiveTitle')],
       ...BIG_FIVE.map(key => [t(`big5_${key}`), insights.bigFive?.[key]]),
-      [],
-      [t('screeningResultTitle')],
-      [t('matched'), insights.screening?.passed],
-      [t('notMatched'), insights.screening?.failed],
+      ...(showScreening ? [[], [t('screeningResultTitle')], [t('matched'), insights.screening?.passed], [t('notMatched'), insights.screening?.failed]] : []),
       [],
       [t('funnel')],
       ...steps.map(item => [item.label, item.value]),
@@ -285,13 +312,13 @@ const JobInsights = ({ insights, error, job, baseUrl }) => {
           </Flex>
         }
       />
-      <UsageCard usage={usage} />
+      <UsageCard usage={usage} wide={!showScreening} />
       <BigFiveCard bigFive={insights.bigFive} />
-      <ScreeningCard screening={insights.screening} />
-      <InsightCard icon={<FunnelPlotOutlined />} title={formatMessage({ id: 'funnel' })} hint={formatMessage({ id: 'funnelHint' })}>
+      {showScreening ? <ScreeningCard screening={insights.screening} /> : null}
+      <InsightCard icon={<FunnelPlotOutlined />} iconColor={BOX_COLORS.orange} title={formatMessage({ id: 'funnel' })} hint={formatMessage({ id: 'funnelHint' })}>
         <FunnelChart steps={steps} />
       </InsightCard>
-      <InsightCard icon={<TeamOutlined />} title={formatMessage({ id: 'channelDist' })} hint={formatMessage({ id: 'channelDistHint' })}>
+      <InsightCard icon={<TeamOutlined />} iconColor={BOX_COLORS.pink} title={formatMessage({ id: 'channelDist' })} hint={formatMessage({ id: 'channelDistHint' })}>
         <DonutChart rows={channels} centerValue={channels.reduce((sum, item) => sum + item.value, 0)} centerLabel={formatMessage({ id: 'applyTotal' })} />
       </InsightCard>
       <AntiCheatCard antiCheat={insights.antiCheat} />

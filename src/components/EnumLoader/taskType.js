@@ -8,7 +8,8 @@ const taskType = ({ locale }) => {
     { value: 'invite-video-asr', description: formatMessage({ id: 'enumLoader.taskTypeInviteVideoAsr' }), type: 'info' },
     { value: 'Readiness', description: formatMessage({ id: 'enumLoader.taskTypeReadiness' }), type: 'other' },
     { value: 'ReadinessPublish', description: formatMessage({ id: 'enumLoader.taskTypeReadinessPublish' }), type: 'other' },
-    { value: 'ReadinessRoleApply', description: formatMessage({ id: 'enumLoader.taskTypeReadinessRoleApply' }), type: 'other' }
+    { value: 'ReadinessRoleApply', description: formatMessage({ id: 'enumLoader.taskTypeReadinessRoleApply' }), type: 'other' },
+    { value: 'TaOfferSend', description: formatMessage({ id: 'enumLoader.taskTypeTaOfferSend' }), type: 'info' }
   ];
 };
 

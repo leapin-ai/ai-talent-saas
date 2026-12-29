@@ -68,7 +68,7 @@ const Jobs = createWithRemoteLoader({
                 </div>
                 <div className={style.jobMobileActions} onClick={event => event.stopPropagation()}>
                   <Button type="link" size="small" onClick={() => openJob(item)}>
-                    {formatMessage({ id: item.status === 'active' ? 'openJob' : 'viewDetail' })}
+                    {formatMessage({ id: 'viewDetail' })}
                   </Button>
                   {item.status === 'draft' ? (
                     <Button type="link" size="small" onClick={() => openJob(item, 'setup')}>
@@ -187,7 +187,7 @@ const Jobs = createWithRemoteLoader({
                   getValueOf: item =>
                     [
                       {
-                        children: formatMessage({ id: item.status === 'active' ? 'openJob' : 'viewDetail' }),
+                        children: formatMessage({ id: 'viewDetail' }),
                         onClick: () => navigate(`${baseUrl}/jobs/${item.id}`)
                       },
                       item.status === 'draft' ? { children: formatMessage({ id: 'continueSetup' }), onClick: () => navigate(`${baseUrl}/jobs/${item.id}?tab=setup`) } : null

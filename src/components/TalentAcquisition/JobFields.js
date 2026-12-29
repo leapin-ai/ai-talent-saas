@@ -54,7 +54,7 @@ const JobFields = ({ FormInfo, modelOptions, digitalOptions, locked, parsing, on
         title={formatMessage({ id: 'pipeline' })}
         column={2}
         list={[
-          <Switch name="screening" label={formatMessage({ id: 'screening' })} disabled={locked} />,
+          <Switch name="screening" label={formatMessage({ id: 'screening' })} />,
           <Switch name="aiInterview" label={formatMessage({ id: 'aiInterview' })} disabled={locked} />,
           <Switch name="interview" label={formatMessage({ id: 'interview' })} />,
           <Switch name="offer" label={formatMessage({ id: 'offer' })} />,
@@ -98,10 +98,11 @@ const JobFields = ({ FormInfo, modelOptions, digitalOptions, locked, parsing, on
         title={formatMessage({ id: 'screening' })}
         column={1}
         list={[
-          <InputNumber name="minYears" label={formatMessage({ id: 'minYears' })} disabled={locked} />,
-          <Input name="keywords" label={formatMessage({ id: 'keywords' })} disabled={locked} />,
-          <Input name="education" label={formatMessage({ id: 'education' })} disabled={locked} />,
-          <Switch name="autoAdvance" label={formatMessage({ id: 'autoAdvance' })} disabled={locked} />
+          <InputNumber name="minYears" label={formatMessage({ id: 'minYears' })} />,
+          <Input name="keywords" label={formatMessage({ id: 'keywords' })} />,
+          <Input name="education" label={formatMessage({ id: 'education' })} />,
+          <Switch name="passToAi" label={formatMessage({ id: 'screeningPassToAi' })} />,
+          <Switch name="failArchive" label={formatMessage({ id: 'screeningFailArchive' })} />
         ]}
       />
       <FormInfo title={formatMessage({ id: 'humanTemplate' })} column={1} list={[]} />

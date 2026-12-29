@@ -1,20 +1,33 @@
 export const STAGES = ['applied', 'screening', 'ai_interview', 'interview', 'offer', 'hired', 'archived'];
 
+export const FILTER_STAGES = STAGES.filter(stage => stage !== 'screening');
+
+export const boardStageOf = stage => (stage === 'screening' ? 'applied' : stage);
+
+export const screeningActionsOf = (rules = {}) => {
+  const raw = rules && typeof rules === 'object' ? rules : {};
+  if (!Object.prototype.hasOwnProperty.call(raw, 'passToAi') && !Object.prototype.hasOwnProperty.call(raw, 'failArchive') && Object.prototype.hasOwnProperty.call(raw, 'autoAdvance')) {
+    return { passToAi: raw.autoAdvance !== false, failArchive: raw.autoAdvance !== false };
+  }
+  return { passToAi: raw.passToAi === true, failArchive: raw.failArchive !== false };
+};
+
 export const canMoveStage = (from, to, pipeline) => {
-  if (!STAGES.includes(to) || from === to) {
+  if (!STAGES.includes(to) || to === 'screening' || boardStageOf(from) === to) {
     return false;
   }
+  const fromStage = boardStageOf(from);
   if (to === 'archived') {
-    return from !== 'hired' && from !== 'archived';
+    return fromStage !== 'hired' && fromStage !== 'archived';
   }
-  if (from === 'hired') {
+  if (fromStage === 'hired') {
     return false;
   }
   const order = pipelineStages(pipeline);
-  if (from === 'archived') {
+  if (fromStage === 'archived') {
     return order.includes(to);
   }
-  const fromIndex = order.indexOf(from);
+  const fromIndex = order.indexOf(fromStage);
   const toIndex = order.indexOf(to);
   return fromIndex >= 0 && toIndex > fromIndex;
 };
@@ -22,7 +35,6 @@ export const canMoveStage = (from, to, pipeline) => {
 export const pipelineStages = (pipeline = {}) => {
   const config = Object.assign({ screening: true, aiInterview: true, interview: true, offer: true, hired: true }, pipeline || {});
   const order = ['applied'];
-  if (config.screening) order.push('screening');
   if (config.aiInterview) order.push('ai_interview');
   if (config.interview) order.push('interview');
   if (config.offer) order.push('offer');
@@ -44,7 +56,10 @@ export const JOB_STATUSES = ['draft', 'active', 'closed'];
 
 export const jobStatusText = (formatMessage, status) => (JOB_STATUSES.includes(status) ? formatMessage({ id: status }) : '-');
 
-export const stageText = (formatMessage, stage) => (STAGE_LABEL[stage] ? formatMessage({ id: STAGE_LABEL[stage] }) : '-');
+export const stageText = (formatMessage, stage) => {
+  const key = STAGE_LABEL[boardStageOf(stage)];
+  return key ? formatMessage({ id: key }) : '-';
+};
 
 export const filterValueOf = value => (value && typeof value === 'object' ? value.value : value);
 
@@ -83,7 +98,8 @@ export const jobFormData = job => {
       interview: true,
       offer: true,
       hired: true,
-      autoAdvance: true,
+      passToAi: false,
+      failArchive: true,
       language: 'zh-CN',
       answerOrder: 'video',
       abilitySoft: 40,
@@ -111,7 +127,8 @@ export const jobFormData = job => {
     minYears: job.screeningRules?.minYears || 0,
     keywords: (job.screeningRules?.requiredKeywords || []).join(', '),
     education: job.screeningRules?.education || '',
-    autoAdvance: job.screeningRules?.autoAdvance !== false,
+    passToAi: screeningActionsOf(job.screeningRules).passToAi,
+    failArchive: screeningActionsOf(job.screeningRules).failArchive,
     questionModelId: job.aiInterview?.questionModelId || '',
     digitalId: job.aiInterview?.digitalId || '',
     language: job.aiInterview?.language || 'zh-CN',
@@ -154,7 +171,8 @@ export const jobPayloadOf = (values, id) => {
       minYears: Number(values.minYears) || 0,
       requiredKeywords: keywords,
       education: values.education || '',
-      autoAdvance: values.autoAdvance !== false
+      passToAi: !!values.passToAi,
+      failArchive: values.failArchive !== false
     },
     aiInterview: {
       questionModelId: values.questionModelId,

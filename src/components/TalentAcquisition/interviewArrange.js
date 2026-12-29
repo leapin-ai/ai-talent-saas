@@ -1,6 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import dayjs from 'dayjs';
-import { Button, Flex, Rate } from 'antd';
+import { Flex, Rate } from 'antd';
 import { createWithRemoteLoader } from '@kne/remote-loader';
 import { useIntl } from '@kne/react-intl';
 import InterviewTime, { SCHEDULE_TIME_UNIT } from './InterviewTimeField';
@@ -199,29 +199,7 @@ const stateOf = interview => {
   return dayjs(interview.startAt).isAfter(dayjs()) ? { label: 'interviewStateUpcoming', tone: 'badgeBlue' } : { label: 'interviewStateWaiting', tone: 'badgeOrange' };
 };
 
-const ResendButton = ({ formatMessage, onClick }) => {
-  const [loading, setLoading] = useState(false);
-  return (
-    <Button
-      type="link"
-      size="small"
-      className={style.interviewResend}
-      loading={loading}
-      onClick={async () => {
-        setLoading(true);
-        try {
-          await onClick();
-        } finally {
-          setLoading(false);
-        }
-      }}
-    >
-      {formatMessage({ id: 'interviewMailResend' })}
-    </Button>
-  );
-};
-
-const InterviewRound = ({ interview, formatMessage, latest, canSchedule, onSchedule, onFeedback, onRequest, onResend }) => {
+export const InterviewRound = ({ interview, formatMessage }) => {
   const state = stateOf(interview);
   const feedback = interview.feedbackAt ? interview.feedback : null;
   const requests = interview.feedbackRequests || [];
@@ -242,13 +220,7 @@ const InterviewRound = ({ interview, formatMessage, latest, canSchedule, onSched
     ...(feedback
       ? []
       : [
-          [
-            'interviewMail',
-            <>
-              {formatMessage({ id: MAIL_STATUS[interview.mailStatus] || 'interviewMailNone' })}
-              {interview.mailStatus === 'failed' && canSchedule ? <ResendButton formatMessage={formatMessage} onClick={() => onResend(interview)} /> : null}
-            </>
-          ],
+          ['interviewMail', formatMessage({ id: MAIL_STATUS[interview.mailStatus] || 'interviewMailNone' })],
           ['interviewReminder', formatMessage({ id: REMINDER_STATUS[interview.reminderStatus] || 'reminderSkipped' })]
         ])
   ];
@@ -282,46 +254,6 @@ const InterviewRound = ({ interview, formatMessage, latest, canSchedule, onSched
           </div>
         ))
       )}
-      <Flex gap={8} wrap="wrap">
-        <Button size="small" type={feedback ? 'default' : 'primary'} onClick={() => onFeedback(interview)}>
-          {formatMessage({ id: feedback ? 'feedbackEdit' : 'feedbackFill' })}
-        </Button>
-        {feedback ? null : (
-          <Button size="small" onClick={() => onRequest(interview)}>
-            {formatMessage({ id: 'feedbackRequest' })}
-          </Button>
-        )}
-        {latest && canSchedule ? (
-          <Button size="small" onClick={onSchedule}>
-            {formatMessage({ id: feedback ? 'interviewNextRound' : 'interviewReschedule' })}
-          </Button>
-        ) : null}
-      </Flex>
     </section>
   );
 };
-
-const InterviewPanel = ({ interviews = [], canSchedule, formatMessage, onSchedule, onFeedback, onRequest, onResend }) => {
-  if (!interviews.length && !canSchedule) {
-    return null;
-  }
-  return (
-    <div className={style.panel} style={{ marginBottom: 12 }}>
-      <h3 className={style.panelTitle}>{formatMessage({ id: 'interviewPanel' })}</h3>
-      {interviews.length ? (
-        interviews.map((interview, index) => (
-          <InterviewRound key={interview.id} interview={interview} latest={index === 0} canSchedule={canSchedule} formatMessage={formatMessage} onSchedule={onSchedule} onFeedback={onFeedback} onRequest={onRequest} onResend={onResend} />
-        ))
-      ) : (
-        <>
-          <div className={style.progressHint}>{formatMessage({ id: 'interviewPanelEmpty' })}</div>
-          <Button type="primary" style={{ marginTop: 8 }} onClick={onSchedule}>
-            {formatMessage({ id: 'interviewSchedule' })}
-          </Button>
-        </>
-      )}
-    </div>
-  );
-};
-
-export default InterviewPanel;

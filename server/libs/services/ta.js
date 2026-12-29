@@ -5,7 +5,8 @@ const { requestAzureChatJson } = require('../utils/llm-runner');
 const {
   STAGES,
   DEFAULT_PIPELINE,
-  DEFAULT_SCREENING,
+  screeningRulesOf,
+  boardStageOf,
   DEFAULT_AI,
   DEFAULT_HUMAN,
   DEFAULT_OFFER,
@@ -17,12 +18,18 @@ const {
   INTERVIEW_DONE_STATUSES,
   isInterviewDone,
   funnelOf,
+  cumulativeFunnelOf,
   channelStats,
   timeToHireDays,
   makeCode,
   filterValueOf,
   mapDashboard,
   interviewScoreOf,
+  REPORT_FAILED_STATUS,
+  isReportFailed,
+  mergeRiskFlags,
+  hasRiskFlag,
+  ranksOf,
   interviewAbilityStats,
   screeningRuleStats,
   normalizeParsedResume,
@@ -77,6 +84,9 @@ module.exports = fp(async (fastify, options) => {
     });
     if (!application) {
       httpError('投递不存在', 404);
+    }
+    if (application.stage === 'screening') {
+      await application.update({ stage: 'applied' });
     }
     return application;
   };
@@ -137,7 +147,7 @@ module.exports = fp(async (fastify, options) => {
     const data = job.toJSON ? job.toJSON() : job;
     return Object.assign({}, data, {
       pipelineConfig: Object.assign({}, DEFAULT_PIPELINE, data.pipelineConfig || {}),
-      screeningRules: Object.assign({}, DEFAULT_SCREENING, data.screeningRules || {}),
+      screeningRules: screeningRulesOf(data.screeningRules || {}),
       aiInterview: Object.assign({}, DEFAULT_AI, data.aiInterview || {}),
       humanInterview: Object.assign({}, DEFAULT_HUMAN, data.humanInterview || {}),
       offerHired: Object.assign({}, DEFAULT_OFFER, data.offerHired || {})
@@ -233,7 +243,7 @@ module.exports = fp(async (fastify, options) => {
       status: 'draft',
       deadline: data.deadline || null,
       pipelineConfig: Object.assign({}, DEFAULT_PIPELINE, data.pipelineConfig || {}),
-      screeningRules: Object.assign({}, DEFAULT_SCREENING, data.screeningRules || {}),
+      screeningRules: screeningRulesOf(data.screeningRules || {}),
       aiInterview: Object.assign({}, DEFAULT_AI, data.aiInterview || {}),
       humanInterview: await normalizeHumanInterview({ tenantId, language: data.aiInterview?.language, humanInterview: data.humanInterview }),
       offerHired: Object.assign({}, DEFAULT_OFFER, data.offerHired || {})
@@ -268,16 +278,18 @@ module.exports = fp(async (fastify, options) => {
       const current = Object.assign({}, DEFAULT_PIPELINE, job.pipelineConfig || {});
       patch.pipelineConfig = locked
         ? Object.assign({}, current, {
+            screening: data.pipelineConfig.screening ?? current.screening,
             interview: data.pipelineConfig.interview ?? current.interview,
             offer: data.pipelineConfig.offer ?? current.offer,
             hired: data.pipelineConfig.hired ?? current.hired
           })
         : Object.assign({}, current, data.pipelineConfig);
     }
+    // 职位开启后仍可改筛选条件和筛选后的动作
+    if (data.screeningRules) {
+      patch.screeningRules = screeningRulesOf(Object.assign({}, job.screeningRules, data.screeningRules));
+    }
     if (!locked) {
-      if (data.screeningRules) {
-        patch.screeningRules = Object.assign({}, job.screeningRules, data.screeningRules);
-      }
       if (data.aiInterview) {
         patch.aiInterview = Object.assign({}, job.aiInterview, data.aiInterview);
       }
@@ -482,24 +494,21 @@ module.exports = fp(async (fastify, options) => {
 
   const applyScreening = async ({ job, application, parsed }) => {
     const pipeline = Object.assign({}, DEFAULT_PIPELINE, job.pipelineConfig || {});
+    if (application.stage === 'screening') {
+      await application.update({ stage: 'applied' });
+    }
     if (!pipeline.screening) {
       return application;
     }
     const result = runScreening(job.screeningRules, parsed);
     await application.update({ screeningResult: result });
-    if (application.stage === 'applied') {
-      await moveStage({ application, toStage: 'screening', actor: 'system', note: 'auto screening' });
-    }
-    const rules = Object.assign({}, DEFAULT_SCREENING, job.screeningRules || {});
-    if (rules.autoAdvance) {
-      if (result.passed) {
-        const target = pipeline.aiInterview ? 'ai_interview' : nextStage('screening', pipeline);
-        if (target !== application.stage) {
-          await moveStage({ application, toStage: target, actor: 'system', note: 'screening passed' });
-        }
-      } else {
-        await moveStage({ application, toStage: 'archived', actor: 'system', note: 'screening failed' });
+    const rules = screeningRulesOf(job.screeningRules || {});
+    if (result.passed) {
+      if (rules.passToAi && pipeline.aiInterview && canMove(application.stage, 'ai_interview', pipeline)) {
+        await moveStage({ application, toStage: 'ai_interview', actor: 'system', note: 'screening passed', pipeline });
       }
+    } else if (rules.failArchive) {
+      await moveStage({ application, toStage: 'archived', actor: 'system', note: 'screening failed', pipeline });
     }
     return application;
   };
@@ -557,13 +566,15 @@ module.exports = fp(async (fastify, options) => {
       clientUserId: invite.clientUserId || application.clientUserId,
       interviewStatus: 'invited'
     });
-    if (application.stage !== 'ai_interview' && canMove(application.stage, 'ai_interview')) {
-      await moveStage({ application, toStage: 'ai_interview', actor: actor || 'system', note: 'invited' });
+    if (application.stage !== 'ai_interview' && canMove(application.stage, 'ai_interview', job.pipelineConfig)) {
+      await moveStage({ application, toStage: 'ai_interview', actor: actor || 'system', note: 'invited', pipeline: job.pipelineConfig });
+    } else if (application.stage === 'ai_interview') {
+      await logStage({ tenantId, applicationId: application.id, fromStage: 'ai_interview', toStage: 'ai_interview', actor: actor || 'system', note: 'invited' });
     }
     return invite;
   };
 
-  const inviteCandidate = async ({ tenantId, jobId, name, email, phone, resumeFileId, resume, expires, actor }) => {
+  const inviteCandidate = async ({ tenantId, jobId, name, email, phone, resumeFileId, resume, expires, actor, sendInvite = false }) => {
     const job = await requireJob(tenantId, jobId);
     // 已核对过的简历以提交内容为准，不再重新解析
     const parsed = resume && typeof resume === 'object' ? resumeDraftOf(resume) : await parseResumeFile(resumeFileId);
@@ -581,9 +592,21 @@ module.exports = fp(async (fastify, options) => {
       resumeParsed: parsed
     });
     const channel = await models.taChannel.findOne({ where: { jobId: job.id, tenantId, type: 'default' } });
+    const existing = await models.taApplication.findOne({ where: { tenantId, jobId: job.id, candidateId: candidate.id } });
     const application = await createApplication({ tenantId, job, candidate, channelId: channel?.id });
     if (application.stage === 'archived') {
-      httpError('该候选人已归档，请先重新加入流程');
+      // 本次添加后初筛不通过并归档：候选人已经入库，按添加完成返回，由前端关弹窗并刷新
+      const screeningFailed = !existing && (application.archivedReason === 'screening failed' || application.screeningResult?.passed === false);
+      if (screeningFailed) {
+        return { candidate, application, invite: null, screeningFailed: true };
+      }
+      httpError(application.archivedReason === 'screening failed' || application.screeningResult?.passed === false ? '初筛未通过，已归档' : '该候选人已归档，请先重新加入流程');
+    }
+    if (!sendInvite) {
+      return { candidate, application, invite: null };
+    }
+    if (!canInviteJob(job)) {
+      httpError('该职位没有可用的 AI 面试');
     }
     const invite = await inviteOne({ tenantId, job, application, candidate, expires, actor });
     return { candidate, application, invite };
@@ -604,7 +627,7 @@ module.exports = fp(async (fastify, options) => {
       items.map(async ({ key, email, phone }) => {
         const candidate = await findCandidate({ tenantId, email: String(email || '').trim(), phone: normalizeInvitePhone(phone) });
         const application = candidate ? await models.taApplication.findOne({ where: { tenantId, jobId: job.id, candidateId: candidate.id } }) : null;
-        return { key, stage: application?.stage || '' };
+        return { key, stage: boardStageOf(application?.stage || '') };
       })
     );
     return { canInvite: canInviteJob(job), results };
@@ -733,6 +756,45 @@ module.exports = fp(async (fastify, options) => {
     return invite;
   };
 
+  const findRemoteInvite = async ({ tenantId, projectId, inviteId }) => {
+    const perPage = 100;
+    for (let currentPage = 1; ; currentPage += 1) {
+      const remote = await services.aiInterview.listInvites({ tenantId, projectId, currentPage, perPage });
+      const rows = remote?.pageData || [];
+      const row = rows.find(item => String(item.id) === String(inviteId));
+      if (row || rows.length < perPage) {
+        return row || null;
+      }
+    }
+  };
+
+  /** 作废 AI 面试：链接立即失效，已进入的面试记录一并取消；之后可以重新邀请 */
+  const cancelInvite = async ({ tenantId, id, actor }) => {
+    const invite = await models.taInvite.findOne({ where: Object.assign({ id }, tenantWhere(tenantId)) });
+    if (!invite) {
+      httpError('邀请不存在', 404);
+    }
+    if (invite.status === 'canceled') {
+      return invite;
+    }
+    const application = await requireApplication(tenantId, invite.applicationId);
+    const job = await requireJob(tenantId, invite.jobId);
+    // 候选人可能刚进入或刚答完，本地状态还没同步，以远端为准
+    const remote = await findRemoteInvite({ tenantId, projectId: job.projectId, inviteId: invite.inviteId });
+    if (isInterviewDone(remote?.clientUser?.status || application.interviewStatus)) {
+      httpError('候选人已完成 AI 面试，不能作废');
+    }
+    // 开放接口没有撤回邀请：先让链接过期，否则取消面试记录后候选人仍能用原链接重新进入
+    await services.aiInterview.modifyInviteExpires({ tenantId, body: { id: invite.inviteId, projectId: job.projectId, expires: new Date().toISOString() } });
+    if (remote?.clientUser?.id && remote.clientUser.status !== 'cancel') {
+      await services.aiInterview.cancelInterview({ tenantId, body: { id: String(remote.clientUser.id) } });
+    }
+    await invite.update({ status: 'canceled' });
+    await application.update({ interviewStatus: 'canceled', interviewId: null, clientUserId: null, riskFlags: [] });
+    await logStage({ tenantId, applicationId: application.id, fromStage: application.stage, toStage: application.stage, actor, note: 'invite canceled' });
+    return invite;
+  };
+
   const listApplications = async ({ tenantId, jobId, currentPage, perPage, filter = {}, keyword: keywordQuery }) => {
     const page = pageOf({ currentPage, perPage });
     const where = tenantWhere(tenantId);
@@ -741,7 +803,7 @@ module.exports = fp(async (fastify, options) => {
     }
     const stage = filterValueOf(filter.stage);
     if (stage) {
-      where.stage = stage;
+      where.stage = stage === 'applied' ? { [Op.in]: ['applied', 'screening'] } : stage;
     }
     if (filterValueOf(filter.interview) === 'done') {
       where.interviewStatus = { [Op.in]: INTERVIEW_DONE_STATUSES };
@@ -765,31 +827,81 @@ module.exports = fp(async (fastify, options) => {
       order: [['updatedAt', 'DESC']]
     });
     const related = { where: Object.assign({ applicationId: rows.map(item => item.id) }, tenantWhere(tenantId)), order: [['createdAt', 'ASC']] };
-    const [logs, invites] = rows.length ? await Promise.all([models.taStageLog.findAll(related), models.taInvite.findAll(related)]) : [[], []];
+    const [logs, invites, interviews] = rows.length ? await Promise.all([models.taStageLog.findAll(related), models.taInvite.findAll(related), models.taInterview.findAll(related)]) : [[], [], []];
     const ofApplication = (list, id) => list.filter(row => String(row.applicationId) === String(id));
     const pageData = rows.map(item => {
       const history = { logs: ofApplication(logs, item.id), invites: ofApplication(invites, item.id) };
-      return Object.assign(item.toJSON(), { card: boardCardOf(Object.assign({ application: item }, history)), lastActivity: lastActivityOf(history) });
+      return Object.assign(item.toJSON(), {
+        stage: boardStageOf(item.stage),
+        card: boardCardOf(Object.assign({ application: item }, history)),
+        lastActivity: lastActivityOf(history),
+        // 与详情接口一致按时间倒序，供列表判断可用操作
+        invites: history.invites.slice().reverse(),
+        interviews: ofApplication(interviews, item.id).reverse()
+      });
     });
     return { pageData, totalCount: count };
   };
 
+  const BOARD_PAGE_SIZE = 20;
+
+  const boardPageOf = async ({ tenantId, jobId, stage, currentPage = 1 }) => {
+    const page = pageOf({ currentPage, perPage: BOARD_PAGE_SIZE });
+    const applications = await models.taApplication.findAll({
+      where: { tenantId, jobId, stage: stage === 'applied' ? { [Op.in]: ['applied', 'screening'] } : stage },
+      include: [models.taCandidate, models.taChannel],
+      order: [
+        ['updatedAt', 'DESC'],
+        ['id', 'DESC']
+      ],
+      offset: page.offset,
+      limit: page.perPage
+    });
+    if (!applications.length) {
+      return [];
+    }
+    const related = { where: { tenantId, applicationId: applications.map(item => item.id) }, order: [['createdAt', 'ASC']] };
+    const [logs, invites, interviews] = await Promise.all([models.taStageLog.findAll(related), models.taInvite.findAll(related), models.taInterview.findAll(related)]);
+    const ofApplication = (rows, id) => rows.filter(row => String(row.applicationId) === String(id));
+    return applications.map(item => {
+      const history = { logs: ofApplication(logs, item.id), invites: ofApplication(invites, item.id) };
+      return Object.assign(item.toJSON(), {
+        stage: boardStageOf(item.stage),
+        card: boardCardOf(Object.assign({ application: item }, history)),
+        // 与详情接口一致按时间倒序，供看板卡片判断可用操作
+        invites: history.invites.slice().reverse(),
+        interviews: ofApplication(interviews, item.id).reverse()
+      });
+    });
+  };
+
+  /** 看板每列先返回第一页，统计数按全部投递计算 */
   const pipelineBoard = async ({ tenantId, jobId }) => {
     const job = await requireJob(tenantId, jobId);
-    const applications = await models.taApplication.findAll({
-      where: { tenantId, jobId },
-      include: [models.taCandidate, models.taChannel],
-      order: [['updatedAt', 'DESC']]
+    const applications = await models.taApplication.findAll({ where: { tenantId, jobId }, attributes: ['stage', 'channelId', 'interviewStatus'] });
+    const funnel = funnelOf(applications);
+    const columns = await Promise.all(
+      STAGES.filter(stage => stage !== 'screening').map(async stage => {
+        const total = applications.filter(item => boardStageOf(item.stage) === stage).length;
+        return { stage, total, items: total ? await boardPageOf({ tenantId, jobId, stage }) : [] };
+      })
+    );
+    const channelCounts = {};
+    applications.forEach(item => {
+      if (item.channelId) {
+        channelCounts[item.channelId] = (channelCounts[item.channelId] || 0) + 1;
+      }
     });
-    const related = { where: { tenantId, applicationId: applications.map(item => item.id) }, order: [['createdAt', 'ASC']] };
-    const [logs, invites] = await Promise.all([models.taStageLog.findAll(related), models.taInvite.findAll(related)]);
-    const ofApplication = (rows, id) => rows.filter(row => String(row.applicationId) === String(id));
-    const items = applications.map(item => Object.assign(item.toJSON(), { card: boardCardOf({ application: item, logs: ofApplication(logs, item.id), invites: ofApplication(invites, item.id) }) }));
-    const columns = STAGES.map(stage => ({
-      stage,
-      items: items.filter(item => item.stage === stage)
-    }));
-    return { job: jobView(job), columns, funnel: funnelOf(applications) };
+    const readyReports = applications.filter(item => isInterviewDone(item.interviewStatus) && item.interviewStatus !== REPORT_FAILED_STATUS).length;
+    return { job: jobView(job), columns, funnel, channelCounts, readyReports, perPage: BOARD_PAGE_SIZE };
+  };
+
+  const pipelineColumn = async ({ tenantId, jobId, stage, currentPage }) => {
+    await requireJob(tenantId, jobId);
+    if (!STAGES.includes(stage)) {
+      httpError('阶段不存在');
+    }
+    return { items: await boardPageOf({ tenantId, jobId, stage, currentPage }) };
   };
 
   const applicationDetail = async ({ tenantId, id }) => {
@@ -826,6 +938,7 @@ module.exports = fp(async (fastify, options) => {
     }
     return {
       application,
+      offerError: application.offerStatus === 'failed' ? await services.taOffer.failureOf(id) : '',
       notes,
       logs,
       invites,
@@ -868,26 +981,45 @@ module.exports = fp(async (fastify, options) => {
   const advanceApplication = async ({ tenantId, id, stage, note, actor }) => {
     const application = await requireApplication(tenantId, id);
     const job = application.taJob || (await requireJob(tenantId, application.jobId));
-    if (application.stage === 'archived' && !stage) {
+    const fromArchived = application.stage === 'archived';
+    if (fromArchived && !stage) {
       httpError('请选择重新加入的阶段');
     }
     const target = stage || nextStage(application.stage, job.pipelineConfig);
-    if (application.stage === 'archived' && !pipelineStages(job.pipelineConfig).includes(target)) {
+    if (fromArchived && !pipelineStages(job.pipelineConfig).includes(target)) {
       httpError('该阶段未开启');
     }
-    await moveStage({ application, toStage: target, actor, note: note || (application.stage === 'archived' ? 'restored' : note), pipeline: job.pipelineConfig });
+    await moveStage({ application, toStage: target, actor, note: note || (fromArchived ? 'restored' : note), pipeline: job.pipelineConfig });
+    // 重新加入已投递时按当前筛选条件重跑，通过/不通过仍走职位上的筛选后动作
+    if (fromArchived && target === 'applied') {
+      await applyScreening({ job, application, parsed: application.taCandidate?.resumeParsed });
+    }
     return applicationDetail({ tenantId, id });
   };
 
   const archiveApplication = async ({ tenantId, id, reason, actor }) => {
     const application = await requireApplication(tenantId, id);
-    await moveStage({ application, toStage: 'archived', actor, note: reason || 'archived' });
+    // archivedReason 与阶段日志 note 都是 STRING(255)
+    const note =
+      String(reason || '')
+        .trim()
+        .slice(0, 255) || 'manual';
+    await moveStage({ application, toStage: 'archived', actor, note });
     return applicationDetail({ tenantId, id });
   };
 
-  const setFlag = async ({ tenantId, id, flag }) => {
+  // 标记由系统添加，用户只能删除；manual 是改版前用户手填的标记，screening 由归档原因得出，没有存过记录
+  const removeFlag = async ({ tenantId, id, key }) => {
     const application = await requireApplication(tenantId, id);
-    await application.update({ flag: flag || '' });
+    if (key === 'manual') {
+      await application.update({ flag: '' });
+      return application;
+    }
+    const riskFlags = application.riskFlags || [];
+    if (key !== 'screening' && !riskFlags.some(item => item.key === key)) {
+      httpError('标记不存在', 404);
+    }
+    await application.update({ riskFlags: [...riskFlags.filter(item => item.key !== key), { key, removed: true }] });
     return application;
   };
 
@@ -896,12 +1028,40 @@ module.exports = fp(async (fastify, options) => {
     return models.taNote.create({ tenantId, applicationId: id, content, author: author || '' });
   };
 
+  const requireNote = async (tenantId, id) => {
+    const note = await models.taNote.findOne({ where: Object.assign({ id }, tenantWhere(tenantId)) });
+    if (!note) {
+      httpError('备注不存在', 404);
+    }
+    return note;
+  };
+
+  const updateNote = async ({ tenantId, id, content }) => {
+    if (!String(content || '').trim()) {
+      httpError('备注内容不能为空');
+    }
+    const note = await requireNote(tenantId, id);
+    await note.update({ content });
+    return note;
+  };
+
+  const removeNote = async ({ tenantId, id }) => {
+    const note = await requireNote(tenantId, id);
+    await note.destroy();
+    return { id: note.id };
+  };
+
   const interviewReport = async ({ tenantId, id }) => {
     const application = await requireApplication(tenantId, id);
     const setting = await services.aiInterview.detail({ tenantId });
     let interview = null;
     if (application.interviewId) {
       interview = await services.aiInterview.getInterviewDetail({ tenantId, id: application.interviewId });
+      const riskFlags = mergeRiskFlags(application.riskFlags, interview?.feedback);
+      const keysOf = list => list.map(item => item.key).join();
+      if (keysOf(riskFlags) !== keysOf(application.riskFlags || [])) {
+        await application.update({ riskFlags });
+      }
     }
     return {
       application,
@@ -929,6 +1089,13 @@ module.exports = fp(async (fastify, options) => {
   };
 
   // 与 AI 面试邀请函同一套版式；主题格式对齐 AI 面试的「[职位]AI视频面试 邀请函」
+  /** 公司 Logo 的固定链接：字段里存的是文件 id（可能带 ?文件名），不使用会过期的存储签名地址 */
+  const logoUrlOf = logo => {
+    const value = String(logo?.id || logo || '').trim();
+    const id = value.match(/\/file-id\/([^/?#]+)/)?.[1] || (/^https?:/i.test(value) ? '' : value.split('?')[0]);
+    return id ? `${String(fastify.config.ORIGIN || '').replace(/\/$/, '')}/api/v1/static/file-id/${encodeURIComponent(id)}` : '';
+  };
+
   const humanInterviewMailProps = async ({ tenantId, language, candidateName, jobName, scheduledAt, location }) => {
     const english = language === 'en-US';
     let tenant = null;
@@ -941,6 +1108,7 @@ module.exports = fp(async (fastify, options) => {
     return {
       themeColor: plain?.themeColor || '#4183F0',
       companyName: plain?.company?.name || plain?.name || '',
+      logoUrl: logoUrlOf(plain?.logo || plain?.company?.logo),
       candidateName: candidateName || '',
       jobName: jobName || '',
       scheduledAt: scheduledAt || (english ? 'To be confirmed' : '待定'),
@@ -1038,7 +1206,7 @@ module.exports = fp(async (fastify, options) => {
     return own ? { code, level: 1 } : resolveInviteTemplate({ tenantId, job, applicationId });
   };
 
-  const sendOffer = async ({ tenantId, id, actor }) => {
+  const sendOffer = async ({ tenantId, id, templateId, values, email, actor }) => {
     const application = await requireApplication(tenantId, id);
     const job = application.taJob;
     if (job.offerHired && job.offerHired.offerEnabled === false) {
@@ -1050,22 +1218,35 @@ module.exports = fp(async (fastify, options) => {
     if (application.stage !== 'offer' && application.stage !== beforeOffer) {
       httpError('当前阶段不能发送 Offer');
     }
-    const candidate = application.taCandidate;
-    const language = (job.aiInterview && job.aiInterview.language) || 'zh-CN';
-    if (candidate.email) {
-      await fastify.message.services.sendMessage({
-        name: candidate.email,
-        type: 0,
-        code: `TAOFFER[${language === 'en-US' ? 'en-US' : 'zh-CN'}]`,
-        props: { candidateName: candidate.name, jobName: job.name },
-        options: { title: language === 'en-US' ? `Offer: ${job.name}` : `Offer：${job.name}` }
-      });
+    const { to } = await services.taOffer.requireSendable({ tenantId, application, templateId, values, email });
+    // 条件更新，避免同时点两次发出两封
+    const previous = application.offerStatus || '';
+    const [claimed] = await models.taApplication.update({ offerStatus: 'sending' }, { where: { id: application.id, tenantId, offerStatus: { [Op.or]: [{ [Op.ne]: 'sending' }, { [Op.is]: null }] } } });
+    if (!claimed) {
+      httpError('Offer 正在发送，请等待完成');
     }
-    await application.update({ offerStatus: 'sent' });
-    if (application.stage !== 'offer' && canMove(application.stage, 'offer')) {
-      await moveStage({ application, toStage: 'offer', actor, note: 'offer sent' });
+    try {
+      await services.taOffer.startTask({ tenantId, application, templateId, values, email: to, actor });
+    } catch (e) {
+      await models.taApplication.update({ offerStatus: previous }, { where: { id: application.id, tenantId } });
+      throw e;
     }
     return applicationDetail({ tenantId, id });
+  };
+
+  const onOfferSent = async ({ task }) => {
+    const { tenantId, applicationId, actor, fromStage } = task.input;
+    const application = await requireApplication(tenantId, applicationId);
+    await application.update({ offerStatus: 'sent' });
+    // 发送期间阶段被人改过就不再推进
+    if (application.stage === fromStage && fromStage !== 'offer' && canMove(fromStage, 'offer')) {
+      await moveStage({ application, toStage: 'offer', actor, note: 'offer sent' });
+    }
+  };
+
+  const onOfferFailed = async ({ task }) => {
+    const { tenantId, applicationId } = task.input;
+    await models.taApplication.update({ offerStatus: 'failed' }, { where: { id: applicationId, tenantId, offerStatus: 'sending' } });
   };
 
   const markHired = async ({ tenantId, id, actor }) => {
@@ -1078,7 +1259,7 @@ module.exports = fp(async (fastify, options) => {
     const hiredIndex = stages.indexOf('hired');
     const beforeHired = hiredIndex > 0 ? stages[hiredIndex - 1] : '';
     if (application.stage !== beforeHired && application.stage !== 'offer') {
-      httpError('当前阶段不能标记入职');
+      httpError('当前阶段不能确认入职');
     }
     await application.update({ offerStatus: application.offerStatus || 'accepted' });
     await moveStage({ application, toStage: 'hired', actor, note: 'hired' });
@@ -1161,7 +1342,7 @@ module.exports = fp(async (fastify, options) => {
       resumeParsed: parsed
     });
     const application = await createApplication({ tenantId: job.tenantId, job, candidate, channelId: channel.id });
-    return { applicationId: application.id, stage: application.stage, screeningResult: application.screeningResult };
+    return { applicationId: application.id, stage: boardStageOf(application.stage), screeningResult: application.screeningResult };
   };
 
   const parseResume = async ({ id }) => parseResumeFile(id);
@@ -1201,7 +1382,7 @@ module.exports = fp(async (fastify, options) => {
           continue;
         }
         const invite = await models.taInvite.findOne({ where: { tenantId: job.tenantId, jobId: job.id, inviteId } });
-        if (!invite) {
+        if (!invite || invite.status === 'canceled') {
           continue;
         }
         const clientUserId = String(row.clientUser?.id || invite.clientUserId || '');
@@ -1234,14 +1415,15 @@ module.exports = fp(async (fastify, options) => {
         if (!application) {
           continue;
         }
-        const status = row.status || row.interviewStatus || '';
-        const score = interviewScoreOf(row) ?? application.aiScore;
-        const riskFlags = row.riskFlags || row.cheatFlags || application.riskFlags || [];
+        const reportFailed = isReportFailed(row);
+        const status = reportFailed ? REPORT_FAILED_STATUS : row.status || row.interviewStatus || '';
+        const score = reportFailed ? null : (interviewScoreOf(row) ?? application.aiScore);
         await application.update({
           interviewId: String(row.id || application.interviewId || ''),
           interviewStatus: status,
-          aiScore: score == null ? application.aiScore : Number(score),
-          riskFlags
+          aiScore: score == null ? null : Number(score),
+          aiRank: score == null ? null : application.aiRank,
+          riskFlags: mergeRiskFlags(application.riskFlags, row.feedback)
         });
         if (isInterviewDone(status) && application.stage === 'ai_interview') {
           await moveStage({ application, toStage: stageAfterInterview(job.pipelineConfig), actor: 'sync', note: 'interview completed' });
@@ -1252,8 +1434,9 @@ module.exports = fp(async (fastify, options) => {
         where: { tenantId: job.tenantId, jobId: job.id, aiScore: { [Op.ne]: null } },
         order: [['aiScore', 'DESC']]
       });
+      const ranks = ranksOf(ranked.map(item => item.aiScore));
       for (let i = 0; i < ranked.length; i += 1) {
-        await ranked[i].update({ aiRank: i + 1 });
+        await ranked[i].update({ aiRank: ranks[i] });
       }
     } catch (e) {
       fastify.log.warn(`TA sync job ${job.id}: ${e.message}`);
@@ -1303,16 +1486,20 @@ module.exports = fp(async (fastify, options) => {
       }
     }
     const scores = applications.map(item => item.aiScore).filter(value => value != null);
-    const invites = await models.taInvite.findAll({ where: { tenantId, jobId } });
+    const [invites, stageLogs] = await Promise.all([
+      models.taInvite.findAll({ where: { tenantId, jobId } }),
+      applications.length ? models.taStageLog.findAll({ where: { tenantId, applicationId: applications.map(item => item.id) }, attributes: ['applicationId', 'fromStage', 'toStage'] }) : []
+    ]);
     const mapped = mapDashboard(dashboard);
     const abilities = interviewAbilityStats(interviews);
     const local = interviewAbilityStats(scores.map(score => ({ score })));
     const overall = abilities.overall || local.overall;
     const completed = applications.filter(item => isInterviewDone(item.interviewStatus)).length;
-    const participated = applications.filter(item => item.interviewStatus && item.interviewStatus !== 'invited').length;
+    const participated = applications.filter(item => item.interviewStatus && !['invited', 'canceled'].includes(item.interviewStatus)).length;
     return {
       job: jobView(job),
       funnel: funnelOf(applications),
+      conversionFunnel: cumulativeFunnelOf(applications, stageLogs, job.pipelineConfig),
       channels: channelStats(applications, channels),
       timeToHireDays: timeToHireDays(applications),
       screening: {
@@ -1322,7 +1509,7 @@ module.exports = fp(async (fastify, options) => {
       },
       scores: {
         count: overall?.values.length || 0,
-        avg: overall?.avg ?? mapped.avgScore,
+        avg: overall?.avg ?? (mapped.avgScore || null),
         min: overall?.min ?? mapped.minScore,
         max: overall?.max ?? mapped.maxScore,
         soft: abilities.soft?.avg ?? mapped.softScore,
@@ -1339,7 +1526,7 @@ module.exports = fp(async (fastify, options) => {
       },
       bigFive: mapped.bigFive,
       antiCheat: mapped.antiCheat,
-      riskCount: applications.filter(item => (item.riskFlags || []).length).length,
+      riskCount: applications.filter(hasRiskFlag).length,
       dashboard
     };
   };
@@ -1372,7 +1559,7 @@ module.exports = fp(async (fastify, options) => {
       },
       scores: {
         count: scores.length,
-        avg: scores.length ? Math.round((scores.reduce((a, b) => a + b, 0) / scores.length) * 10) / 10 : mapped.avgScore,
+        avg: scores.length ? Math.round((scores.reduce((a, b) => a + b, 0) / scores.length) * 10) / 10 : mapped.avgScore || null,
         soft: mapped.softScore,
         hard: mapped.hardScore,
         oral: mapped.oralScore
@@ -1385,7 +1572,7 @@ module.exports = fp(async (fastify, options) => {
       },
       bigFive: mapped.bigFive,
       antiCheat: mapped.antiCheat,
-      riskCount: applications.filter(item => (item.riskFlags || []).length).length,
+      riskCount: applications.filter(hasRiskFlag).length,
       channels: channelStats(applications, await models.taChannel.findAll({ where: tenantWhere(tenantId) })),
       dashboard
     };
@@ -1683,14 +1870,18 @@ module.exports = fp(async (fastify, options) => {
       inviteApplication,
       resendInvite,
       modifyInviteExpires,
+      cancelInvite,
       listApplications,
       pipelineBoard,
+      pipelineColumn,
       applicationDetail,
       saveApplicationResume,
       advanceApplication,
       archiveApplication,
-      setFlag,
+      removeFlag,
       addNote,
+      updateNote,
+      removeNote,
       interviewReport,
       requireApplication,
       logStage,
@@ -1698,6 +1889,8 @@ module.exports = fp(async (fastify, options) => {
       resolveInviteTemplate,
       resolveResendTemplate,
       sendOffer,
+      onOfferSent,
+      onOfferFailed,
       markHired,
       listChannels,
       saveChannel,

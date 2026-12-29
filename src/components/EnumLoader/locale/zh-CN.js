@@ -30,7 +30,8 @@ const zhCN = {
   'enumLoader.taskTypeInviteVideoAsr': '阿里ASR转写',
   'enumLoader.taskTypeReadiness': '就绪度流程',
   'enumLoader.taskTypeReadinessPublish': '就绪度问卷发布',
-  'enumLoader.taskTypeReadinessRoleApply': '就绪度岗位写回'
+  'enumLoader.taskTypeReadinessRoleApply': '就绪度岗位写回',
+  'enumLoader.taskTypeTaOfferSend': '发送 Offer'
 };
 
 export default zhCN;

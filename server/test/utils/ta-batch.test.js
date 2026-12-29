@@ -23,7 +23,8 @@ test('screening failure in this batch is separate from an earlier archive', () =
 });
 
 test('batch only sends an invite when asked, not yet invited, and not past the AI interview', () => {
-  assert.equal(batchActionOf({ stage: 'screening', sendInvite: false }), 'joined');
+  assert.equal(batchActionOf({ stage: 'applied', sendInvite: false }), 'joined');
+  assert.equal(batchActionOf({ stage: 'applied', sendInvite: true }), 'invite');
   assert.equal(batchActionOf({ stage: 'screening', sendInvite: true }), 'invite');
   assert.equal(batchActionOf({ stage: 'ai_interview', sendInvite: true }), 'invite');
   assert.equal(batchActionOf({ stage: 'ai_interview', sendInvite: true, invited: true }), 'alreadyInvited');

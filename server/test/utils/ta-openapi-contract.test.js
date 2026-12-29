@@ -33,6 +33,18 @@ test('TA invite and sync call documented open-api paths', () => {
   assert.match(taService, /sendOwnerDigests/);
 });
 
+test('TA job save keeps screening rules editable after the job is opened', () => {
+  const saveJob = taService.slice(taService.indexOf('const saveJob = '), taService.indexOf('const parseJd = '));
+  assert.match(saveJob, /职位开启后仍可改筛选条件/);
+  assert.match(saveJob, /screening: data\.pipelineConfig\.screening/);
+  assert.doesNotMatch(saveJob, /筛选项锁定/);
+});
+
+test('TA invite returns a completed add when screening archives the new application', () => {
+  const inviteCandidate = taService.slice(taService.indexOf('const inviteCandidate = '), taService.indexOf('const requireBatchJob = '));
+  assert.match(inviteCandidate, /screeningFailed: true/);
+});
+
 test('TA invites let the interview system notify and never request a no-login link', () => {
   const inviteOne = taService.slice(taService.indexOf('const inviteOne = '), taService.indexOf('taInvite.create('));
   assert.match(inviteOne, /needLoginShorten: false/);
