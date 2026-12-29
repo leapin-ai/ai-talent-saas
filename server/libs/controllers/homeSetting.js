@@ -2,13 +2,12 @@ const fp = require('fastify-plugin');
 
 module.exports = fp(async (fastify, options) => {
   const { services } = fastify[options.name];
-  const { authenticate } = fastify.account;
-  const { authenticate: tenantAuthenticate } = fastify.tenant;
+  const { authenticate } = fastify;
 
   fastify.get(
     `${options.prefix}/tenant/home-setting`,
     {
-      onRequest: [authenticate.user, tenantAuthenticate.tenantUser],
+      onRequest: [authenticate.user, authenticate.tenantUser],
       schema: {
         summary: '租户首页路径设置（当前登录租户）'
       }

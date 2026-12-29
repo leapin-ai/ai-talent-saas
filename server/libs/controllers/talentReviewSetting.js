@@ -2,8 +2,7 @@ const fp = require('fastify-plugin');
 
 module.exports = fp(async (fastify, options) => {
   const { services } = fastify[options.name];
-  const { authenticate } = fastify.account;
-  const { authenticate: tenantAuthenticate } = fastify.tenant;
+  const { authenticate } = fastify;
 
   const tenantIdQuery = {
     type: 'object',
@@ -81,7 +80,7 @@ module.exports = fp(async (fastify, options) => {
   fastify.get(
     `${options.prefix}/tenant/talent-review-setting`,
     {
-      onRequest: [authenticate.user, tenantAuthenticate.tenantUser],
+      onRequest: [authenticate.user, authenticate.tenantUser],
       schema: {
         summary: '租户-人才盘点是否已配置'
       }

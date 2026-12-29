@@ -36,7 +36,7 @@ const tagsSchema = {
 
 module.exports = fp(async (fastify, options) => {
   const { services } = fastify[options.name];
-  const { authenticate } = fastify.account;
+  const { authenticate } = fastify;
   const base = `${options.prefix}/admin/training-plan-ref`;
   const onRequest = [authenticate.user, authenticate.admin];
   // 与开放接口（超级管理员）相同：签名 → 密钥启用 → 把验签用户交给平台超管校验

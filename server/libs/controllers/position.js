@@ -662,8 +662,7 @@ const positionInjectReadinessExample = {
 
 module.exports = fp(async (fastify, options) => {
   const { services } = fastify[options.name];
-  const { authenticate: tenantAuthenticate } = fastify.tenant;
-  const { authenticate } = fastify.account;
+  const { authenticate } = fastify;
 
   fastify.get(
     `${options.prefix}/tenant/admin/position-list`,
@@ -743,7 +742,7 @@ module.exports = fp(async (fastify, options) => {
   fastify.get(
     `${options.prefix}/tenant/position/list`,
     {
-      onRequest: [authenticate.user, tenantAuthenticate.tenantUser],
+      onRequest: [authenticate.user, authenticate.tenantUser],
       schema: {
         summary: '职位列表',
         query: {
@@ -774,7 +773,7 @@ module.exports = fp(async (fastify, options) => {
   fastify.get(
     `${options.prefix}/tenant/position/workforce-summary`,
     {
-      onRequest: [authenticate.user, tenantAuthenticate.tenantUser],
+      onRequest: [authenticate.user, authenticate.tenantUser],
       schema: {
         summary: '人才队伍就绪度岗位汇总 KPI',
         query: {
@@ -793,7 +792,7 @@ module.exports = fp(async (fastify, options) => {
   fastify.get(
     `${options.prefix}/tenant/position/workforce-ai-mix`,
     {
-      onRequest: [authenticate.user, tenantAuthenticate.tenantUser],
+      onRequest: [authenticate.user, authenticate.tenantUser],
       schema: {
         summary: 'Workforce Readiness 任务 AI 构成与产能释放统计',
         query: {
@@ -814,7 +813,7 @@ module.exports = fp(async (fastify, options) => {
   fastify.get(
     `${options.prefix}/tenant/position/priority-actions`,
     {
-      onRequest: [authenticate.user, tenantAuthenticate.tenantUser],
+      onRequest: [authenticate.user, authenticate.tenantUser],
       schema: {
         'x-mcp-scenarios': ['岗位管理'],
         summary: '总览人才行动组合：按岗位汇总人员建议行动的 UPSKILL / RESKILL / MOVE',
@@ -836,7 +835,7 @@ module.exports = fp(async (fastify, options) => {
   fastify.get(
     `${options.prefix}/tenant/position/tasks`,
     {
-      onRequest: [authenticate.user, tenantAuthenticate.tenantUser],
+      onRequest: [authenticate.user, authenticate.tenantUser],
       schema: {
         summary: '岗位任务列表',
         query: {
@@ -857,7 +856,7 @@ module.exports = fp(async (fastify, options) => {
   fastify.get(
     `${options.prefix}/tenant/position/task-readiness`,
     {
-      onRequest: [authenticate.user, tenantAuthenticate.tenantUser],
+      onRequest: [authenticate.user, authenticate.tenantUser],
       schema: {
         summary: '员工任务就绪',
         query: {
@@ -878,7 +877,7 @@ module.exports = fp(async (fastify, options) => {
   fastify.post(
     `${options.prefix}/tenant/position/task-readiness/replace`,
     {
-      onRequest: [authenticate.user, tenantAuthenticate.tenantUser],
+      onRequest: [authenticate.user, authenticate.tenantUser],
       schema: {
         summary: '写入员工任务就绪',
         body: {
@@ -898,7 +897,7 @@ module.exports = fp(async (fastify, options) => {
   fastify.get(
     `${options.prefix}/tenant/position/detail`,
     {
-      onRequest: [authenticate.user, tenantAuthenticate.tenantUser],
+      onRequest: [authenticate.user, authenticate.tenantUser],
       schema: {
         summary: '职位详情',
         query: {
@@ -920,7 +919,7 @@ module.exports = fp(async (fastify, options) => {
   fastify.post(
     `${options.prefix}/tenant/position/create`,
     {
-      onRequest: [authenticate.user, tenantAuthenticate.tenantUser],
+      onRequest: [authenticate.user, authenticate.tenantUser],
       schema: {
         summary: '添加职位',
         body: {
@@ -985,7 +984,7 @@ module.exports = fp(async (fastify, options) => {
   fastify.post(
     `${options.prefix}/tenant/position/save`,
     {
-      onRequest: [authenticate.user, tenantAuthenticate.tenantUser],
+      onRequest: [authenticate.user, authenticate.tenantUser],
       schema: {
         summary: '修改职位信息',
         // 同 skill/verdict：这里任何字段都不能带 default，否则未传时 AJV 注入空值会把库里的内容盖掉
@@ -1043,7 +1042,7 @@ module.exports = fp(async (fastify, options) => {
   fastify.post(
     `${options.prefix}/tenant/position/set-status`,
     {
-      onRequest: [authenticate.user, tenantAuthenticate.tenantUser],
+      onRequest: [authenticate.user, authenticate.tenantUser],
       schema: {
         summary: '修改职位状态。设为 published 时异步计算该岗位与其它已发布岗位的相似度',
         body: {
@@ -1070,7 +1069,7 @@ module.exports = fp(async (fastify, options) => {
   fastify.post(
     `${options.prefix}/tenant/position/remove`,
     {
-      onRequest: [authenticate.user, tenantAuthenticate.tenantUser],
+      onRequest: [authenticate.user, authenticate.tenantUser],
       schema: {
         summary: '删除职位',
         body: {
@@ -1093,7 +1092,7 @@ module.exports = fp(async (fastify, options) => {
   fastify.get(
     `${options.prefix}/tenant/position/skill-analysis-detail`,
     {
-      onRequest: [authenticate.user, tenantAuthenticate.tenantUser],
+      onRequest: [authenticate.user, authenticate.tenantUser],
       schema: {
         summary: '岗位内员工技能分析详情',
         query: {
@@ -1114,7 +1113,7 @@ module.exports = fp(async (fastify, options) => {
   fastify.get(
     `${options.prefix}/tenant/position/similarity-edges`,
     {
-      onRequest: [authenticate.user, tenantAuthenticate.tenantUser],
+      onRequest: [authenticate.user, authenticate.tenantUser],
       schema: {
         'x-mcp-scenarios': ['岗位管理'],
         summary: '岗位相似度边列表（组织重设计）',
@@ -1135,7 +1134,7 @@ module.exports = fp(async (fastify, options) => {
   fastify.post(
     `${options.prefix}/tenant/position/skill-analysis-save`,
     {
-      onRequest: [authenticate.user, tenantAuthenticate.tenantUser],
+      onRequest: [authenticate.user, authenticate.tenantUser],
       schema: {
         summary: '保存岗位内员工技能分析',
         body: {
@@ -1264,7 +1263,7 @@ module.exports = fp(async (fastify, options) => {
   fastify.post(
     `${options.prefix}/tenant/position/start-readiness`,
     {
-      onRequest: [authenticate.user, tenantAuthenticate.tenantUser],
+      onRequest: [authenticate.user, authenticate.tenantUser],
       schema: {
         summary: '启动 / 重建岗位就绪度流程（选定经理与员工）',
         body: {
@@ -1303,7 +1302,7 @@ module.exports = fp(async (fastify, options) => {
   fastify.post(
     `${options.prefix}/tenant/position/cancel-readiness`,
     {
-      onRequest: [authenticate.user, tenantAuthenticate.tenantUser],
+      onRequest: [authenticate.user, authenticate.tenantUser],
       schema: {
         summary: '取消岗位就绪度分析（访谈进行中 → 待启动）',
         body: {
