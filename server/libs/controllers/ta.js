@@ -2,9 +2,8 @@ const fp = require('fastify-plugin');
 
 module.exports = fp(async (fastify, options) => {
   const { services } = fastify[options.name];
-  const { authenticate } = fastify.account;
-  const { authenticate: tenantAuthenticate } = fastify.tenant;
-  const onRequest = [authenticate.user, tenantAuthenticate.tenantUser];
+  const { authenticate } = fastify;
+  const onRequest = [authenticate.user, authenticate.tenantUser];
   const base = `${options.prefix}/tenant/ta`;
   const tenantIdOf = request => request.tenantUserInfo.tenantId;
   const actorOf = request => request.tenantUserInfo?.name || request.userInfo?.name || '';

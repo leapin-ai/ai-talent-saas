@@ -1,5 +1,8 @@
 const fastify = require('fastify')({
   logger: true,
+  // 只信任本机和内网代理转发的客户端 IP，审计按真实 IP 记录和限流
+  trustProxy: 'loopback,linklocal,uniquelocal',
+  // 不用 audit.genReqId：应用中心宿主按 request.id 缓存租户上下文，不能取客户端传来的值
   querystringParser: str => require('qs').parse(str)
 });
 
@@ -8,6 +11,8 @@ const packageJson = require('./package.json');
 const path = require('node:path');
 const ensureSlash = require('@kne/ensure-slash');
 const mcpInternalAuth = require('./libs/utils/mcp-internal-auth');
+const audit = require('@kne/fastify-audit');
+const { createAuditConnections, buildAuditOptions } = require('./libs/utils/audit-config');
 
 const version = `v${packageJson.version.split('.')[0]}`;
 
@@ -112,10 +117,22 @@ const createServer = () => {
         APP_MANAGER_ENABLED: { type: 'boolean', default: true },
         WEBHOOK_ENABLED: { type: 'boolean', default: true },
         APPS_ROOT: { type: 'string', default: '' },
-        APPS_DB_DATABASE: { type: 'string', default: '' }
+        APPS_DB_DATABASE: { type: 'string', default: '' },
+
+        AUDIT_ENABLED: { type: 'boolean', default: true },
+        // 共用业务库时是否允许采集接口 body
+        AUDIT_ALLOW_SHARED_DB: { type: 'boolean', default: false },
+        AUDIT_DB_HOST: { type: 'string', default: '' },
+        AUDIT_DB_PORT: { type: 'number' },
+        AUDIT_DB_DATABASE: { type: 'string', default: '' },
+        AUDIT_DB_USERNAME: { type: 'string', default: '' },
+        AUDIT_DB_PASSWORD: { type: 'string', default: '' }
       }
     }
   });
+
+  // 须早于其它路由注册，审计才能覆盖全部接口
+  audit.createCollector(fastify);
 
   // 须早于其它路由注册，才能收集完整 OpenAPI；Signature 管理端读 /open-api.json
   const rootPackageJsonPath = path.join(__dirname, '../package.json');
@@ -147,7 +164,8 @@ const createServer = () => {
           logging: false
         },
         prefix: tablePrefix || 't_',
-        connections:
+        connections: Object.assign(
+          createAuditConnections(fastify.config),
           fastify.config.APP_MANAGER_ENABLED && fastify.config.APPS_DB_DATABASE
             ? {
                 appManagerApps: {
@@ -164,7 +182,8 @@ const createServer = () => {
                   modelsPath: null
                 }
               }
-            : {},
+            : {}
+        ),
         modelsGlobOptions: {
           syncOptions: {}
         },
@@ -228,23 +247,29 @@ const createServer = () => {
         }
       });
 
+      // MCP call_api inject 凭一次性 nonce 放行；其余走 OIDC
+      const authenticateUser = async request => {
+        if (mcpInternalAuth.consume(request)) {
+          return;
+        }
+        return fastify.oidc.authenticate.user(request);
+      };
+      // 这些插件先于 oidc 注册并在注册时取走钩子，所以延迟到请求时再读统一门面
+      const authenticateAdmin = async request => fastify.authenticate.admin(request);
+      const getAdminAuthenticate = () => [authenticateUser, authenticateAdmin];
+
       fastify.register(require('@kne/fastify-account'), {
         isTest: true,
         prefix: `${options.prefix}`,
         dbTableNamePrefix: tablePrefix ? `${tablePrefix}account_` : 't_account_',
-        // 超管 getSuperAdminInfo.setting：平台管理 / Webhook 菜单显隐
+        // 超管 getSuperAdminInfo.setting：平台管理 / Webhook / 审计菜单显隐
         getAdminSetting: ({ fastify: app }) => ({
           appManagerEnabled: !!app.config.APP_MANAGER_ENABLED,
           mcpEnabled: !!app.mcp,
-          webhookEnabled: !!app.webhook
+          webhookEnabled: !!app.webhook,
+          auditEnabled: !!app.audit
         }),
-        // MCP call_api inject 凭一次性 nonce 放行；其余走 OIDC
-        getUserAuthenticate: () => async request => {
-          if (mcpInternalAuth.consume(request)) {
-            return;
-          }
-          return fastify.oidc.authenticate.user(request);
-        },
+        getUserAuthenticate: () => authenticateUser,
         sendMessage: async ({ name, type, messageType, props }) => {
           const language = props.options?.language === 'zh-CN' ? 'zh-CN' : 'en-US';
           // messageType: 0:短信验证码，1:邮件验证码 type: 0:注册,2:登录,4:验证租户管理员,5:忘记密码,6:候选人登录验证
@@ -305,6 +330,7 @@ const createServer = () => {
           user: fastify.config.AWS_SES_SOURCE_EMAIL || fastify.config.ALISMTP_USER,
           pass: fastify.config.ALISMTP_PASSWORD
         },
+        getAuthenticate: getAdminAuthenticate,
         templateDir: path.join(__dirname, './messageTemplate'),
         senders: {
           0: fastify.config.AWS_SES_SOURCE_EMAIL && (mailOptions => fastify.aws.services.ses(mailOptions)),
@@ -371,7 +397,9 @@ const createServer = () => {
       );
 
       fastify.register(require('@kne/fastify-signature'), {
-        prefix: `${options.prefix}/signature`
+        prefix: `${options.prefix}/signature`,
+        getUserAuthenticate: () => authenticateUser,
+        getAdminAuthenticate: () => authenticateAdmin
       });
 
       if (fastify.config.WEBHOOK_ENABLED) {
@@ -379,15 +407,13 @@ const createServer = () => {
           prefix: `${options.prefix}/webhook`,
           publicPrefix: `${options.prefix}/webhook`,
           dbTableNamePrefix: tablePrefix ? `${tablePrefix}webhook_` : 't_webhook_',
-          getAuthenticate: () => {
-            const { authenticate } = fastify.account;
-            return [authenticate.user, authenticate.admin];
-          }
+          getAuthenticate: getAdminAuthenticate
         });
       }
 
       fastify.register(require('@kne/fastify-task'), {
         prefix: `${options.prefix}/task`,
+        getAuthenticate: getAdminAuthenticate,
         cronTime: options.taskCron,
         maxPollTimes: 40,
         pollInterval: 20 * 1000,
@@ -396,6 +422,8 @@ const createServer = () => {
 
       fastify.register(require('@kne/fastify-tenant'), {
         prefix: `${options.prefix}/tenant`,
+        getUserAuthenticate: () => authenticateUser,
+        getAdminUserAuthenticate: () => authenticateAdmin,
         dbTableNamePrefix: tablePrefix || 't_',
         getUserModel: options.getUserModel,
         onPermissionChange: payload => fastify.oidc.onPermissionChange(payload),
@@ -464,6 +492,20 @@ const createServer = () => {
         appMfa: { audience: fastify.config.OIDC_APP_MFA || 'off' }
       });
 
+      // 统一鉴权门面：account → tenant → oidc 合并。tenantUser 沿用 fastify-tenant 的实现，
+      // oidc 版本要求 request.user 且令牌已选租户，MCP 内部调用无法通过；租户 MFA 仍由 oidc 在服务层拦截
+      fastify.register(
+        require('fastify-plugin')(async fastify => {
+          fastify.decorate(
+            'authenticate',
+            Object.assign({}, fastify.account.authenticate, fastify.tenant.authenticate, fastify.oidc.authenticate, {
+              user: authenticateUser,
+              tenantUser: fastify.tenant.authenticate.tenantUser
+            })
+          );
+        })
+      );
+
       fastify.register(require('@kne/fastify-aws'), {
         prefix: `${options.prefix}/aws`,
         oss: {
@@ -511,6 +553,8 @@ const createServer = () => {
           createKneHostOptions(fastify, {
             oidc: appOidc,
             prefix: `${options.prefix}/app-manager`,
+            createAuthenticate: () => [fastify.authenticate.user, fastify.authenticate.admin],
+            createUserAuthenticate: () => [fastify.authenticate.user],
             dbTableNamePrefix: tablePrefix ? `${tablePrefix}app_manager_` : 't_app_manager_',
             appsRoot: path.resolve(fastify.config.APPS_ROOT || './managed-apps'),
             // 本机与 developer-document 共用 pm2，其应用中心从 4000 分配端口，这里错开
@@ -575,16 +619,17 @@ const createServer = () => {
   fastify.register(
     require('fastify-plugin')(async fastify => {
       const tablePrefix = fastify.config.DB_TABLE_PREFIX || null;
+      const { authenticate } = fastify;
       await fastify.register(require('@kne/fastify-mcp'), {
         prefix: options.prefix,
         dbTableNamePrefix: tablePrefix ? `${tablePrefix}mcp_` : 't_mcp_',
         serverInfo: { name: 'ai-talent-saas', version: packageJson.version },
         guideMarkdownPath: path.join(__dirname, 'MCP.md'),
         guideRootDir: __dirname,
-        authenticateUser: async request => fastify.account.authenticate.user(request),
+        authenticateUser: async request => authenticate.user(request),
         authenticateAdmin: async request => {
-          await fastify.account.authenticate.user(request);
-          await fastify.account.authenticate.admin(request);
+          await authenticate.user(request);
+          await authenticate.admin(request);
         },
         resolveUser: async subjectId => fastify.account.services.user.getUserInstance({ id: subjectId }),
         // call_api invoke 经 inject 调业务接口：发一次性内部 nonce（业务鉴权是 OIDC，不能签业务 JWT）
@@ -596,9 +641,33 @@ const createServer = () => {
       // 超管密钥：管理台「生成令牌」走 {prefix}/admin/mcp/mcp-keys，插件自带的 /mcp-keys 只能签给当前用户
       require('./libs/utils/mcp-admin-keys').registerMcpAdminKeys(fastify, {
         prefix: options.prefix,
-        authenticate: [fastify.account.authenticate.user, fastify.account.authenticate.admin],
+        authenticate: [authenticate.user, authenticate.admin],
         getUserModel: () => fastify.account.models.user
       });
+    })
+  );
+
+  // 审计：放在各业务插件之后注册，才能识别它们需要跳过 body 的前缀
+  fastify.register(
+    require('fastify-plugin')(async fastify => {
+      const { config } = fastify;
+      if (!config.AUDIT_ENABLED) {
+        // 页面里固定加载了采集 SDK，这里通知它停止采集
+        fastify.get(`${options.prefix}/audit/client-config`, { schema: { hide: true, 'x-mcp-deny': true } }, async () => ({ enabled: false }));
+        return;
+      }
+      const storage = config.AWS_S3_ACCESS_KEY_ID ? { provider: 's3', adapter: () => fastify.aws.services.oss } : config.OSS_ACCESS_KEY_ID && config.OSS_BUCKET ? { provider: 'oss', adapter: () => fastify.aliyun.services.oss } : null;
+      await fastify.register(
+        audit,
+        buildAuditOptions(config, {
+          getAuthenticate: () => [fastify.authenticate.user, fastify.authenticate.admin],
+          prefix: options.prefix,
+          release: appPackageJson.version,
+          tablePrefix: config.DB_TABLE_PREFIX || null,
+          // 多个环境共用存储桶时分目录存放
+          storage: storage && Object.assign(storage, { prefix: `audit/ai-talent-saas/${config.ENV}` })
+        })
+      );
     })
   );
 
@@ -701,14 +770,14 @@ const createServer = () => {
   // 未接 app-runtime：手写鉴权 GET /open-api.json（登录用户可读，供 Signature 作用域选择）
   fastify.register(
     require('fastify-plugin')(async fastify => {
-      if (typeof fastify.swagger !== 'function' || !fastify.account?.authenticate?.user) {
-        fastify.log.warn('open-api.json disabled: need @fastify/swagger and account.authenticate.user');
+      if (typeof fastify.swagger !== 'function' || !fastify.authenticate?.user) {
+        fastify.log.warn('open-api.json disabled: need @fastify/swagger and fastify.authenticate.user');
         return;
       }
       fastify.get(
         '/open-api.json',
         {
-          onRequest: [async request => fastify.account.authenticate.user(request)]
+          onRequest: [async request => fastify.authenticate.user(request)]
         },
         async () => fastify.swagger()
       );

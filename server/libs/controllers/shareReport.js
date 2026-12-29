@@ -2,8 +2,7 @@ const fp = require('fastify-plugin');
 
 module.exports = fp(async (fastify, options) => {
   const { services } = fastify[options.name];
-  const { authenticate } = fastify.account;
-  const { authenticate: tenantAuthenticate } = fastify.tenant;
+  const { authenticate } = fastify;
 
   const sendBodyProperties = {
     ids: { type: 'array', items: { type: 'string' } },
@@ -15,7 +14,7 @@ module.exports = fp(async (fastify, options) => {
   fastify.post(
     `${options.prefix}/tenant/share-report/position/send`,
     {
-      onRequest: [authenticate.user, tenantAuthenticate.tenantUser],
+      onRequest: [authenticate.user, authenticate.tenantUser],
       schema: {
         summary: '分享岗位洞察报告：生成免登录短链并发送到指定邮箱',
         body: {
@@ -31,7 +30,7 @@ module.exports = fp(async (fastify, options) => {
   fastify.post(
     `${options.prefix}/tenant/share-report/employee/send`,
     {
-      onRequest: [authenticate.user, tenantAuthenticate.tenantUser],
+      onRequest: [authenticate.user, authenticate.tenantUser],
       schema: {
         summary: '分享人才就绪度报告：发送给本人或指定邮箱',
         body: {

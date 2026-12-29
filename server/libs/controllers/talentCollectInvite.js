@@ -2,13 +2,12 @@ const fp = require('fastify-plugin');
 
 module.exports = fp(async (fastify, options) => {
   const { services } = fastify[options.name];
-  const { authenticate } = fastify.account;
-  const { authenticate: tenantAuthenticate } = fastify.tenant;
+  const { authenticate } = fastify;
 
   fastify.post(
     `${options.prefix}/tenant/position/talent-collect-invite/send`,
     {
-      onRequest: [authenticate.user, tenantAuthenticate.tenantUser],
+      onRequest: [authenticate.user, authenticate.tenantUser],
       schema: {
         summary: '发送人才评估收集邀请（员工/经理）',
         body: {
@@ -43,7 +42,7 @@ module.exports = fp(async (fastify, options) => {
   fastify.post(
     `${options.prefix}/tenant/position/talent-collect-invite/resend`,
     {
-      onRequest: [authenticate.user, tenantAuthenticate.tenantUser],
+      onRequest: [authenticate.user, authenticate.tenantUser],
       schema: {
         summary: '重新发送未完成的人才评估收集邀请',
         body: {
@@ -64,7 +63,7 @@ module.exports = fp(async (fastify, options) => {
   fastify.get(
     `${options.prefix}/tenant/position/talent-collect-invite/link`,
     {
-      onRequest: [authenticate.user, tenantAuthenticate.tenantUser],
+      onRequest: [authenticate.user, authenticate.tenantUser],
       schema: {
         summary: '获取人才评估收集邀请链接',
         query: {
@@ -84,7 +83,7 @@ module.exports = fp(async (fastify, options) => {
   fastify.get(
     `${options.prefix}/tenant/position/talent-collect-invite/list`,
     {
-      onRequest: [authenticate.user, tenantAuthenticate.tenantUser],
+      onRequest: [authenticate.user, authenticate.tenantUser],
       schema: {
         summary: '岗位人才评估邀请记录列表',
         query: {
@@ -116,7 +115,7 @@ module.exports = fp(async (fastify, options) => {
   fastify.get(
     `${options.prefix}/tenant/position/talent-collect-invite/interview-result`,
     {
-      onRequest: [authenticate.user, tenantAuthenticate.tenantUser],
+      onRequest: [authenticate.user, authenticate.tenantUser],
       schema: {
         summary: '通过 open-api 获取已完成邀请的面试结果',
         query: {
@@ -136,7 +135,7 @@ module.exports = fp(async (fastify, options) => {
   fastify.post(
     `${options.prefix}/tenant/position/talent-collect-invite/cancel`,
     {
-      onRequest: [authenticate.user, tenantAuthenticate.tenantUser],
+      onRequest: [authenticate.user, authenticate.tenantUser],
       schema: {
         summary: '取消未结束的人才评估收集邀请（短链失效）',
         body: {
@@ -156,7 +155,7 @@ module.exports = fp(async (fastify, options) => {
   fastify.post(
     `${options.prefix}/tenant/position/talent-collect-invite/update-status`,
     {
-      onRequest: [authenticate.user, tenantAuthenticate.tenantUser],
+      onRequest: [authenticate.user, authenticate.tenantUser],
       schema: {
         summary: '手动修改人才评估收集邀请的完成状态',
         body: {

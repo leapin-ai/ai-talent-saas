@@ -25,6 +25,19 @@
 </head>
 
 <body>
+  <!-- 审计采集须在 runtimeApiUrl（注入在 head 末尾）之后、业务脚本之前初始化；脚本加载失败不影响业务 -->
+  <script src="https://cdn.leapin-ai.com/components/@kne/audit-browser/0.1.2/dist/audit.global.js"></script>
+  <script>
+    (function () {
+      if (!window.KneAudit) return;
+      var base = String(window.runtimeApiUrl || '').replace(/\/+$/, '');
+      window.KneAudit.init({
+        // 拼开写，避免应用中心网关改写 HTML 时重复加前缀
+        endpoint: [base, 'api/v1/audit'].join('/'),
+        app: 'ai-talent-saas'
+      });
+    })();
+  </script>
   <noscript>You need to enable JavaScript to run this app.</noscript>
   <div id="root"></div>
   <!--

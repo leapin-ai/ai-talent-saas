@@ -21,6 +21,7 @@ export const normalizeOidcClientLogout = client => {
   };
 
   client.logout = async options => {
+    window.KneAudit?.resetSession();
     if (window.location.pathname === '/account/login') {
       sessionStorage.removeItem(RETURN_TO_KEY);
     } else {
