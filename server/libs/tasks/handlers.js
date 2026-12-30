@@ -4,9 +4,22 @@
  * @param {object} options
  * @param {string} options.name 业务 namespace，默认与宿主一致
  */
+const { scheduleFromCron, pauseIfFailedTooMany } = require('../utils/periodic-task');
+
 module.exports = (fastify, { name } = {}) => {
   const projectName = name || 'project';
   const projectServices = () => fastify[projectName].services;
+  const periodic = (cron, query) => {
+    const schedule = scheduleFromCron(cron);
+    if (!schedule) {
+      return {};
+    }
+    return {
+      schedule,
+      query,
+      errorHandler: ({ task }) => pauseIfFailedTooMany(fastify, task)
+    };
+  };
 
   return {
     'parse-resume': target => {
@@ -63,6 +76,22 @@ module.exports = (fastify, { name } = {}) => {
       handler: ({ task, result }) => projectServices().readiness.onTaskSuccess({ task, result }),
       errorHandler: ({ task, error }) => projectServices().readiness.onTaskFailed({ task, error }),
       cancelHandler: ({ task }) => projectServices().readiness.onTaskCanceled({ task })
-    }
+    },
+    // 就绪度答卷：按租户周期回收；连续失败达上限后暂停该租户计划
+    'readiness-answer-sync': periodic(fastify.config.READINESS_ANSWER_SYNC_CRON, () => projectServices().readinessSend.listAnswerSyncTargets()),
+    // TA：按职位同步 AI 面试进度
+    'ta-interview-sync': periodic(fastify.config.TA_INTERVIEW_SYNC_CRON, () => projectServices().ta.listInterviewSyncTargets()),
+    // TA：每分钟扫描人工面试提醒；单条失败由业务侧重试，整次任务失败达上限后暂停
+    'ta-interview-remind': periodic(fastify.config.TA_INTERVIEW_REMIND_CRON, async () => [
+      {
+        targetType: 'system',
+        targetId: 'ta-interview-remind',
+        name: 'TA 面试提醒',
+        input: { name: 'TA 面试提醒' },
+        maxRetries: 0
+      }
+    ]),
+    // TA：按职位发送负责人日报
+    'ta-owner-digest': periodic(fastify.config.TA_OWNER_DIGEST_CRON, () => projectServices().ta.listOwnerDigestTargets())
   };
 };

@@ -1372,7 +1372,7 @@ module.exports = fp(async (fastify, options) => {
     return { id, filename: file.filename };
   };
 
-  const syncJobInvites = async job => {
+  const syncJobInvites = async (job, { throwOnError = false } = {}) => {
     try {
       const remote = await services.aiInterview.listInvites({ tenantId: job.tenantId, projectId: job.projectId, currentPage: 1, perPage: 100 });
       const rows = remote?.pageData || remote?.list || [];
@@ -1396,15 +1396,18 @@ module.exports = fp(async (fastify, options) => {
         }
       }
     } catch (e) {
+      if (throwOnError) {
+        throw e;
+      }
       fastify.log.warn(`TA sync invites ${job.id}: ${e.message}`);
     }
   };
 
-  const syncJobInterviews = async job => {
+  const syncJobInterviews = async (job, { throwOnError = false } = {}) => {
     if (!job.projectId) {
       return 0;
     }
-    await syncJobInvites(job);
+    await syncJobInvites(job, { throwOnError });
     let updated = 0;
     try {
       const interviews = await services.aiInterview.getInterviewList({ tenantId: job.tenantId, projectId: job.projectId, currentPage: 1, perPage: 100 });
@@ -1439,6 +1442,9 @@ module.exports = fp(async (fastify, options) => {
         await ranked[i].update({ aiRank: ranks[i] });
       }
     } catch (e) {
+      if (throwOnError) {
+        throw e;
+      }
       fastify.log.warn(`TA sync job ${job.id}: ${e.message}`);
     }
     return updated;
@@ -1451,6 +1457,29 @@ module.exports = fp(async (fastify, options) => {
       total += await syncJobInterviews(job);
     }
     return { jobs: jobs.length, updated: total };
+  };
+
+  const listInterviewSyncTargets = async () => {
+    const jobs = await models.taJob.findAll({
+      where: { status: 'active', projectId: { [Op.ne]: null } },
+      attributes: ['id', 'name', 'tenantId']
+    });
+    return jobs.map(job => ({
+      targetType: 'taJob',
+      targetId: String(job.id),
+      name: `同步面试进度 ${job.name || job.id}`,
+      input: { jobId: String(job.id), tenantId: String(job.tenantId), name: `同步面试进度 ${job.name || job.id}` },
+      maxRetries: 0
+    }));
+  };
+
+  const syncJobInterviewsTask = async ({ jobId }) => {
+    const job = await models.taJob.findByPk(String(jobId));
+    if (!job || job.status !== 'active' || !job.projectId) {
+      return { skipped: true, updated: 0 };
+    }
+    const updated = await syncJobInterviews(job, { throwOnError: true });
+    return { skipped: false, updated };
   };
 
   const listJobInterviews = async job => {
@@ -1816,39 +1845,71 @@ module.exports = fp(async (fastify, options) => {
     return { configured: !!(detail.apiUrl && detail.appId && detail.hasSecretKey), detail };
   };
 
+  const sendOwnerDigest = async (job, { throwOnError = false } = {}) => {
+    const ai = Object.assign({}, DEFAULT_AI, job.aiInterview || {});
+    if (!ai.ownerDigest || !job.ownerEmail) {
+      return { skipped: true, sent: 0 };
+    }
+    const since = new Date(Date.now() - 86400000);
+    const applications = await models.taApplication.findAll({ where: { tenantId: job.tenantId, jobId: job.id } });
+    const newCandidates = applications.filter(item => item.createdAt >= since).length;
+    const newReports = applications.filter(item => isInterviewDone(item.interviewStatus) && item.updatedAt >= since).length;
+    const language = ai.language === 'en-US' ? 'en-US' : 'zh-CN';
+    try {
+      await fastify.message.services.sendMessage({
+        name: job.ownerEmail,
+        type: 0,
+        code: `TADIGEST[${language}]`,
+        props: {
+          ownerName: job.ownerName || '',
+          jobName: job.name,
+          newCandidates,
+          newReports,
+          total: applications.length
+        },
+        options: { title: language === 'en-US' ? `Hiring digest: ${job.name}` : `招聘摘要：${job.name}` }
+      });
+      return { skipped: false, sent: 1 };
+    } catch (e) {
+      if (throwOnError) {
+        throw e;
+      }
+      fastify.log.warn(`TA digest ${job.id}: ${e.message}`);
+      return { skipped: false, sent: 0 };
+    }
+  };
+
   const sendOwnerDigests = async () => {
     const jobs = await models.taJob.findAll({ where: { status: 'active' } });
     let sent = 0;
-    const since = new Date(Date.now() - 86400000);
     for (const job of jobs) {
-      const ai = Object.assign({}, DEFAULT_AI, job.aiInterview || {});
-      if (!ai.ownerDigest || !job.ownerEmail) {
-        continue;
-      }
-      const applications = await models.taApplication.findAll({ where: { tenantId: job.tenantId, jobId: job.id } });
-      const newCandidates = applications.filter(item => item.createdAt >= since).length;
-      const newReports = applications.filter(item => isInterviewDone(item.interviewStatus) && item.updatedAt >= since).length;
-      const language = ai.language === 'en-US' ? 'en-US' : 'zh-CN';
-      try {
-        await fastify.message.services.sendMessage({
-          name: job.ownerEmail,
-          type: 0,
-          code: `TADIGEST[${language}]`,
-          props: {
-            ownerName: job.ownerName || '',
-            jobName: job.name,
-            newCandidates,
-            newReports,
-            total: applications.length
-          },
-          options: { title: language === 'en-US' ? `Hiring digest: ${job.name}` : `招聘摘要：${job.name}` }
-        });
-        sent += 1;
-      } catch (e) {
-        fastify.log.warn(`TA digest ${job.id}: ${e.message}`);
-      }
+      sent += (await sendOwnerDigest(job)).sent;
     }
     return { jobs: jobs.length, sent };
+  };
+
+  const listOwnerDigestTargets = async () => {
+    const jobs = await models.taJob.findAll({ where: { status: 'active' } });
+    return jobs
+      .filter(job => {
+        const ai = Object.assign({}, DEFAULT_AI, job.aiInterview || {});
+        return ai.ownerDigest && job.ownerEmail;
+      })
+      .map(job => ({
+        targetType: 'taJob',
+        targetId: String(job.id),
+        name: `招聘摘要 ${job.name || job.id}`,
+        input: { jobId: String(job.id), tenantId: String(job.tenantId), name: `招聘摘要 ${job.name || job.id}` },
+        maxRetries: 0
+      }));
+  };
+
+  const sendOwnerDigestTask = async ({ jobId }) => {
+    const job = await models.taJob.findByPk(String(jobId));
+    if (!job || job.status !== 'active') {
+      return { skipped: true, sent: 0 };
+    }
+    return sendOwnerDigest(job, { throwOnError: true });
   };
 
   Object.assign(fastify[options.name].services, {
@@ -1900,6 +1961,8 @@ module.exports = fp(async (fastify, options) => {
       publicParseResume,
       publicUpload,
       syncAllInterviews,
+      listInterviewSyncTargets,
+      syncJobInterviewsTask,
       jobInsights,
       moduleInsights,
       aiStatus,
@@ -1913,7 +1976,9 @@ module.exports = fp(async (fastify, options) => {
       listJobQuestions,
       settingGuide,
       humanInterviewTemplate,
-      sendOwnerDigests
+      sendOwnerDigests,
+      listOwnerDigestTargets,
+      sendOwnerDigestTask
     }
   });
 });

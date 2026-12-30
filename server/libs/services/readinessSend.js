@@ -1100,7 +1100,23 @@ module.exports = fp(async (fastify, options) => {
     return summary;
   };
 
-  /** 定时任务：对有待同步邀请的租户回收答卷（含已 answered 但视频未齐、需补采的）；AI 面试尚未对接时静默 */
+  /** 周期任务 query：有待同步邀请的租户（含已 answered 但视频未齐、需补采的） */
+  const listAnswerSyncTargets = async () => {
+    const rows = await models.readinessInvite.findAll({
+      where: { isCurrent: true, status: { [Op.in]: ['sent', 'failed', 'answered'] }, projectId: { [Op.ne]: null } },
+      attributes: ['tenantId'],
+      group: ['tenantId']
+    });
+    return rows.map(row => ({
+      targetType: 'tenant',
+      targetId: String(row.tenantId),
+      name: `就绪度答卷同步 ${row.tenantId}`,
+      input: { tenantId: String(row.tenantId), name: `就绪度答卷同步 ${row.tenantId}` },
+      maxRetries: 0
+    }));
+  };
+
+  /** 兼容旧入口：对有待同步邀请的租户回收答卷（含已 answered 但视频未齐、需补采的）；AI 面试尚未对接时静默 */
   const syncAllAnswers = async () => {
     const rows = await models.readinessInvite.findAll({
       where: { isCurrent: true, status: { [Op.in]: ['sent', 'failed', 'answered'] }, projectId: { [Op.ne]: null } },
@@ -1144,6 +1160,7 @@ module.exports = fp(async (fastify, options) => {
       resend,
       deleteInvites,
       syncAnswers,
+      listAnswerSyncTargets,
       syncAllAnswers,
       onVideoAsrSuccess,
       onVideoAsrFailed,
