@@ -1,3 +1,5 @@
+import style from './layoutMedia.module.scss';
+
 /**
  * SystemLayout 新版 logo / avatar 走 JSX 槽位，不再传 { id }。
  * OSS 文件 id 用远程 components-core:Image / Image.Avatar 解析。
@@ -37,5 +39,10 @@ export const layoutAvatar = (Image, avatar, { size = 40, gender } = {}) => {
   if (id) {
     props.id = id;
   }
-  return <Image.Avatar {...props} />;
+  // Image.Avatar 外层是直角方框，照片要靠这层收成圆。
+  return (
+    <span className={style.avatar} style={{ width: size, height: size }}>
+      <Image.Avatar {...props} />
+    </span>
+  );
 };

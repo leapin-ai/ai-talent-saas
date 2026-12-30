@@ -4,7 +4,7 @@ const ensureSlash = require('@kne/ensure-slash');
 const { QUESTIONNAIRE_KINDS, questionnaireOf, languageForKind } = require('../utils/readiness-stages');
 const { normalizeRecipients } = require('../utils/readiness-send');
 const { countSchemaFields } = require('../utils/readiness-publish');
-const { getMessageLocale } = require('../utils/messageLocale');
+const { formatProjectMessage, orgPrefix } = require('../utils/projectMessage');
 
 const CONFIRM_SHORTEN_TYPE = 'readinessConfirm';
 const CONFIRM_TTL_DAYS = 14;
@@ -222,11 +222,13 @@ module.exports = fp(async (fastify, options) => {
     const kinds = loaded.map(({ kind }) => kind);
     // 全部为经理卷 → 经理确认文案；其余（员工/复评/混合）→ 员工确认文案
     const confirmKind = kinds.length && kinds.every(item => item === 'manager') ? 'manager' : 'staff';
-    const subject = getMessageLocale(mailLanguage).readinessConfirmSubject({
-      companyName: context.companyName,
-      names,
-      isManager: confirmKind === 'manager'
-    });
+    const suffix =
+      names.length > 1
+        ? await formatProjectMessage(fastify, mailLanguage, 'readiness.confirm.suffixMany', { count: names.length }, options.name)
+        : names[0]
+          ? await formatProjectMessage(fastify, mailLanguage, 'readiness.confirm.suffixOne', { name: names[0] }, options.name)
+          : '';
+    const subject = await formatProjectMessage(fastify, mailLanguage, confirmKind === 'manager' ? 'readiness.confirm.manager' : 'readiness.confirm.employee', { orgPrefix: orgPrefix(context.companyName), suffix }, options.name);
 
     const items = names.map(name => ({ name }));
     const sent = [];

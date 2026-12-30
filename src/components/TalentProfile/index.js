@@ -83,6 +83,8 @@ const TalentProfile = createWithRemoteLoader({
       const showProfileData = !hideProfileData && (!profileDataRequest || allowProfileData);
       // 顺序：就绪度 → 档案（含成长计划、岗位匹配）；默认落在第一个有权限（可见）的 Tab
       const defaultProfileTab = showReadinessTab ? 'readiness' : 'profile';
+      const [activeProfileTab, setActiveProfileTab] = useState(defaultProfileTab);
+      const profileTab = showReadinessTab ? activeProfileTab : 'profile';
       const positionHref = positionId => {
         const prefix = String(positionPath || 'position').replace(/^\/+|\/+$/g, '');
         return `${baseUrl}/${prefix}/${positionId}`;
@@ -466,10 +468,11 @@ const TalentProfile = createWithRemoteLoader({
             </CardGate>
             <Tabs
               className={style['profile-tabs']}
-              defaultActiveKey={defaultProfileTab}
+              activeKey={profileTab}
+              onChange={setActiveProfileTab}
               renderTabBar={showReadinessTab ? undefined : () => null}
               tabBarExtraContent={
-                showReadinessTab ? (
+                showReadinessTab && profileTab === 'readiness' ? (
                   <Flex align="center">
                     <FeedbackButton employeeId={employeeId} positionId={positionId} />
                     <ReportGuideLink type="employee" />

@@ -14,7 +14,15 @@ const zhCN = {
   'app.collectInviteInvalidDesc': '链接可能已过期或不正确，请联系邀请人重新获取',
   'app.menuAccount': '账号',
   'app.menuSwitchTenant': '切换租户',
-  'app.menuLogout': '退出登录'
+  'app.menuLogout': '退出登录',
+  'app.menuProfile': '个人资料',
+  'app.profileEdit': '编辑个人资料',
+  'app.profileAvatar': '头像',
+  'app.profileName': '姓名',
+  'app.profileEmail': '邮箱',
+  'app.profilePhone': '手机号',
+  'app.profileDescription': '描述',
+  'app.profileSaveSuccess': '保存成功'
 };
 
 export default zhCN;

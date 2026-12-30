@@ -161,6 +161,28 @@ export const UserMenuIcon = props => (
   </NavIcon>
 );
 
+export const PermissionMenuIcon = props => (
+  <NavIcon {...props}>
+    <path d="M10 2.8 16.2 5.4v4.3c0 3.6-2.5 6.2-6.2 7.5-3.7-1.3-6.2-3.9-6.2-7.5V5.4L10 2.8Z" {...strokeProps} />
+    <path d="M7.4 10.1 9.1 11.8 12.8 8" {...strokeProps} />
+  </NavIcon>
+);
+
+export const MailSettingMenuIcon = props => (
+  <NavIcon {...props}>
+    <rect x="3.2" y="5" width="13.6" height="10.2" rx="1.4" {...strokeProps} />
+    <path d="M3.8 6.2 10 10.6l6.2-4.4" {...strokeProps} />
+  </NavIcon>
+);
+
+export const MfaSettingMenuIcon = props => (
+  <NavIcon {...props}>
+    <rect x="4.4" y="8.6" width="11.2" height="8" rx="1.4" {...strokeProps} />
+    <path d="M7.2 8.6V6.8a2.8 2.8 0 0 1 5.6 0v1.8" {...strokeProps} />
+    <circle cx="10" cy="12.6" r="1" {...strokeProps} />
+  </NavIcon>
+);
+
 export const AppCenterMenuIcon = props => (
   <NavIcon {...props}>
     <rect x="3.4" y="3.4" width="5.4" height="5.4" rx="1.2" {...strokeProps} />

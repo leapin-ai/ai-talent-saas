@@ -2,6 +2,7 @@ const fp = require('fastify-plugin');
 const { Op } = require('sequelize');
 const { validateTemplateHtml } = require('@kne/message-template');
 const { requestAzureChatJson } = require('../utils/llm-runner');
+const { formatProjectMessage } = require('../utils/projectMessage');
 const {
   STAGES,
   DEFAULT_PIPELINE,
@@ -1097,7 +1098,6 @@ module.exports = fp(async (fastify, options) => {
   };
 
   const humanInterviewMailProps = async ({ tenantId, language, candidateName, jobName, scheduledAt, location }) => {
-    const english = language === 'en-US';
     let tenant = null;
     try {
       tenant = await fastify.tenant.services.tenant.detail({ id: tenantId });
@@ -1111,8 +1111,8 @@ module.exports = fp(async (fastify, options) => {
       logoUrl: logoUrlOf(plain?.logo || plain?.company?.logo),
       candidateName: candidateName || '',
       jobName: jobName || '',
-      scheduledAt: scheduledAt || (english ? 'To be confirmed' : '待定'),
-      location: location || (english ? 'To be confirmed' : '待定')
+      scheduledAt: scheduledAt || (await formatProjectMessage(fastify, language, 'ta.toBeConfirmed', {}, options.name)),
+      location: location || (await formatProjectMessage(fastify, language, 'ta.toBeConfirmed', {}, options.name))
     };
   };
 
@@ -1173,7 +1173,7 @@ module.exports = fp(async (fastify, options) => {
       httpError('邮件模板不可用');
     }
     const where = { code, type: 0, level: 1, tenantId: String(tenantId) };
-    const name = language === 'en-US' ? 'Interview invitation' : '人工面试邀请';
+    const name = await formatProjectMessage(fastify, language, 'ta.interviewInviteName', {}, options.name);
     const row = await model.findOne({ where });
     if (row) {
       await row.update({ subject, content: html, status: 0, name });
@@ -1867,7 +1867,7 @@ module.exports = fp(async (fastify, options) => {
           newReports,
           total: applications.length
         },
-        options: { title: language === 'en-US' ? `Hiring digest: ${job.name}` : `招聘摘要：${job.name}` }
+        options: { title: await formatProjectMessage(fastify, language, 'ta.digestTitle', { jobName: job.name }, options.name) }
       });
       return { skipped: false, sent: 1 };
     } catch (e) {

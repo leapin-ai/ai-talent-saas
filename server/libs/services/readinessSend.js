@@ -7,7 +7,7 @@ const { createAdapter, NOT_READY_MESSAGE } = require('../utils/readiness-intervi
 const { getApiBase } = require('../utils/aiInterviewOpenApi');
 const { normalizeRecipients, groupItemsByEmail, isValidEmail } = require('../utils/readiness-send');
 const { deadlineEndTime, DISPLAY_TZ } = require('../utils/readiness-publish');
-const { getMessageLocale } = require('../utils/messageLocale');
+const { formatProjectMessage, orgPrefix } = require('../utils/projectMessage');
 
 dayjs.extend(utc);
 dayjs.extend(timezone);
@@ -62,16 +62,20 @@ module.exports = fp(async (fastify, options) => {
     return expires;
   };
 
-  const subjectOf = ({ companyName, count, language, kind, names }) => {
-    const locale = getMessageLocale(language);
+  const subjectOf = async ({ companyName, count, language, kind, names }) => {
+    const prefix = orgPrefix(companyName);
     if (kind === 'reassess') {
-      return locale.readinessReassessSubject({ companyName, names });
+      const list = (Array.isArray(names) ? names : []).map(name => String(name || '').trim()).filter(Boolean);
+      if (list.length === 1) {
+        return formatProjectMessage(fastify, language, 'readiness.reassess.one', { orgPrefix: prefix, name: list[0] }, options.name);
+      }
+      if (list.length > 1) {
+        return formatProjectMessage(fastify, language, 'readiness.reassess.many', { orgPrefix: prefix, count: list.length }, options.name);
+      }
+      return formatProjectMessage(fastify, language, 'readiness.reassess.none', { orgPrefix: prefix }, options.name);
     }
-    return locale.readinessQuestionnaireSubject({
-      companyName,
-      count,
-      isManager: kind === 'manager'
-    });
+    const countSuffix = count > 1 ? await formatProjectMessage(fastify, language, 'readiness.questionnaire.countSuffix', { count }, options.name) : '';
+    return formatProjectMessage(fastify, language, kind === 'manager' ? 'readiness.questionnaire.manager' : 'readiness.questionnaire.employee', { orgPrefix: prefix, countSuffix }, options.name);
   };
 
   const questionnaireMailCode = ({ language, kind }) => (kind === 'reassess' ? `READINESSREASSESS[${language}]` : `READINESSQUESTIONNAIRE[${language}]`);
@@ -370,7 +374,7 @@ module.exports = fp(async (fastify, options) => {
         await services.shareReport.sendMail({
           email: group.email,
           code: questionnaireMailCode({ language, kind: mailKind }),
-          subject: subjectOf({
+          subject: await subjectOf({
             companyName: context.companyName,
             count: group.items.length,
             language,
@@ -556,7 +560,7 @@ module.exports = fp(async (fastify, options) => {
       kind,
       runIds: [...runEntries.keys()],
       recipients: [...new Set(entries.map(entry => entry.email))],
-      subject: subjectOf({
+      subject: await subjectOf({
         companyName: '',
         count: runEntries.size,
         language: mailLanguage,

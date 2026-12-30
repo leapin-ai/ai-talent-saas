@@ -5,6 +5,7 @@ const timezone = require('dayjs/plugin/timezone');
 const get = require('lodash/get');
 const ensureSlash = require('@kne/ensure-slash');
 const { mergeVideoTranscriptsIntoInterview } = require('../utils/merge-video-transcripts');
+const { normalizeMessageLanguage, formatProjectMessage, formatProjectMessageSync } = require('../utils/projectMessage');
 
 dayjs.extend(utc);
 dayjs.extend(timezone);
@@ -16,16 +17,13 @@ const COLLECT_INVITE_LINK_TTL_DAYS = 90;
 const DEADLINE_DISPLAY_TZ = 'Asia/Shanghai';
 const INVITE_STATUSES = ['invited', 'opened', 'filling', 'interviewing', 'done', 'ended', 'canceled'];
 
-/** 系统语言：仅 zh-CN 用中文模版，其余（含 en-US、未知）默认英文 */
-const normalizeMessageLanguage = language => (language === 'zh-CN' ? 'zh-CN' : 'en-US');
-
 /** 邮件/短信展示用截止时间：库内为「次日 0 点」，对外展示所选日 23:59（UTC+8）并标注时区 */
 const formatDeadlineText = (deadline, language) => {
   if (!deadline) {
     return '';
   }
   const text = dayjs(deadline).tz(DEADLINE_DISPLAY_TZ).subtract(1, 'millisecond').format('YYYY-MM-DD HH:mm');
-  return language === 'zh-CN' ? `${text}（UTC+8）` : `${text} (UTC+8)`;
+  return formatProjectMessageSync(language, 'deadlineWithTz', { text });
 };
 
 /**
@@ -203,16 +201,9 @@ module.exports = fp(async (fastify, options) => {
     const language = normalizeMessageLanguage(languageInput);
     const deadlineText = formatDeadlineText(row.deadline, language);
     const contactEmail = pickContact(tenant?.company?.email) || pickContact(tenant?.email) || pickContact(tenant?.company?.contactEmail) || '';
-    const teamName = companyName || tenantName || (language === 'en-US' ? 'Project Team' : '项目组');
+    const teamName = companyName || tenantName || (await formatProjectMessage(fastify, language, 'collectInvite.teamFallback', {}, options.name));
     const orgLabel = companyName || tenantName;
-    const subject =
-      language === 'en-US'
-        ? isManager
-          ? `${orgLabel} Workforce Readiness | Manager Role Interview`
-          : `${orgLabel} Workforce Readiness | Employee Role Interview`
-        : isManager
-          ? `${orgLabel} 人才队伍就绪度 | 经理岗位访谈`
-          : `${orgLabel} 人才队伍就绪度 | 员工岗位访谈`;
+    const subject = await formatProjectMessage(fastify, language, isManager ? 'collectInvite.subject.manager' : 'collectInvite.subject.employee', { orgPrefix: `${orgLabel} ` }, options.name);
     const messageCode = `${MESSAGE_CODE}[${language}]`;
     const props = {
       name: row.name,
@@ -226,7 +217,7 @@ module.exports = fp(async (fastify, options) => {
       inviteUrl,
       inviteType: inviteTypeLabel,
       isManager,
-      inviteTypeLabel: language === 'en-US' ? (isManager ? 'Line Manager' : 'Employee') : isManager ? '直线经理' : '员工',
+      inviteTypeLabel: await formatProjectMessage(fastify, language, isManager ? 'collectInvite.type.manager' : 'collectInvite.type.employee', {}, options.name),
       deadlineText,
       contactEmail,
       themeColor,
