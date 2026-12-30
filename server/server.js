@@ -58,6 +58,7 @@ const createServer = () => {
         TA_INTERVIEW_SYNC_CRON: { type: 'string', default: '*/10 * * * *' },
         TA_OWNER_DIGEST_CRON: { type: 'string', default: '0 8 * * *' },
         TA_INTERVIEW_REMIND_CRON: { type: 'string', default: '* * * * *' },
+        PERIODIC_TASK_MAX_FAILURES: { type: 'number', default: 5 },
 
         ORIGIN: { type: 'string', default: '' },
         HTML_TO_PDF_API: { type: 'string', default: 'https://webpage-print.leapin-ai.com/api/v1/parseHtmlToPdf' },
@@ -411,6 +412,23 @@ const createServer = () => {
         });
       }
 
+      // 周期任务多实例抢锁依赖 KVCache.acquire；须早于 fastify-task。sqlite 时由 task 使用进程内缓存
+      if (!fastify.hasDecorator('KVCache') && fastify.config.DB_DIALECT === 'postgres') {
+        await fastify.register(require('@kne/fastify-kv-cache'), {
+          mode: 'pg',
+          namespace: 'ai-talent-saas',
+          syncDB: true,
+          dbTableNamePrefix: tablePrefix || 't_',
+          pg: {
+            host: fastify.config.DB_HOST,
+            port: fastify.config.DB_PORT,
+            user: fastify.config.DB_USERNAME,
+            password: fastify.config.DB_PASSWORD,
+            database: fastify.config.DB_DATABASE
+          }
+        });
+      }
+
       fastify.register(require('@kne/fastify-task'), {
         prefix: `${options.prefix}/task`,
         getAuthenticate: getAdminAuthenticate,
@@ -529,20 +547,22 @@ const createServer = () => {
         const oidcOrigin = new URL(fastify.config.ORIGIN).origin;
         const createAppOidc = require('@kne/fastify-app-manager/oidc');
         const createKneHostOptions = require('@kne/fastify-app-manager/host');
-        // host 默认钩子用 KVCache 缓存租户上下文（按 request.id）
-        fastify.register(require('@kne/fastify-kv-cache'), {
-          mode: 'pg',
-          namespace: 'app-manager',
-          syncDB: true,
-          dbTableNamePrefix: tablePrefix || 't_',
-          pg: {
-            host: fastify.config.DB_HOST,
-            port: fastify.config.DB_PORT,
-            user: fastify.config.DB_USERNAME,
-            password: fastify.config.DB_PASSWORD,
-            database: fastify.config.DB_DATABASE
-          }
-        });
+        // host 默认钩子用 KVCache 缓存租户上下文（按 request.id）；postgres 已在 task 前注册则复用
+        if (!fastify.hasDecorator('KVCache')) {
+          fastify.register(require('@kne/fastify-kv-cache'), {
+            mode: 'pg',
+            namespace: 'app-manager',
+            syncDB: true,
+            dbTableNamePrefix: tablePrefix || 't_',
+            pg: {
+              host: fastify.config.DB_HOST,
+              port: fastify.config.DB_PORT,
+              user: fastify.config.DB_USERNAME,
+              password: fastify.config.DB_PASSWORD,
+              database: fastify.config.DB_DATABASE
+            }
+          });
+        }
         const appOidc = createAppOidc(fastify, {
           origin: oidcOrigin,
           issuer: `${oidcOrigin}/oidc`,
@@ -700,70 +720,6 @@ const createServer = () => {
           }
         });
       });
-    })
-  );
-
-  // Readiness 问卷答卷周期同步（AI 面试未就绪时仅记 debug 日志）
-  fastify.register(
-    require('fastify-plugin')(async fastify => {
-      if (!fastify.config.READINESS_ANSWER_SYNC_CRON) {
-        return;
-      }
-      fastify.cron.createJob({
-        cronTime: fastify.config.READINESS_ANSWER_SYNC_CRON,
-        onTick: async () => {
-          try {
-            await fastify[options.name].services.readinessSend.syncAllAnswers();
-          } catch (e) {
-            fastify.log.warn(`readiness answer sync failed: ${e.message}`);
-          }
-        },
-        start: true
-      });
-    })
-  );
-
-  fastify.register(
-    require('fastify-plugin')(async fastify => {
-      if (fastify.config.TA_INTERVIEW_SYNC_CRON) {
-        fastify.cron.createJob({
-          cronTime: fastify.config.TA_INTERVIEW_SYNC_CRON,
-          onTick: async () => {
-            try {
-              await fastify[options.name].services.ta.syncAllInterviews();
-            } catch (e) {
-              fastify.log.warn(`TA interview sync failed: ${e.message}`);
-            }
-          },
-          start: true
-        });
-      }
-      if (fastify.config.TA_INTERVIEW_REMIND_CRON) {
-        fastify.cron.createJob({
-          cronTime: fastify.config.TA_INTERVIEW_REMIND_CRON,
-          onTick: async () => {
-            try {
-              await fastify[options.name].services.taInterview.sendReminders();
-            } catch (e) {
-              fastify.log.warn(`TA interview reminder failed: ${e.message}`);
-            }
-          },
-          start: true
-        });
-      }
-      if (fastify.config.TA_OWNER_DIGEST_CRON) {
-        fastify.cron.createJob({
-          cronTime: fastify.config.TA_OWNER_DIGEST_CRON,
-          onTick: async () => {
-            try {
-              await fastify[options.name].services.ta.sendOwnerDigests();
-            } catch (e) {
-              fastify.log.warn(`TA owner digest failed: ${e.message}`);
-            }
-          },
-          start: true
-        });
-      }
     })
   );
 

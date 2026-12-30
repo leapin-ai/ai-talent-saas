@@ -1,5 +1,6 @@
 const fp = require('fastify-plugin');
 const { getApiBase, openApiRequest } = require('../utils/aiInterviewOpenApi');
+const { resumeTenantInterviewSchedules } = require('../utils/periodic-task');
 
 const SECRET_KEY = 'TALENT_REVIEW_SECRET_KEY';
 
@@ -76,6 +77,11 @@ module.exports = fp(async (fastify, options) => {
     writeSecret(settingRow, nextSecret);
     writeOptions(settingRow, value);
     await settingRow.save();
+    try {
+      await resumeTenantInterviewSchedules(fastify, tenantId);
+    } catch (e) {
+      fastify.log.warn(`resume interview schedules tenant=${tenantId}: ${e.message}`);
+    }
     return toPublic(value);
   };
 
