@@ -1,20 +1,23 @@
 const AdmZip = require('adm-zip');
 const { validateTemplateHtml } = require('@kne/message-template');
+const { formatProjectMessageSync, normalizeMessageLanguage } = require('./projectMessage');
 
 /** 发送时按候选人填写的内容，模版用到哪些就必须填哪些 */
 const OFFER_FIELDS = {
-  issueDate: { 'zh-CN': '签发日期', 'en-US': 'Issue date', date: true },
-  department: { 'zh-CN': '部门', 'en-US': 'Department' },
-  workLocation: { 'zh-CN': '工作地点', 'en-US': 'Work location' },
-  startDate: { 'zh-CN': '入职日期', 'en-US': 'Start date', date: true },
-  contractTerm: { 'zh-CN': '合同期限', 'en-US': 'Contract term' },
-  probation: { 'zh-CN': '试用期', 'en-US': 'Probation period' },
-  salary: { 'zh-CN': '转正薪酬', 'en-US': 'Salary' },
-  probationSalary: { 'zh-CN': '试用期薪酬', 'en-US': 'Probation salary' },
-  replyDeadline: { 'zh-CN': '确认截止日期', 'en-US': 'Reply deadline', date: true },
-  contactName: { 'zh-CN': '联系人', 'en-US': 'Contact' },
-  contactInfo: { 'zh-CN': '联系方式', 'en-US': 'Contact details' }
+  issueDate: { date: true },
+  department: {},
+  workLocation: {},
+  startDate: { date: true },
+  contractTerm: {},
+  probation: {},
+  salary: {},
+  probationSalary: {},
+  replyDeadline: { date: true },
+  contactName: {},
+  contactInfo: {}
 };
+
+const offerFieldLabel = (name, language) => formatProjectMessageSync(language, `offer.field.${name}`);
 
 /** Offer 模版可用的变量：前五个自动填入，其余发送时填写 */
 const OFFER_VARIABLES = ['candidateName', 'jobName', 'companyName', 'logoUrl', 'themeColor', ...Object.keys(OFFER_FIELDS)];
@@ -42,9 +45,10 @@ const offerValuesOf = ({ fields, values, language }) => {
   fields.forEach(name => {
     const field = OFFER_FIELDS[name];
     const value = String(values?.[name] ?? '').trim();
+    const label = offerFieldLabel(name, normalizeMessageLanguage(language));
     if (!value || (field.date && !/^\d{4}-\d{2}-\d{2}/.test(value))) {
-      missing.push(field[language]);
-      props[name] = `【${field[language]}】`;
+      missing.push(label);
+      props[name] = `【${label}】`;
       return;
     }
     props[name] = field.date ? dateText(value, language) : value;

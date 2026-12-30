@@ -5,6 +5,7 @@
  * @param {string} options.name 业务 namespace，默认与宿主一致
  */
 const { scheduleFromCron, pauseIfFailedTooMany } = require('../utils/periodic-task');
+const { listOrgSyncTargets } = require('../utils/org-sync-schedule');
 
 module.exports = (fastify, { name } = {}) => {
   const projectName = name || 'project';
@@ -25,9 +26,26 @@ module.exports = (fastify, { name } = {}) => {
     'parse-resume': target => {
       return projectServices().resume.parseTaskRecord(target);
     },
-    'sync-org': ({ task, result }) => {
-      return fastify.tenant.services.org.syncOrg(result);
-    },
+    // 组织同步：手动立即执行；开启周期后按租户 syncInterval 预建任务
+    'sync-org': Object.assign(
+      {
+        handler: ({ result }) => {
+          return fastify.tenant.services.org.syncOrg(result);
+        },
+        errorHandler: async ({ task }) => {
+          try {
+            await fastify.tenant.services.orgSync.markFailed({
+              tenantId: task.targetId,
+              syncSource: task.input && task.input.syncSource
+            });
+          } catch (e) {
+            fastify.log.error(`sync-org markFailed tenant=${task.targetId}: ${e.message}`);
+          }
+          return pauseIfFailedTooMany(fastify, task);
+        }
+      },
+      periodic(fastify.config.SYNC_ORG_SYNC_CRON, () => listOrgSyncTargets(fastify))
+    ),
     'sync-org-send-message': ({ task, result }) => {
       return result;
     },

@@ -55,7 +55,7 @@ export const globalInit = async () => {
     //url: 'http://localhost:3001',
     //tpl: '{{url}}',
     remote: 'components-core',
-    defaultVersion: '0.7.17'
+    defaultVersion: '0.7.20'
   };
   remoteLoaderPreset({
     fallback: null,
@@ -71,21 +71,21 @@ export const globalInit = async () => {
       'components-file-manager': {
         ...registry,
         remote: 'components-file-manager',
-        defaultVersion: '0.1.16'
+        defaultVersion: '0.1.21'
       },
       'components-admin': {
         ...registry,
         //url: 'http://localhost:3016',
         //tpl: '{{url}}',
         remote: 'components-admin',
-        defaultVersion: '1.1.194'
+        defaultVersion: '1.1.195'
       },
       'components-thirdparty': {
         ...registry,
         //url: 'http://localhost:3015',
         //tpl: '{{url}}',
         remote: 'components-thirdparty',
-        defaultVersion: '0.1.80'
+        defaultVersion: '0.1.83'
       },
       'components-app-manager': {
         ...registry,

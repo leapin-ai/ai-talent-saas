@@ -5,6 +5,7 @@ const timezone = require('dayjs/plugin/timezone');
 const get = require('lodash/get');
 const ensureSlash = require('@kne/ensure-slash');
 const DEFAULT_THEME_COLOR = '#4183F0';
+const { normalizeMessageLanguage, formatProjectMessage, formatProjectMessageSync, orgPrefix } = require('../utils/projectMessage');
 
 const normalizeHex = value => {
   const hex = String(value || '')
@@ -41,9 +42,6 @@ const MAX_TARGETS = 50;
 const MAX_EMAILS = 50;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-/** 系统语言：仅 zh-CN 用中文模版，其余（含 en-US、未知）默认英文 */
-const normalizeMessageLanguage = language => (language === 'zh-CN' ? 'zh-CN' : 'en-US');
-
 const normalizeIds = ids => [...new Set((Array.isArray(ids) ? ids : []).map(id => (id == null ? '' : String(id).trim())).filter(Boolean))];
 
 const normalizeEmails = emails => {
@@ -76,7 +74,7 @@ const resolveExpires = deadline => {
 
 const formatExpiresText = (expires, language) => {
   const text = dayjs(expires).tz(DISPLAY_TZ).subtract(1, 'millisecond').format('YYYY-MM-DD HH:mm');
-  return language === 'zh-CN' ? `${text}（UTC+8）` : `${text} (UTC+8)`;
+  return formatProjectMessageSync(language, 'deadlineWithTz', { text });
 };
 
 const resolvePositionId = value => {
@@ -302,7 +300,7 @@ module.exports = fp(async (fastify, options) => {
     const tenant = await getTenant(tenantId);
     const context = buildMailContext(tenant, language, expires);
     const orgLabel = context.companyName;
-    const subject = language === 'zh-CN' ? `${orgLabel ? `${orgLabel} ` : ''}岗位洞察报告分享（${items.length} 个岗位）` : `${orgLabel ? `${orgLabel} ` : ''}Role Insights Report (${items.length} role${items.length > 1 ? 's' : ''})`;
+    const subject = await formatProjectMessage(fastify, language, 'share.positionSubject', { orgPrefix: orgPrefix(orgLabel), count: items.length, roleWord: items.length > 1 ? 'roles' : 'role' }, options.name);
     const result = await sendToEmails({
       emails,
       messageCode: `SHAREPOSITIONREPORT[${language}]`,
@@ -342,10 +340,10 @@ module.exports = fp(async (fastify, options) => {
       const failed = [];
       for (const item of items) {
         if (!EMAIL_PATTERN.test(item.email)) {
-          failed.push({ id: item.id, name: item.name, reason: language === 'zh-CN' ? '员工未填写有效邮箱' : 'No valid email' });
+          failed.push({ id: item.id, name: item.name, reason: await formatProjectMessage(fastify, language, 'share.noValidEmail', {}, options.name) });
           continue;
         }
-        const subject = language === 'zh-CN' ? `${orgLabel ? `${orgLabel} ` : ''}您的岗位就绪度报告` : `${orgLabel ? `${orgLabel} ` : ''}Your Role Readiness Report`;
+        const subject = await formatProjectMessage(fastify, language, 'share.selfSubject', { orgPrefix: orgPrefix(orgLabel) }, options.name);
         try {
           await sendMail({ email: item.email, code: messageCode, subject, props: Object.assign({}, context, { items: [item], isSelf: true, recipientName: item.name }) });
           success.push(item.email);
@@ -356,7 +354,7 @@ module.exports = fp(async (fastify, options) => {
       return { success, failed, itemFailed, links };
     }
 
-    const subject = language === 'zh-CN' ? `${orgLabel ? `${orgLabel} ` : ''}人才就绪度报告分享（${items.length} 人）` : `${orgLabel ? `${orgLabel} ` : ''}Talent Readiness Report (${items.length} ${items.length > 1 ? 'people' : 'person'})`;
+    const subject = await formatProjectMessage(fastify, language, 'share.talentSubject', { orgPrefix: orgPrefix(orgLabel), count: items.length, personWord: items.length > 1 ? 'people' : 'person' }, options.name);
     const result = await sendToEmails({
       emails,
       messageCode,

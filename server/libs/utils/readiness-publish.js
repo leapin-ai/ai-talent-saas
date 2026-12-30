@@ -6,6 +6,7 @@
 const dayjs = require('dayjs');
 const utc = require('dayjs/plugin/utc');
 const timezone = require('dayjs/plugin/timezone');
+const { formatProjectMessageSync } = require('./projectMessage');
 
 dayjs.extend(utc);
 dayjs.extend(timezone);
@@ -91,25 +92,22 @@ const parseOptions = value =>
  * 上游问卷的 module 是内部分组码（如 "Trigger · Impact"），受访人和确认人都看不懂，展示时换成通俗标题与一句话说明。
  * 未收录的 module 原样展示。
  */
-const MODULE_INFO = {
-  'confirm · task': {
-    'zh-CN': { title: '岗位职责确认', description: '确认这项工作是否属于该岗位的职责，以及它有多重要' },
-    'en-US': { title: 'Role duties', description: 'Confirm whether this work belongs to the role and how important it is' }
-  },
-  'trigger · impact': {
-    'zh-CN': { title: '工作量变化', description: '与以前相比，这项工作对团队来说是变重了还是变轻了' },
-    'en-US': { title: 'Workload change', description: 'Compared with before, is this work heavier or lighter for the team' }
-  },
-  'trigger · change': {
-    'zh-CN': { title: '做法变化（含 AI 影响）', description: '这项工作的完成方式与以前相比有没有变化，例如是否已由 AI 协助' },
-    'en-US': { title: 'Change in approach (incl. AI)', description: 'Has the way this work is done changed, for example with AI assistance' }
-  }
+const MODULE_KEYS = {
+  'confirm · task': 'confirmTask',
+  'trigger · impact': 'triggerImpact',
+  'trigger · change': 'triggerChange'
 };
 
 const moduleInfo = (module, language) => {
   const raw = text(module);
-  const info = MODULE_INFO[raw.toLowerCase().replace(/\s+/g, ' ')]?.[language === 'en-US' ? 'en-US' : 'zh-CN'];
-  return { title: info?.title || raw, description: info?.description || '' };
+  const key = MODULE_KEYS[raw.toLowerCase().replace(/\s+/g, ' ')];
+  if (!key) {
+    return { title: raw, description: '' };
+  }
+  return {
+    title: formatProjectMessageSync(language, `readiness.module.${key}.title`),
+    description: formatProjectMessageSync(language, `readiness.module.${key}.description`)
+  };
 };
 
 // show_if.op：in / eq（与 in 同判）= 依赖题答案字母落在 values 里才显示；not_in = 不在 values 里才显示
@@ -121,12 +119,10 @@ const showIfHint = (showIf, language) => {
   if (!showIf || !showIf.no) {
     return '';
   }
-  const en = language === 'en-US';
-  const values = asArray(showIf.values).join(en ? ', ' : '、');
-  if (NEGATIVE_OPS.includes(showIfOp(showIf))) {
-    return en ? `Answer only if ${showIf.no} is not ${values}` : `仅当第 ${showIf.no} 题未选择 ${values} 时作答`;
-  }
-  return en ? `Answer only if ${showIf.no} is ${values}` : `仅当第 ${showIf.no} 题选择 ${values} 时作答`;
+  const locale = language === 'en-US' ? 'en-US' : 'zh-CN';
+  const values = asArray(showIf.values).join(locale === 'en-US' ? ', ' : '、');
+  const id = NEGATIVE_OPS.includes(showIfOp(showIf)) ? 'readiness.showIf.notIn' : 'readiness.showIf.in';
+  return formatProjectMessageSync(locale, id, { no: showIf.no, values });
 };
 
 /**
@@ -237,7 +233,7 @@ const buildInterviewQuestions = ({ interview, language }) =>
       const follow = asArray(item.options)
         .map(option => text(option?.label))
         .filter(Boolean);
-      const determinant = [text(item.design), follow.length ? `${language === 'en-US' ? 'Follow-up directions' : '追问方向'}：\n${follow.join('\n')}` : ''].filter(Boolean).join('\n\n');
+      const determinant = [text(item.design), follow.length ? `${formatProjectMessageSync(language, 'readiness.followUp')}：\n${follow.join('\n')}` : ''].filter(Boolean).join('\n\n');
       const preparationTime = toSeconds(item.prepare_seconds ?? item.prepareSeconds ?? item.preparationTime, DEFAULT_PREPARE_SECONDS);
       const answerMaxTime = toSeconds(item.answer_seconds ?? item.answerSeconds ?? item.answerMaxTime, DEFAULT_ANSWER_SECONDS);
       return {

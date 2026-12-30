@@ -644,6 +644,24 @@ const TenantAdmin = createWithRemoteLoader({
             title: 'Setting/Permission',
             element: <Setting.Permission baseUrl={`${baseUrl}/setting`}>{({ title, children }) => <Page title={title}>{children}</Page>}</Setting.Permission>
           },
+          {
+            path: 'setting/mail',
+            title: 'Setting/Mail',
+            element: (
+              <Setting.Mail baseUrl={`${baseUrl}/setting`} renderFooter={actions => <Page.Footer>{actions}</Page.Footer>}>
+                {({ title, children }) => <Page title={title}>{children}</Page>}
+              </Setting.Mail>
+            )
+          },
+          {
+            path: 'setting/mfa',
+            title: 'Setting/Mfa',
+            element: (
+              <Setting.Mfa baseUrl={`${baseUrl}/setting`} renderFooter={actions => <Page.Footer>{actions}</Page.Footer>}>
+                {({ title, children }) => <Page title={title}>{children}</Page>}
+              </Setting.Mfa>
+            )
+          },
 
           // 旧路径兼容（放最后，避免盖住新路由）
           ...legacyRedirects(baseUrl)

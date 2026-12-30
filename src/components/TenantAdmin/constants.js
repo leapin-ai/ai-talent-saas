@@ -63,7 +63,10 @@ export const TENANT_ADMIN_PERMISSIONS = {
   talentReviewInvite: ['tenant-admin:management:talent-review:invite'],
   companySetting: ['setting:company-setting', 'setting:company-setting:view'],
   orgSetting: ['setting:org', 'setting:org:view'],
-  userManagement: ['setting:user-manager', 'setting:user-manager:view']
+  userManagement: ['setting:user-manager', 'setting:user-manager:view'],
+  permissionSetting: ['setting:permission', 'setting:permission:role', 'setting:permission:shared-group'],
+  mailSetting: ['setting:mail-setting', 'setting:mail-setting:view', 'setting:mail-setting:smtp:view', 'setting:mail-setting:template:view'],
+  mfaSetting: ['setting:mfa-setting', 'setting:mfa-setting:view']
 };
 
 /** 战略或市场任一即可（详情 / 表单共用页） */

@@ -5,6 +5,8 @@ const timezone = require('dayjs/plugin/timezone');
 dayjs.extend(utc);
 dayjs.extend(timezone);
 
+const { formatProjectMessageSync } = require('./projectMessage');
+
 const DISPLAY_TZ = 'Asia/Shanghai';
 const REMIND_BEFORE_MS = 60 * 60 * 1000;
 const MAX_REMINDER_ATTEMPTS = 3;
@@ -84,12 +86,15 @@ const interviewTimeText = startAt => dayjs(startAt).tz(DISPLAY_TZ).format('YYYY-
 
 const interviewRangeText = ({ startAt, endAt }) => (endAt ? `${interviewTimeText(startAt)}-${dayjs(endAt).tz(DISPLAY_TZ).format('HH:mm')}` : interviewTimeText(startAt));
 
-const interviewMailVars = ({ startAt, endAt, type, location }, english) => ({
-  scheduledAt: `${interviewRangeText({ startAt, endAt })} (GMT+8)`,
-  interviewType: type === 'remote' ? (english ? 'Remote' : '远程面试') : english ? 'On-site' : '现场面试',
-  location,
-  meetingUrl: type === 'remote' ? location : ''
-});
+const interviewMailVars = ({ startAt, endAt, type, location }, english) => {
+  const language = english ? 'en-US' : 'zh-CN';
+  return {
+    scheduledAt: `${interviewRangeText({ startAt, endAt })} (GMT+8)`,
+    interviewType: formatProjectMessageSync(language, type === 'remote' ? 'ta.interviewType.remote' : 'ta.interviewType.onsite'),
+    location,
+    meetingUrl: type === 'remote' ? location : ''
+  };
+};
 
 module.exports = {
   REMIND_BEFORE_MS,

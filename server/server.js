@@ -58,6 +58,7 @@ const createServer = () => {
         TA_INTERVIEW_SYNC_CRON: { type: 'string', default: '*/10 * * * *' },
         TA_OWNER_DIGEST_CRON: { type: 'string', default: '0 8 * * *' },
         TA_INTERVIEW_REMIND_CRON: { type: 'string', default: '* * * * *' },
+        SYNC_ORG_SYNC_CRON: { type: 'string', default: '0 * * * *' },
         PERIODIC_TASK_MAX_FAILURES: { type: 'number', default: 5 },
 
         ORIGIN: { type: 'string', default: '' },
@@ -473,6 +474,8 @@ const createServer = () => {
         }
       });
 
+      require('./libs/utils/org-sync-schedule').bindOrgSyncScheduleRefresh(fastify);
+
       // 租户邮件模版预览：注入本租户 themeColor，避免预览 header 无主题色
       fastify.register(
         require('fastify-plugin')(async fastify => {
@@ -607,7 +610,8 @@ const createServer = () => {
         modules: [
           ['controllers', path.resolve(__dirname, './libs/controllers')],
           ['models', await fastify.sequelize.addModels(path.resolve(__dirname, './libs/models'))],
-          ['services', path.resolve(__dirname, './libs/services')]
+          ['services', path.resolve(__dirname, './libs/services')],
+          ['locale', require('@kne/fastify-intl').loadLocaleDir(path.resolve(__dirname, './libs/locale'))]
         ]
       });
     })

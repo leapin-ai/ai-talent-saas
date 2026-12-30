@@ -14,6 +14,7 @@ import { layoutAvatar, layoutLogo } from '../../commons/layoutMedia';
 import { useFetch } from '@kne/react-fetch';
 import { SubAppMenusProvider, flattenMenus } from './SubAppMenus';
 import ModuleSwitcher from './ModuleSwitcher';
+import TenantProfile, { stopProfileTrigger } from '../TenantProfile';
 import moduleSwitcherStyle from './moduleSwitcher.module.scss';
 import {
   MODULE_ACQUISITION,
@@ -40,6 +41,9 @@ import {
   CompanyMenuIcon,
   OrgMenuIcon,
   UserMenuIcon,
+  PermissionMenuIcon,
+  MailSettingMenuIcon,
+  MfaSettingMenuIcon,
   SwitchTenantMenuIcon,
   LogoutMenuIcon,
   TalentReviewProjectsMenuIcon,
@@ -93,6 +97,7 @@ const Layout = createWithRemoteLoader({
                       canSwitchTenant={canSwitchTenant}
                       tenant={tenant}
                       tenantUserInfo={tenantUserInfo}
+                      reload={global.reload}
                       logout={logout}
                       formatMessage={formatMessage}
                       usePermissionsPass={usePermissionsPass}
@@ -129,7 +134,30 @@ const stripBasePath = (pathname, baseUrl) => {
   return pathname || '';
 };
 
-const TenantAdminMenu = ({ baseUrl, appManagerEnabled, subApps, locale, talentReviewEnabled, canSwitchTenant, tenant, tenantUserInfo, logout, formatMessage, usePermissionsPass, Language, Image, children }) => {
+const TenantAdminMenu = props => (
+  <TenantProfile tenantUser={props.tenantUserInfo} reload={props.reload}>
+    {({ open, Trigger }) => <TenantAdminMenuInner {...props} openProfile={open} ProfileTrigger={Trigger} />}
+  </TenantProfile>
+);
+
+const TenantAdminMenuInner = ({
+  baseUrl,
+  appManagerEnabled,
+  subApps,
+  locale,
+  talentReviewEnabled,
+  canSwitchTenant,
+  tenant,
+  tenantUserInfo,
+  logout,
+  formatMessage,
+  usePermissionsPass,
+  Language,
+  Image,
+  openProfile,
+  ProfileTrigger,
+  children
+}) => {
   const location = useLocation();
   const navigate = useNavigate();
   const allowHome = usePermissionsPass({ request: TENANT_ADMIN_PERMISSIONS.home });
@@ -150,6 +178,9 @@ const TenantAdminMenu = ({ baseUrl, appManagerEnabled, subApps, locale, talentRe
   const allowCompanySetting = usePermissionsPass({ request: TENANT_ADMIN_PERMISSIONS.companySetting });
   const allowOrgSetting = usePermissionsPass({ request: TENANT_ADMIN_PERMISSIONS.orgSetting });
   const allowUserManagement = usePermissionsPass({ request: TENANT_ADMIN_PERMISSIONS.userManagement });
+  const allowPermissionSetting = usePermissionsPass({ request: TENANT_ADMIN_PERMISSIONS.permissionSetting });
+  const allowMailSetting = usePermissionsPass({ request: TENANT_ADMIN_PERMISSIONS.mailSetting });
+  const allowMfaSetting = usePermissionsPass({ request: TENANT_ADMIN_PERMISSIONS.mfaSetting });
 
   const t = (id, values) => formatMessage({ id: `tenantAdmin.${id}`, defaultMessage: id }, values);
 
@@ -404,6 +435,40 @@ const TenantAdminMenu = ({ baseUrl, appManagerEnabled, subApps, locale, talentRe
               icon: <UserMenuIcon />
             }
           : null,
+        allowPermissionSetting
+          ? {
+              group: 'tenantSetting',
+              groupLabel: t('settings'),
+              label: t('permissionManagement'),
+              path: '/setting/permission',
+              icon: <PermissionMenuIcon />
+            }
+          : null,
+        allowMailSetting
+          ? {
+              group: 'tenantSetting',
+              groupLabel: t('settings'),
+              label: t('mailSetting'),
+              path: '/setting/mail',
+              icon: <MailSettingMenuIcon />
+            }
+          : null,
+        allowMfaSetting
+          ? {
+              group: 'tenantSetting',
+              groupLabel: t('settings'),
+              label: t('mfaSetting'),
+              path: '/setting/mfa',
+              icon: <MfaSettingMenuIcon />
+            }
+          : null,
+        {
+          group: 'account',
+          groupLabel: t('account'),
+          label: t('profile'),
+          icon: <UserMenuIcon />,
+          onClick: openProfile
+        },
         canSwitchTenant
           ? {
               group: 'account',
@@ -424,7 +489,23 @@ const TenantAdminMenu = ({ baseUrl, appManagerEnabled, subApps, locale, talentRe
         }
       ].filter(Boolean),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [allowHome, allowMarketPosition, allowMarketEmployee, appManagerEnabled, allowAppCenter, allowCompanySetting, allowOrgSetting, allowUserManagement, canSwitchTenant, locale, logout]
+    [
+      allowHome,
+      allowMarketPosition,
+      allowMarketEmployee,
+      appManagerEnabled,
+      allowAppCenter,
+      allowCompanySetting,
+      allowOrgSetting,
+      allowUserManagement,
+      allowPermissionSetting,
+      allowMailSetting,
+      allowMfaSetting,
+      canSwitchTenant,
+      locale,
+      logout,
+      openProfile
+    ]
   );
 
   const moduleItemsMap = useMemo(
@@ -560,14 +641,14 @@ const TenantAdminMenu = ({ baseUrl, appManagerEnabled, subApps, locale, talentRe
         ...tenantUserInfo,
         avatar: layoutAvatar(Image, tenantUserInfo?.avatar, { gender: tenantUserInfo?.gender }),
         extra: (
-          <div style={{ paddingTop: '8px' }}>
+          <div style={{ paddingTop: '8px' }} onClick={stopProfileTrigger} onKeyDown={stopProfileTrigger}>
             <Language colorful={false} />
           </div>
         )
       }}
       menuHeader={({ menuOpen, userCard }) => (
         <div className={menuOpen ? moduleSwitcherStyle.headerStack : `${moduleSwitcherStyle.headerStack} ${moduleSwitcherStyle.headerStackCollapsed}`}>
-          {userCard}
+          <ProfileTrigger menuOpen={menuOpen}>{userCard}</ProfileTrigger>
           <ModuleSwitcher menuOpen={menuOpen} modules={availableModules} activeKey={activeModule} onChange={handleModuleChange} currentHint={t('moduleCurrentHint')} switchCaption={t('moduleSwitchCaption')} />
         </div>
       )}

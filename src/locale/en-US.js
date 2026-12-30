@@ -14,7 +14,15 @@ const enUS = {
   'app.collectInviteInvalidDesc': 'This link may have expired or is incorrect. Please ask the inviter for a new one.',
   'app.menuAccount': 'Account',
   'app.menuSwitchTenant': 'Switch Tenant',
-  'app.menuLogout': 'Logout'
+  'app.menuLogout': 'Logout',
+  'app.menuProfile': 'Profile',
+  'app.profileEdit': 'Edit profile',
+  'app.profileAvatar': 'Avatar',
+  'app.profileName': 'Name',
+  'app.profileEmail': 'Email',
+  'app.profilePhone': 'Phone',
+  'app.profileDescription': 'Description',
+  'app.profileSaveSuccess': 'Saved successfully'
 };
 
 export default enUS;
