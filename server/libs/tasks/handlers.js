@@ -100,10 +100,11 @@ module.exports = (fastify, { name } = {}) => {
     // TA：按职位同步 AI 面试进度
     'ta-interview-sync': periodic(fastify.config.TA_INTERVIEW_SYNC_CRON, () => projectServices().ta.listInterviewSyncTargets()),
     // TA：每分钟扫描人工面试提醒；单条失败由业务侧重试，整次任务失败达上限后暂停
+    // PostgreSQL 下 t_task / t_task_schedule_plan 的 target_id 为 BIGINT，系统任务不能用类型名当 id
     'ta-interview-remind': periodic(fastify.config.TA_INTERVIEW_REMIND_CRON, async () => [
       {
         targetType: 'system',
-        targetId: 'ta-interview-remind',
+        targetId: '1',
         name: 'TA 面试提醒',
         input: { name: 'TA 面试提醒' },
         maxRetries: 0
