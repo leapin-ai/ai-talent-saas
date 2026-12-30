@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { App, Button, Flex, Input, Modal } from 'antd';
+import { App, Button, Input } from 'antd';
 import { MessageOutlined } from '@ant-design/icons';
 import { createWithRemoteLoader } from '@kne/remote-loader';
 import { useIntl } from '@kne/react-intl';
@@ -15,10 +15,10 @@ const FEEDBACK_TYPE_OPTIONS = [
 
 /** 员工档案 Tab 栏「Feedback」：对整份就绪度报告提交反馈 */
 const FeedbackButton = createWithRemoteLoader({
-  modules: ['components-core:Global@usePreset']
+  modules: ['components-core:Global@usePreset', 'components-core:Modal']
 })(
   withLocale(({ remoteModules, employeeId, positionId }) => {
-    const [usePreset] = remoteModules;
+    const [usePreset, Modal] = remoteModules;
     const { ajax, apis } = usePreset();
     const { message } = App.useApp();
     const { formatMessage } = useIntl();
@@ -41,7 +41,7 @@ const FeedbackButton = createWithRemoteLoader({
     const submit = async () => {
       const text = comment.trim();
       if (!text) {
-        return;
+        return false;
       }
       setSubmitting(true);
       try {
@@ -59,9 +59,10 @@ const FeedbackButton = createWithRemoteLoader({
           throw new Error(resData.msg || formatMessage({ id: 'talentProfile.feedbackFailed' }));
         }
         message.success(formatMessage({ id: 'talentProfile.feedbackSuccess' }));
-        setOpen(false);
+        return true;
       } catch (e) {
         message.error(e.message || formatMessage({ id: 'talentProfile.feedbackFailed' }));
+        return false;
       } finally {
         setSubmitting(false);
       }
@@ -76,15 +77,27 @@ const FeedbackButton = createWithRemoteLoader({
           title={formatMessage({ id: 'talentProfile.feedback' })}
           open={open}
           width={480}
-          onCancel={() => setOpen(false)}
-          footer={
-            <Flex justify="end" gap={8}>
-              <Button onClick={() => setOpen(false)}>{formatMessage({ id: 'talentProfile.feedbackCancel' })}</Button>
-              <Button type="primary" loading={submitting} disabled={!comment.trim()} onClick={submit}>
-                {formatMessage({ id: 'talentProfile.feedbackSubmit' })}
-              </Button>
-            </Flex>
-          }
+          onClose={() => setOpen(false)}
+          footerButtons={[
+            {
+              children: formatMessage({ id: 'talentProfile.feedbackCancel' }),
+              onClick: () => setOpen(false)
+            },
+            {
+              type: 'primary',
+              children: formatMessage({ id: 'talentProfile.feedbackSubmit' }),
+              loading: submitting,
+              disabled: !comment.trim() || submitting,
+              autoClose: false,
+              onClick: async () => {
+                const ok = await submit();
+                if (ok) {
+                  setOpen(false);
+                }
+                return false;
+              }
+            }
+          ]}
         >
           <div className={style['feedback-body']}>
             <div className={style['feedback-section']}>

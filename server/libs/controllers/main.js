@@ -2,12 +2,12 @@ const fp = require('fastify-plugin');
 
 module.exports = fp(async (fastify, options) => {
   const { services } = fastify[options.name];
-  const { services: tenantServices, authenticate: tenantAuthenticate } = fastify.tenant;
-  const { authenticate } = fastify.account;
+  const { services: tenantServices } = fastify.tenant;
+  const { authenticate } = fastify;
   fastify.get(
     `${options.prefix}/tenant-extra/user-list`,
     {
-      onRequest: [authenticate.user, tenantAuthenticate.tenantUser],
+      onRequest: [authenticate.user, authenticate.tenantUser],
       schema: {
         summary: '租户用户列表',
         query: {

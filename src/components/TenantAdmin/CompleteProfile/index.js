@@ -1,5 +1,6 @@
 import { useMemo, useState, useCallback, useEffect } from 'react';
-import { Alert, Button, Flex, message, Spin } from 'antd';
+import { Alert, Button, Flex, Spin } from 'antd';
+import message from '../../../commons/appMessage';
 import { Page, ResultCard } from '@kne/system-layout';
 import { createWithRemoteLoader } from '@kne/remote-loader';
 import { useSearchParams } from 'react-router-dom';

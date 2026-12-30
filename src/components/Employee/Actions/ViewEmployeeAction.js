@@ -3,7 +3,7 @@ import { Button } from 'antd';
 import withLocale from '../withLocale';
 import { useIntl } from '@kne/react-intl';
 
-const ViewEmployeeAction = withLocale(({ data, baseUrl, ...props }) => {
+const ViewEmployeeAction = withLocale(({ data, baseUrl, fetchOptions, getFormInner, apis, options, onSuccess, ...props }) => {
   const { formatMessage } = useIntl();
   const navigate = useNavigate();
 

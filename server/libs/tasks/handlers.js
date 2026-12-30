@@ -4,17 +4,48 @@
  * @param {object} options
  * @param {string} options.name 业务 namespace，默认与宿主一致
  */
+const { scheduleFromCron, pauseIfFailedTooMany } = require('../utils/periodic-task');
+const { listOrgSyncTargets } = require('../utils/org-sync-schedule');
+
 module.exports = (fastify, { name } = {}) => {
   const projectName = name || 'project';
   const projectServices = () => fastify[projectName].services;
+  const periodic = (cron, query) => {
+    const schedule = scheduleFromCron(cron);
+    if (!schedule) {
+      return {};
+    }
+    return {
+      schedule,
+      query,
+      errorHandler: ({ task }) => pauseIfFailedTooMany(fastify, task)
+    };
+  };
 
   return {
     'parse-resume': target => {
       return projectServices().resume.parseTaskRecord(target);
     },
-    'sync-org': ({ task, result }) => {
-      return fastify.tenant.services.org.syncOrg(result);
-    },
+    // 组织同步：手动立即执行；开启周期后按租户 syncInterval 预建任务
+    'sync-org': Object.assign(
+      {
+        handler: ({ result }) => {
+          return fastify.tenant.services.org.syncOrg(result);
+        },
+        errorHandler: async ({ task }) => {
+          try {
+            await fastify.tenant.services.orgSync.markFailed({
+              tenantId: task.targetId,
+              syncSource: task.input && task.input.syncSource
+            });
+          } catch (e) {
+            fastify.log.error(`sync-org markFailed tenant=${task.targetId}: ${e.message}`);
+          }
+          return pauseIfFailedTooMany(fastify, task);
+        }
+      },
+      periodic(fastify.config.SYNC_ORG_SYNC_CRON, () => listOrgSyncTargets(fastify))
+    ),
     'sync-org-send-message': ({ task, result }) => {
       return result;
     },
@@ -52,11 +83,34 @@ module.exports = (fastify, { name } = {}) => {
       errorHandler: ({ task, error }) => projectServices().readiness.onTaskFailed({ task, error }),
       cancelHandler: ({ task }) => projectServices().readiness.onTaskCanceled({ task })
     },
+    // TaOfferSend：Offer 邮件发送结果写回候选人申请
+    TaOfferSend: {
+      handler: ({ task }) => projectServices().ta.onOfferSent({ task }),
+      errorHandler: ({ task }) => projectServices().ta.onOfferFailed({ task }),
+      cancelHandler: ({ task }) => projectServices().ta.onOfferFailed({ task })
+    },
     // ReadinessRoleApply：报告完成后写回岗位任务 / outlook / 策略与个人就绪度
     ReadinessRoleApply: {
       handler: ({ task, result }) => projectServices().readiness.onTaskSuccess({ task, result }),
       errorHandler: ({ task, error }) => projectServices().readiness.onTaskFailed({ task, error }),
       cancelHandler: ({ task }) => projectServices().readiness.onTaskCanceled({ task })
-    }
+    },
+    // 就绪度答卷：按租户周期回收；连续失败达上限后暂停该租户计划
+    'readiness-answer-sync': periodic(fastify.config.READINESS_ANSWER_SYNC_CRON, () => projectServices().readinessSend.listAnswerSyncTargets()),
+    // TA：按职位同步 AI 面试进度
+    'ta-interview-sync': periodic(fastify.config.TA_INTERVIEW_SYNC_CRON, () => projectServices().ta.listInterviewSyncTargets()),
+    // TA：每分钟扫描人工面试提醒；单条失败由业务侧重试，整次任务失败达上限后暂停
+    // PostgreSQL 下 t_task / t_task_schedule_plan 的 target_id 为 BIGINT，系统任务不能用类型名当 id
+    'ta-interview-remind': periodic(fastify.config.TA_INTERVIEW_REMIND_CRON, async () => [
+      {
+        targetType: 'system',
+        targetId: '1',
+        name: 'TA 面试提醒',
+        input: { name: 'TA 面试提醒' },
+        maxRetries: 0
+      }
+    ]),
+    // TA：按职位发送负责人日报
+    'ta-owner-digest': periodic(fastify.config.TA_OWNER_DIGEST_CRON, () => projectServices().ta.listOwnerDigestTargets())
   };
 };

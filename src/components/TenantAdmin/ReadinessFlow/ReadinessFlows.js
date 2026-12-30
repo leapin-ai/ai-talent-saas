@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { message } from 'antd';
+import message from '../../../commons/appMessage';
 import dayjs from 'dayjs';
 import { createWithRemoteLoader } from '@kne/remote-loader';
 import { useIntl } from '@kne/react-intl';
@@ -18,7 +18,15 @@ const POLL_INTERVAL = 8000;
 
 /** 平台 Admin → 租户管理 → 某租户 →「就绪度流程」tab 的列表：走 tenantAdmin 接口并带上 tenantId，详情通过 onOpenDetail 在 tab 内切换 */
 const ReadinessFlows = createWithRemoteLoader({
-  modules: ['components-core:Global@usePreset', 'components-core:TablePage', 'components-core:TablePage@Table', 'components-core:Filter', 'components-core:FormInfo@useFormModal', 'components-core:Modal@useModal', 'components-core:Modal@useConfirmModal']
+  modules: [
+    'components-core:Global@usePreset',
+    'components-core:TablePage',
+    'components-core:TablePage@Table',
+    'components-core:Filter',
+    'components-core:FormInfo@useFormModal',
+    'components-core:Modal@useModal',
+    'components-core:Modal@useConfirmModal'
+  ]
 })(
   withLocale(({ remoteModules, adminTenantId, onOpenDetail }) => {
     const [usePreset, TablePage, Table, Filter, useFormModal, useModal, useConfirmModal] = remoteModules;

@@ -13,6 +13,8 @@ const runner = async (fastify, options, { task }) => {
     throw new Error('未找到有效的组织同步配置');
   }
 
+  await fastify.tenant.models.orgSync.update({ status: 'running' }, { where: { tenantId } });
+
   const agentId = get(orgSyncConfig, 'props.agentid');
 
   if (!agentId) {

@@ -2,14 +2,13 @@ const fp = require('fastify-plugin');
 
 module.exports = fp(async (fastify, options) => {
   const { services } = fastify[options.name];
-  const { authenticate: tenantAuthenticate } = fastify.tenant;
-  const { authenticate } = fastify.account;
+  const { authenticate } = fastify;
 
   // 解析简历文件（通过文件ID）
   fastify.post(
     `${options.prefix}/tenant/resume/parse-file-id`,
     {
-      onRequest: [authenticate.user, tenantAuthenticate.tenantUser],
+      onRequest: [authenticate.user, authenticate.tenantUser],
       schema: {
         summary: '解析简历文件（通过文件ID）',
         body: {
@@ -37,7 +36,7 @@ module.exports = fp(async (fastify, options) => {
   fastify.post(
     `${options.prefix}/tenant/resume/parse-file-ids`,
     {
-      onRequest: [authenticate.user, tenantAuthenticate.tenantUser],
+      onRequest: [authenticate.user, authenticate.tenantUser],
       schema: {
         summary: '批量解析简历文件（通过文件ID）',
         body: {
@@ -63,7 +62,7 @@ module.exports = fp(async (fastify, options) => {
   fastify.get(
     `${options.prefix}/tenant/resume/list`,
     {
-      onRequest: [authenticate.user, tenantAuthenticate.tenantUser],
+      onRequest: [authenticate.user, authenticate.tenantUser],
       schema: {
         summary: '简历列表',
         query: {

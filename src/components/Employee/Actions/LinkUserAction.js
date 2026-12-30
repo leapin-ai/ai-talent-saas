@@ -1,5 +1,6 @@
 import { createWithRemoteLoader } from '@kne/remote-loader';
-import { Button, Modal, message } from 'antd';
+import { Button, Modal } from 'antd';
+import message from '../../../commons/appMessage';
 import { useState } from 'react';
 import withLocale from '../withLocale';
 import { useIntl } from '@kne/react-intl';
@@ -7,7 +8,7 @@ import { useIntl } from '@kne/react-intl';
 const LinkUserAction = createWithRemoteLoader({
   modules: ['components-admin:Tenant@TenantUserSelect', 'components-core:Global@usePreset']
 })(
-  withLocale(({ remoteModules, data, apis, onSuccess, ...props }) => {
+  withLocale(({ remoteModules, data, apis, onSuccess, fetchOptions, getFormInner, options, ...props }) => {
     const { formatMessage } = useIntl();
     const [TenantUserSelect, usePreset] = remoteModules;
     const { ajax } = usePreset();

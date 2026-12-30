@@ -46,24 +46,27 @@ export const TENANT_ADMIN_PERMISSIONS = {
   /** 人才列表：多选分享就绪度报告 */
   employeeShare: generalOrLegacy('employee-profile', 'share'),
   /** 员工详情 · 人才（与「个人档案」分离） */
-  talent: [
-    'tenant-admin:general:employee-profile:talent',
-    'tenant-admin:general:employee-profile:talent:view',
-    'tenant-admin:strategy:employee-profile:talent',
-    'tenant-admin:strategy:employee-profile:talent:view'
-  ],
+  talent: ['tenant-admin:general:employee-profile:talent', 'tenant-admin:general:employee-profile:talent:view', 'tenant-admin:strategy:employee-profile:talent', 'tenant-admin:strategy:employee-profile:talent:view'],
   /** 应用中心（通用入口） */
   appCenter: ['tenant-admin:general:app-center', 'tenant-admin:general:app-center:view'],
   /** 人才发展 · AI入职（侧栏模块与培训类应用菜单） */
   aiOnboarding: ['tenant-admin:development:ai-onboarding', 'tenant-admin:development:ai-onboarding:view'],
   /** 人才发展 · AI教练 / AI Coach（侧栏模块与教练类应用菜单） */
   talentCoach: ['tenant-admin:development:talent-coach', 'tenant-admin:development:talent-coach:view'],
+  ta: ['tenant-admin:acquisition:jobs', 'tenant-admin:acquisition:jobs:view'],
+  taJobs: ['tenant-admin:acquisition:jobs', 'tenant-admin:acquisition:jobs:view'],
+  taCandidates: ['tenant-admin:acquisition:candidates', 'tenant-admin:acquisition:candidates:view'],
+  taModels: ['tenant-admin:acquisition:models', 'tenant-admin:acquisition:models:view'],
+  taInsights: ['tenant-admin:acquisition:insights', 'tenant-admin:acquisition:insights:view'],
   talentReview: ['tenant-admin:management:talent-review', 'tenant-admin:management:talent-review:view'],
   talentReviewCreate: ['tenant-admin:management:talent-review:create'],
   talentReviewInvite: ['tenant-admin:management:talent-review:invite'],
   companySetting: ['setting:company-setting', 'setting:company-setting:view'],
   orgSetting: ['setting:org', 'setting:org:view'],
-  userManagement: ['setting:user-manager', 'setting:user-manager:view']
+  userManagement: ['setting:user-manager', 'setting:user-manager:view'],
+  permissionSetting: ['setting:permission', 'setting:permission:role', 'setting:permission:shared-group'],
+  mailSetting: ['setting:mail-setting', 'setting:mail-setting:view', 'setting:mail-setting:smtp:view', 'setting:mail-setting:template:view'],
+  mfaSetting: ['setting:mfa-setting', 'setting:mfa-setting:view']
 };
 
 /** 战略或市场任一即可（详情 / 表单共用页） */

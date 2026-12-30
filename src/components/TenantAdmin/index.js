@@ -565,6 +565,33 @@ const TenantAdmin = createWithRemoteLoader({
             loader: () => import('@components/TalentReview')
           },
 
+          {
+            path: 'ta/models',
+            title: 'Redirect',
+            element: <Navigate to={tenantHref(baseUrl, TENANT_ROUTE.acquisition.models)} replace />
+          },
+          {
+            path: 'ta/models/:id',
+            title: 'Redirect',
+            element: <LegacyMap baseUrl={baseUrl} map={({ id }) => TENANT_ROUTE.acquisition.modelDetail(id)} />
+          },
+          {
+            path: 'ta/*',
+            title: 'TalentAcquisition',
+            elementProps: {
+              baseUrl: `${baseUrl}/ta`
+            },
+            loader: () => import('@components/TalentAcquisition')
+          },
+          {
+            path: 'ai-interview/*',
+            title: 'TalentAcquisitionModels',
+            elementProps: {
+              baseUrl: `${baseUrl}/ai-interview`
+            },
+            loader: () => import('@components/TalentAcquisition')
+          },
+
           // ——— 人才发展 /development ———
           capabilities?.appManager && {
             path: 'development/ext/:appName/*',
@@ -616,6 +643,24 @@ const TenantAdmin = createWithRemoteLoader({
             path: 'setting/permission',
             title: 'Setting/Permission',
             element: <Setting.Permission baseUrl={`${baseUrl}/setting`}>{({ title, children }) => <Page title={title}>{children}</Page>}</Setting.Permission>
+          },
+          {
+            path: 'setting/mail',
+            title: 'Setting/Mail',
+            element: (
+              <Setting.Mail baseUrl={`${baseUrl}/setting`} renderFooter={actions => <Page.Footer>{actions}</Page.Footer>}>
+                {({ title, children }) => <Page title={title}>{children}</Page>}
+              </Setting.Mail>
+            )
+          },
+          {
+            path: 'setting/mfa',
+            title: 'Setting/Mfa',
+            element: (
+              <Setting.Mfa baseUrl={`${baseUrl}/setting`} renderFooter={actions => <Page.Footer>{actions}</Page.Footer>}>
+                {({ title, children }) => <Page title={title}>{children}</Page>}
+              </Setting.Mfa>
+            )
           },
 
           // 旧路径兼容（放最后，避免盖住新路由）

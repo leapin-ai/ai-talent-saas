@@ -14,8 +14,22 @@ import { layoutAvatar, layoutLogo } from '../../commons/layoutMedia';
 import { useFetch } from '@kne/react-fetch';
 import { SubAppMenusProvider, flattenMenus } from './SubAppMenus';
 import ModuleSwitcher from './ModuleSwitcher';
+import TenantProfile, { stopProfileTrigger } from '../TenantProfile';
 import moduleSwitcherStyle from './moduleSwitcher.module.scss';
-import { MODULE_DEVELOPMENT, MODULE_KEYS, MODULE_MANAGEMENT, MODULE_STRATEGY, firstNavigablePath, isCoachApp, isTrainingApp, readStoredModule, resolveLandingTarget, resolveModuleFromPath, writeStoredModule } from './menuModules';
+import {
+  MODULE_ACQUISITION,
+  MODULE_DEVELOPMENT,
+  MODULE_KEYS,
+  MODULE_MANAGEMENT,
+  MODULE_STRATEGY,
+  firstNavigablePath,
+  isCoachApp,
+  isTrainingApp,
+  readStoredModule,
+  resolveLandingTarget,
+  resolveModuleFromPath,
+  writeStoredModule
+} from './menuModules';
 import { TENANT_ROUTE } from './tenantRoutes';
 import {
   WorkforceMenuIcon,
@@ -27,6 +41,9 @@ import {
   CompanyMenuIcon,
   OrgMenuIcon,
   UserMenuIcon,
+  PermissionMenuIcon,
+  MailSettingMenuIcon,
+  MfaSettingMenuIcon,
   SwitchTenantMenuIcon,
   LogoutMenuIcon,
   TalentReviewProjectsMenuIcon,
@@ -35,7 +52,8 @@ import {
   WorkforceOverviewMenuIcon,
   StrategyModuleIcon,
   ManagementModuleIcon,
-  DevelopmentModuleIcon
+  DevelopmentModuleIcon,
+  AcquisitionModuleIcon
 } from './MenuIcons';
 
 const Layout = createWithRemoteLoader({
@@ -55,9 +73,7 @@ const Layout = createWithRemoteLoader({
     const { capabilities, apis } = usePreset();
     const { data: talentReviewStatus } = useFetch(Object.assign({}, apis.talentSaas.tenant.talentReview.setting));
     // 可用租户数 ≤1 时侧栏不展示「切换租户」
-    const { data: availableTenants } = useFetch(
-      apis.tenant?.availableList ? Object.assign({}, apis.tenant.availableList) : { auto: false }
-    );
+    const { data: availableTenants } = useFetch(apis.tenant?.availableList ? Object.assign({}, apis.tenant.availableList) : { auto: false });
     const canSwitchTenant = (availableTenants?.list || []).length > 1;
     // 应用中心版本不含 centerMenus（旧版 components-app-manager）或未启用应用中心时，不请求也不展示子应用菜单
     const subAppMenusApi = capabilities?.appManager ? apis.appManager?.centerMenus : null;
@@ -81,6 +97,7 @@ const Layout = createWithRemoteLoader({
                       canSwitchTenant={canSwitchTenant}
                       tenant={tenant}
                       tenantUserInfo={tenantUserInfo}
+                      reload={global.reload}
                       logout={logout}
                       formatMessage={formatMessage}
                       usePermissionsPass={usePermissionsPass}
@@ -117,7 +134,30 @@ const stripBasePath = (pathname, baseUrl) => {
   return pathname || '';
 };
 
-const TenantAdminMenu = ({ baseUrl, appManagerEnabled, subApps, locale, talentReviewEnabled, canSwitchTenant, tenant, tenantUserInfo, logout, formatMessage, usePermissionsPass, Language, Image, children }) => {
+const TenantAdminMenu = props => (
+  <TenantProfile tenantUser={props.tenantUserInfo} reload={props.reload}>
+    {({ open, Trigger }) => <TenantAdminMenuInner {...props} openProfile={open} ProfileTrigger={Trigger} />}
+  </TenantProfile>
+);
+
+const TenantAdminMenuInner = ({
+  baseUrl,
+  appManagerEnabled,
+  subApps,
+  locale,
+  talentReviewEnabled,
+  canSwitchTenant,
+  tenant,
+  tenantUserInfo,
+  logout,
+  formatMessage,
+  usePermissionsPass,
+  Language,
+  Image,
+  openProfile,
+  ProfileTrigger,
+  children
+}) => {
   const location = useLocation();
   const navigate = useNavigate();
   const allowHome = usePermissionsPass({ request: TENANT_ADMIN_PERMISSIONS.home });
@@ -131,10 +171,16 @@ const TenantAdminMenu = ({ baseUrl, appManagerEnabled, subApps, locale, talentRe
   const allowAiOnboarding = usePermissionsPass({ request: TENANT_ADMIN_PERMISSIONS.aiOnboarding });
   const allowTalentCoach = usePermissionsPass({ request: TENANT_ADMIN_PERMISSIONS.talentCoach });
   const allowTalentReview = usePermissionsPass({ request: TENANT_ADMIN_PERMISSIONS.talentReview });
+  const allowTaJobs = usePermissionsPass({ request: TENANT_ADMIN_PERMISSIONS.taJobs });
+  const allowTaCandidates = usePermissionsPass({ request: TENANT_ADMIN_PERMISSIONS.taCandidates });
+  const allowTaModels = usePermissionsPass({ request: TENANT_ADMIN_PERMISSIONS.taModels });
   const showTalentReview = talentReviewEnabled && allowTalentReview;
   const allowCompanySetting = usePermissionsPass({ request: TENANT_ADMIN_PERMISSIONS.companySetting });
   const allowOrgSetting = usePermissionsPass({ request: TENANT_ADMIN_PERMISSIONS.orgSetting });
   const allowUserManagement = usePermissionsPass({ request: TENANT_ADMIN_PERMISSIONS.userManagement });
+  const allowPermissionSetting = usePermissionsPass({ request: TENANT_ADMIN_PERMISSIONS.permissionSetting });
+  const allowMailSetting = usePermissionsPass({ request: TENANT_ADMIN_PERMISSIONS.mailSetting });
+  const allowMfaSetting = usePermissionsPass({ request: TENANT_ADMIN_PERMISSIONS.mfaSetting });
 
   const t = (id, values) => formatMessage({ id: `tenantAdmin.${id}`, defaultMessage: id }, values);
 
@@ -213,6 +259,36 @@ const TenantAdminMenu = ({ baseUrl, appManagerEnabled, subApps, locale, talentRe
       ].filter(Boolean),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [allowTalentMarketplace, showTalentReview, locale]
+  );
+
+  const acquisitionItems = useMemo(
+    () =>
+      [
+        allowTaJobs
+          ? {
+              label: t('taJobs'),
+              path: TENANT_ROUTE.acquisition.jobs,
+              toolbar: true,
+              icon: <WorkforceMenuIcon />
+            }
+          : null,
+        allowTaCandidates
+          ? {
+              label: t('taCandidates'),
+              path: TENANT_ROUTE.acquisition.candidates,
+              icon: <TalentsMenuIcon />
+            }
+          : null,
+        allowTaModels
+          ? {
+              label: t('taModels'),
+              path: TENANT_ROUTE.acquisition.models,
+              icon: <TalentReviewModelsMenuIcon />
+            }
+          : null
+      ].filter(Boolean),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [allowTaJobs, allowTaCandidates, allowTaModels, locale]
   );
 
   const developmentItems = useMemo(() => {
@@ -359,6 +435,40 @@ const TenantAdminMenu = ({ baseUrl, appManagerEnabled, subApps, locale, talentRe
               icon: <UserMenuIcon />
             }
           : null,
+        allowPermissionSetting
+          ? {
+              group: 'tenantSetting',
+              groupLabel: t('settings'),
+              label: t('permissionManagement'),
+              path: '/setting/permission',
+              icon: <PermissionMenuIcon />
+            }
+          : null,
+        allowMailSetting
+          ? {
+              group: 'tenantSetting',
+              groupLabel: t('settings'),
+              label: t('mailSetting'),
+              path: '/setting/mail',
+              icon: <MailSettingMenuIcon />
+            }
+          : null,
+        allowMfaSetting
+          ? {
+              group: 'tenantSetting',
+              groupLabel: t('settings'),
+              label: t('mfaSetting'),
+              path: '/setting/mfa',
+              icon: <MfaSettingMenuIcon />
+            }
+          : null,
+        {
+          group: 'account',
+          groupLabel: t('account'),
+          label: t('profile'),
+          icon: <UserMenuIcon />,
+          onClick: openProfile
+        },
         canSwitchTenant
           ? {
               group: 'account',
@@ -379,16 +489,33 @@ const TenantAdminMenu = ({ baseUrl, appManagerEnabled, subApps, locale, talentRe
         }
       ].filter(Boolean),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [allowHome, allowMarketPosition, allowMarketEmployee, appManagerEnabled, allowAppCenter, allowCompanySetting, allowOrgSetting, allowUserManagement, canSwitchTenant, locale, logout]
+    [
+      allowHome,
+      allowMarketPosition,
+      allowMarketEmployee,
+      appManagerEnabled,
+      allowAppCenter,
+      allowCompanySetting,
+      allowOrgSetting,
+      allowUserManagement,
+      allowPermissionSetting,
+      allowMailSetting,
+      allowMfaSetting,
+      canSwitchTenant,
+      locale,
+      logout,
+      openProfile
+    ]
   );
 
   const moduleItemsMap = useMemo(
     () => ({
       [MODULE_STRATEGY]: strategyItems,
       [MODULE_MANAGEMENT]: managementItems,
+      [MODULE_ACQUISITION]: acquisitionItems,
       [MODULE_DEVELOPMENT]: developmentItems
     }),
-    [strategyItems, managementItems, developmentItems]
+    [strategyItems, managementItems, acquisitionItems, developmentItems]
   );
 
   const availableModules = useMemo(() => {
@@ -410,6 +537,14 @@ const TenantAdminMenu = ({ baseUrl, appManagerEnabled, subApps, locale, talentRe
         items: managementItems
       },
       {
+        key: MODULE_ACQUISITION,
+        label: t('moduleAcquisition'),
+        description: t('moduleAcquisitionDesc'),
+        icon: <AcquisitionModuleIcon />,
+        tone: 'indigo',
+        items: acquisitionItems
+      },
+      {
         key: MODULE_DEVELOPMENT,
         label: t('moduleDevelopment'),
         description: t('moduleDevelopmentDesc'),
@@ -422,7 +557,7 @@ const TenantAdminMenu = ({ baseUrl, appManagerEnabled, subApps, locale, talentRe
     ];
     return defs.filter(item => item.always || (item.items && item.items.some(row => row.path))).map(({ always, items, ...rest }) => rest);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [strategyItems, managementItems, developmentItems, allowAiOnboarding, allowTalentCoach, appManagerEnabled, locale]);
+  }, [strategyItems, managementItems, acquisitionItems, developmentItems, allowAiOnboarding, allowTalentCoach, appManagerEnabled, locale]);
 
   const relativePath = stripBasePath(location.pathname, baseUrl);
   const pathModule = useMemo(() => {
@@ -506,14 +641,14 @@ const TenantAdminMenu = ({ baseUrl, appManagerEnabled, subApps, locale, talentRe
         ...tenantUserInfo,
         avatar: layoutAvatar(Image, tenantUserInfo?.avatar, { gender: tenantUserInfo?.gender }),
         extra: (
-          <div style={{ paddingTop: '8px' }}>
+          <div style={{ paddingTop: '8px' }} onClick={stopProfileTrigger} onKeyDown={stopProfileTrigger}>
             <Language colorful={false} />
           </div>
         )
       }}
       menuHeader={({ menuOpen, userCard }) => (
         <div className={menuOpen ? moduleSwitcherStyle.headerStack : `${moduleSwitcherStyle.headerStack} ${moduleSwitcherStyle.headerStackCollapsed}`}>
-          {userCard}
+          <ProfileTrigger menuOpen={menuOpen}>{userCard}</ProfileTrigger>
           <ModuleSwitcher menuOpen={menuOpen} modules={availableModules} activeKey={activeModule} onChange={handleModuleChange} currentHint={t('moduleCurrentHint')} switchCaption={t('moduleSwitchCaption')} />
         </div>
       )}

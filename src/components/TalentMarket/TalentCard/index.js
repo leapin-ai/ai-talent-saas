@@ -34,12 +34,6 @@ const fieldLabelKeys = {
   'profile.options.certificates_licenses': 'talentMarket.FieldCertificatesLicenses'
 };
 
-const fieldSourceKeys = {
-  basicInfo: 'talentMarket.SourceBasicInfo',
-  positionInfo: 'talentMarket.SourcePositionInfo',
-  profileInfo: 'talentMarket.SourceProfileInfo'
-};
-
 export const getFieldSourceMap = ({ formatMessage }) => {
   const sourceMap = {
     basicInfo: formatMessage({ id: 'talentMarket.SourceBasicInfo' }),
@@ -120,8 +114,6 @@ const HighlightText = ({ text }) => {
 const HighlightItem = ({ field, values, formatMessage }) => {
   const fieldKey = fieldLabelKeys[field];
   const label = fieldKey ? formatMessage({ id: fieldKey }) : field;
-  const sourceKey = fieldSourceMapKeys[field]?.sourceKey;
-  const sourceLabel = sourceKey ? (fieldSourceKeys[sourceKey] ? formatMessage({ id: fieldSourceKeys[sourceKey] }) : sourceKey) : formatMessage({ id: 'talentMarket.SourceOther' });
 
   return (
     <Flex vertical gap={2} className={style['highlight-item']}>

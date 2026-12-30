@@ -1,8 +1,9 @@
 export const MODULE_STRATEGY = 'strategy';
 export const MODULE_MANAGEMENT = 'management';
 export const MODULE_DEVELOPMENT = 'development';
+export const MODULE_ACQUISITION = 'acquisition';
 
-export const MODULE_KEYS = [MODULE_STRATEGY, MODULE_MANAGEMENT, MODULE_DEVELOPMENT];
+export const MODULE_KEYS = [MODULE_STRATEGY, MODULE_MANAGEMENT, MODULE_ACQUISITION, MODULE_DEVELOPMENT];
 
 export const MODULE_STORAGE_KEY = 'tenant-admin-menu-module';
 
@@ -45,6 +46,9 @@ export const resolveModuleFromPath = (pathname = '') => {
   }
   if (path === '/development' || path.startsWith('/development/') || path === '/ext' || path.startsWith('/ext/')) {
     return MODULE_DEVELOPMENT;
+  }
+  if (path === '/ta' || path.startsWith('/ta/') || path === '/ai-interview' || path.startsWith('/ai-interview/')) {
+    return MODULE_ACQUISITION;
   }
   return null;
 };

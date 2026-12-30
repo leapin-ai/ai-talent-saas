@@ -2,13 +2,12 @@ const fp = require('fastify-plugin');
 
 module.exports = fp(async (fastify, options) => {
   const { services } = fastify[options.name];
-  const { authenticate: tenantAuthenticate } = fastify.tenant;
-  const { authenticate } = fastify.account;
+  const { authenticate } = fastify;
 
   fastify.get(
     `${options.prefix}/tenant/market/recommend`,
     {
-      onRequest: [authenticate.user, tenantAuthenticate.tenantUser],
+      onRequest: [authenticate.user, authenticate.tenantUser],
       schema: {
         summary: '推荐用户',
         query: {

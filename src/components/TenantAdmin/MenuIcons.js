@@ -113,6 +113,14 @@ export const ManagementModuleIcon = () => (
   </ModuleGlyph>
 );
 
+export const AcquisitionModuleIcon = () => (
+  <ModuleGlyph>
+    <rect x="3.4" y="5.2" width="13.2" height="10.4" rx="1.6" {...moduleStrokeProps} />
+    <path d="M7.2 5.2V4.4c0-.8.6-1.4 1.4-1.4h2.8c.8 0 1.4.6 1.4 1.4v.8" {...moduleStrokeProps} />
+    <path d="M3.4 9.2h13.2" {...moduleStrokeProps} />
+  </ModuleGlyph>
+);
+
 export const DevelopmentModuleIcon = () => (
   <ModuleGlyph>
     <path d="M10 17.2V9.6" {...moduleStrokeProps} />
@@ -150,6 +158,28 @@ export const UserMenuIcon = props => (
   <NavIcon {...props}>
     <circle cx="10" cy="6.8" r="2.4" {...strokeProps} />
     <path d="M4.5 16.2c.7-2.7 2.8-4.1 5.5-4.1s4.8 1.4 5.5 4.1" {...strokeProps} />
+  </NavIcon>
+);
+
+export const PermissionMenuIcon = props => (
+  <NavIcon {...props}>
+    <path d="M10 2.8 16.2 5.4v4.3c0 3.6-2.5 6.2-6.2 7.5-3.7-1.3-6.2-3.9-6.2-7.5V5.4L10 2.8Z" {...strokeProps} />
+    <path d="M7.4 10.1 9.1 11.8 12.8 8" {...strokeProps} />
+  </NavIcon>
+);
+
+export const MailSettingMenuIcon = props => (
+  <NavIcon {...props}>
+    <rect x="3.2" y="5" width="13.6" height="10.2" rx="1.4" {...strokeProps} />
+    <path d="M3.8 6.2 10 10.6l6.2-4.4" {...strokeProps} />
+  </NavIcon>
+);
+
+export const MfaSettingMenuIcon = props => (
+  <NavIcon {...props}>
+    <rect x="4.4" y="8.6" width="11.2" height="8" rx="1.4" {...strokeProps} />
+    <path d="M7.2 8.6V6.8a2.8 2.8 0 0 1 5.6 0v1.8" {...strokeProps} />
+    <circle cx="10" cy="12.6" r="1" {...strokeProps} />
   </NavIcon>
 );
 
@@ -305,7 +335,9 @@ export const resolveSubAppMenuIcon = (icon, base, iconSvg) => {
 
   const srcIsAbsolute = /^(https?:)?\/\//i.test(src);
   const srcIsSameOriginAbsolute =
-    srcIsAbsolute && typeof window !== 'undefined' && (() => {
+    srcIsAbsolute &&
+    typeof window !== 'undefined' &&
+    (() => {
       try {
         return new URL(src, window.location.origin).origin === window.location.origin;
       } catch (_) {

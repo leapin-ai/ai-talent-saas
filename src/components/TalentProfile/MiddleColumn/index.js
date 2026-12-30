@@ -243,7 +243,7 @@ const MiddleColumn = createWithRemoteLoader({
                 )}
               </Flex>
               {mobilityPreferences.length > 0 ? (
-                <Space direction="vertical" className={style['mobility-list']}>
+                <Space orientation="vertical" className={style['mobility-list']}>
                   {[
                     {
                       icon: (

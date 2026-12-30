@@ -17,7 +17,7 @@ const TagInputCard = withLocale(({ title, icon, items, onAdd, onRemove, onItemCh
         {icon && <span>{icon}</span>}
         <Title level={4}>{title}</Title>
       </Flex>
-      <Space direction="vertical" className={style['tag-list']}>
+      <Space orientation="vertical" className={style['tag-list']}>
         {items.map((item, index) => (
           <Flex key={index} align="center" gap={8}>
             <Input placeholder={placeholder} value={item} onChange={e => onItemChange(index, e.target.value)} />

@@ -21,7 +21,7 @@ const RoleInsightsContent = withLocale(({ skill, aiMix, verdict, impact = null, 
   const [changeFilter, setChangeFilter] = useState('all');
   const [taskView, setTaskView] = useState('list');
   const [focusedSkillId, setFocusedSkillId] = useState(null);
-  const skills = Array.isArray(skill) ? skill : [];
+  const skills = useMemo(() => (Array.isArray(skill) ? skill : []), [skill]);
   const vePoints = useMemo(() => pointsFromSkills(skills), [skills]);
   // 有接口 aiMix（含 null）就用接口值；未传（写回前预览）才现算
   const mix = useMemo(() => (aiMix !== undefined ? aiMix : buildRoleAiMix(skills)), [aiMix, skills]);
@@ -33,13 +33,7 @@ const RoleInsightsContent = withLocale(({ skill, aiMix, verdict, impact = null, 
       {impact ? <section className={style['metric-row']}>{impact}</section> : null}
 
       <section className={style['insight-grid']}>
-        <Card
-          className={style['grid-card']}
-          theme={CARD_THEME.section}
-          hover={false}
-          title={formatMessage({ id: 'position.skillVerdictTitle' })}
-          description={formatMessage({ id: 'position.skillVerdictSubtitle' })}
-        >
+        <Card className={style['grid-card']} theme={CARD_THEME.section} hover={false} title={formatMessage({ id: 'position.skillVerdictTitle' })} description={formatMessage({ id: 'position.skillVerdictSubtitle' })}>
           <SkillOverview skill={skills} verdict={verdict} hideTitle hideMetrics />
           <div className={style['ai-mix-foot']}>
             <RoleAiMixBar value={mix} />

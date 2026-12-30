@@ -30,7 +30,8 @@ const enUS = {
   'enumLoader.taskTypeInviteVideoAsr': 'Aliyun ASR',
   'enumLoader.taskTypeReadiness': 'Readiness Flow',
   'enumLoader.taskTypeReadinessPublish': 'Readiness Survey Publish',
-  'enumLoader.taskTypeReadinessRoleApply': 'Readiness Role Writeback'
+  'enumLoader.taskTypeReadinessRoleApply': 'Readiness Role Writeback',
+  'enumLoader.taskTypeTaOfferSend': 'Send Offer'
 };
 
 export default enUS;

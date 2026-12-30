@@ -6,7 +6,7 @@ const fp = require('fastify-plugin');
  */
 module.exports = fp(async (fastify, options) => {
   const { services } = fastify[options.name];
-  const { authenticate } = fastify.account;
+  const { authenticate } = fastify;
 
   const kindSchema = { type: 'string', enum: ['manager', 'staff', 'reassess'] };
   const scopeSchema = { type: 'string', enum: ['role', 'person'] };

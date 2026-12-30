@@ -1,0 +1,14 @@
+.avatar {
+  display: inline-flex;
+  flex: none;
+  overflow: hidden;
+  border-radius: 50%;
+  line-height: 0;
+  vertical-align: middle;
+
+  :global([data-testid='components-core-image-avatar']),
+  :global(.ant-avatar),
+  :global(.ant-avatar > img) {
+    border-radius: 50%;
+  }
+}

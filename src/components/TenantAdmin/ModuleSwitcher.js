@@ -52,7 +52,7 @@ const ModuleSwitcher = ({ menuOpen = true, modules = [], activeKey, onChange, cu
 
   return (
     <div className={classnames(style.root, !menuOpen && style.collapsed, open && style.open)}>
-      <Dropdown open={open} onOpenChange={setOpen} popupRender={() => panel} trigger={['click']} placement="bottomLeft" overlayClassName={style.overlay} getPopupContainer={() => document.body}>
+      <Dropdown open={open} onOpenChange={setOpen} popupRender={() => panel} trigger={['click']} placement="bottomLeft" classNames={{ root: style.overlay }} getPopupContainer={() => document.body}>
         <button type="button" className={style.trigger} aria-haspopup="listbox" aria-expanded={open} title={active.label}>
           <ModuleIcon item={active} />
           {menuOpen ? (

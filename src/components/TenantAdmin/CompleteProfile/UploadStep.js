@@ -1,4 +1,5 @@
-import { Input, Spin, Typography, message } from 'antd';
+import { Input, Spin, Typography } from 'antd';
+import message from '../../../commons/appMessage';
 import { CloudUploadOutlined, InfoCircleOutlined, LinkedinFilled, LockOutlined } from '@ant-design/icons';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { useIntl } from '@kne/react-intl';
@@ -26,7 +27,7 @@ const UploadStep = ({ usePreset, DragAreaOuter, UploadTips, UploadButton, FileLi
   const linkedinRef = useRef(value?.linkedin || '');
   // 受控回显：父级传入的 linkedin（含空串）优先，避免返回上一步后仍读旧 ref
   linkedinRef.current = value?.linkedin != null ? String(value.linkedin) : linkedinRef.current;
-  const resumes = Array.isArray(value?.resumes) ? value.resumes : [];
+  const resumes = useMemo(() => (Array.isArray(value?.resumes) ? value.resumes : []), [value?.resumes]);
 
   const latestLinkedin = () => linkedinRef.current || '';
 
@@ -124,7 +125,7 @@ const UploadStep = ({ usePreset, DragAreaOuter, UploadTips, UploadButton, FileLi
         </div>
         <Spin
           spinning={parsing || uploadingList.length > 0}
-          tip={formatMessage({
+          description={formatMessage({
             id: parsing ? 'tenantAdmin.completeResumeParsing' : 'tenantAdmin.completeResumeUploading'
           })}
         >

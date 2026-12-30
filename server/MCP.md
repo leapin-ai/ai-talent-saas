@@ -34,6 +34,7 @@ describe_capabilities
 | 公开免登录 | public 短链类接口 |
 | 开放API密钥 | Signature |
 | 系统与账号 | 账号、文件、任务等 |
+| 审计排障 | 查询应用状态、Issue、日志和链路 |
 
 ## 禁忌
 

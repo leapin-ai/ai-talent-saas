@@ -86,6 +86,78 @@ test('aiInterview.getProjects：使用 AI 面试设置的凭据调用 open-api',
   assert.equal(requested.headers['x-openapi-appid'], 'app');
 });
 
+test('aiInterview.inviteCandidate：邮箱存在时不提交无法识别的手机号', async () => {
+  const services = await loadService('../../libs/services/aiInterview.js', {
+    setting: {
+      getCredentials: async () => ({ apiUrl: 'https://gw.example.com/ai-interview/api/v1', appId: 'app', secretKey: 'secret' })
+    }
+  });
+  let requested;
+  await withFetch(
+    async (url, init) => {
+      requested = { url, body: JSON.parse(init.body) };
+      return { ok: true, status: 200, text: async () => JSON.stringify({ code: 0, data: { inviteId: 'i1' } }) };
+    },
+    () =>
+      services.aiInterview.inviteCandidate({
+        tenantId: 't1',
+        projectId: 'p1',
+        name: 'Ada',
+        email: 'ada@example.com',
+        phone: '12345'
+      })
+  );
+  assert.equal(requested.url, 'https://gw.example.com/ai-interview/api/v1/open-api/project/invite-candidate');
+  assert.equal(requested.body.email, 'ada@example.com');
+  assert.equal(requested.body.phone, undefined);
+});
+
+test('aiInterview.inviteCandidate：国内手机号补成 +86 后再提交', async () => {
+  const services = await loadService('../../libs/services/aiInterview.js', {
+    setting: {
+      getCredentials: async () => ({ apiUrl: 'https://gw.example.com/ai-interview/api/v1', appId: 'app', secretKey: 'secret' })
+    }
+  });
+  let requested;
+  await withFetch(
+    async (_url, init) => {
+      requested = JSON.parse(init.body);
+      return { ok: true, status: 200, text: async () => JSON.stringify({ code: 0, data: { inviteId: 'i1' } }) };
+    },
+    () =>
+      services.aiInterview.inviteCandidate({
+        tenantId: 't1',
+        projectId: 'p1',
+        name: 'Ada',
+        email: 'ada@example.com',
+        phone: '13800138000'
+      })
+  );
+  assert.equal(requested.phone, '+86 13800138000');
+});
+
+test('aiInterview.createProjectQuestions：走客户开放接口并提交 questionIds', async () => {
+  const services = await loadService('../../libs/services/aiInterview.js', {
+    setting: {
+      getCredentials: async () => ({ apiUrl: 'https://gw.example.com/ai-interview/api/v1', appId: 'app', secretKey: 'secret' })
+    }
+  });
+  let requested;
+  await withFetch(
+    async (url, init) => {
+      requested = { url, body: JSON.parse(init.body) };
+      return { ok: true, status: 200, text: async () => JSON.stringify({ code: 0, data: {} }) };
+    },
+    () =>
+      services.aiInterview.createProjectQuestions({
+        tenantId: 't1',
+        body: { projectId: 'p1', questionIds: ['qd1'], questionGroups: { qd1: { projectDimension: ['oral'] } } }
+      })
+  );
+  assert.equal(requested.url, 'https://gw.example.com/ai-interview/api/v1/open-api/client/project-question/create');
+  assert.deepEqual(requested.body, { projectId: 'p1', questionIds: ['qd1'], questionGroups: { qd1: { projectDimension: ['oral'] } } });
+});
+
 test('aiInterview.getProjects：未完成 AI 面试设置时抛出提示', async () => {
   const services = await loadService('../../libs/services/aiInterview.js', {
     setting: {

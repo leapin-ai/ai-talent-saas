@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Badge, Button, Flex, Progress, Skeleton, Space, Tag, Tooltip, Typography, message } from 'antd';
+import { Badge, Button, Flex, Progress, Skeleton, Space, Tag, Tooltip, Typography } from 'antd';
+import message from '../../../commons/appMessage';
 import { ArrowLeftOutlined, CheckCircleFilled, CloseCircleFilled, ExclamationCircleFilled, InfoCircleFilled, ReloadOutlined, SyncOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { createWithRemoteLoader } from '@kne/remote-loader';

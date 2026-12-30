@@ -1,7 +1,7 @@
 import { Spin } from 'antd';
 
 /** 页面/区块级加载：水平居中，避免空 Spin + display:block 贴左 */
-const PageSpin = ({ delay, padding = 80, style, className, ...rest }) => (
+const PageSpin = ({ delay, padding = 80, style, className, tip, description, ...rest }) => (
   <div
     className={className}
     style={{
@@ -14,7 +14,7 @@ const PageSpin = ({ delay, padding = 80, style, className, ...rest }) => (
       ...style
     }}
   >
-    <Spin delay={delay} {...rest} />
+    <Spin delay={delay} description={description ?? tip} {...rest} />
   </div>
 );
 

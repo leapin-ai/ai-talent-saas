@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from 'react';
-import { Input, Modal, Typography, message } from 'antd';
+import { Input, Modal, Typography } from 'antd';
+import message from '../../commons/appMessage';
 import { createWithRemoteLoader } from '@kne/remote-loader';
 import { useIntl } from '@kne/react-intl';
 import withLocale from '@components/TenantAdmin/withLocale';

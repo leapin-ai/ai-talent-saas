@@ -1,6 +1,5 @@
 import AppChildrenRouter from '@kne/app-children-router';
 import { Page } from '@kne/system-layout';
-import style from './style.module.scss';
 
 const TenantHiring = ({ baseUrl }) => {
   return (

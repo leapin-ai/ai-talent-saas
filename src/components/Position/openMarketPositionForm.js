@@ -1,4 +1,4 @@
-import { message } from 'antd';
+import message from '../../commons/appMessage';
 import merge from 'lodash/merge';
 import BaseFormInner, { createPaySalary, savePosition, toSavePayload } from './PositionForm';
 

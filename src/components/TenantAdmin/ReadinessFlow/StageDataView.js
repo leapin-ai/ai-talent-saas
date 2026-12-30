@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Alert, Badge, Button, Flex, Select, Spin, Tabs, Tag, Typography, message } from 'antd';
+import { Alert, Badge, Button, Flex, Select, Spin, Tabs, Tag, Typography } from 'antd';
+import message from '../../../commons/appMessage';
 import { DiffOutlined, EditOutlined, RollbackOutlined } from '@ant-design/icons';
 import { createWithRemoteLoader } from '@kne/remote-loader';
 import JsonView from '@kne/json-view';

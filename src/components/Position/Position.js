@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createWithRemoteLoader } from '@kne/remote-loader';
 import { useIntl } from '@kne/react-intl';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Modal, message } from 'antd';
+import { Modal } from 'antd';
+import message from '../../commons/appMessage';
 import withLocale from './withLocale';
 import getColumns from './getColumns';
 import BaseFormInner from './PositionForm';
@@ -16,6 +17,7 @@ import { TENANT_ROUTE, tenantHref } from '@components/TenantAdmin/tenantRoutes';
 import useShareReport from '@components/ShareReport/useShareReport';
 import { FormatMessage as ShareReportMessage } from '@components/ShareReport/withLocale';
 import useTablePaginationSearchParams from '../../commons/useTablePaginationSearchParams';
+import omitBizUnitActionProps from '../../commons/omitBizUnitActionProps';
 import openMarketPositionForm from './openMarketPositionForm';
 import { registerTablePageMessages } from '../../locale/registerRemoteMessages';
 import style from './style.module.scss';
@@ -210,9 +212,7 @@ const Position = createWithRemoteLoader({
       const actions = [];
       if (canEdit) {
         actions.push({
-          ...actionProps,
-          data,
-          onSuccess,
+          ...omitBizUnitActionProps(actionProps),
           children: formatMessage({ id: 'action.edit' }),
           onClick: () => {
             if (isMarket) {
@@ -228,17 +228,13 @@ const Position = createWithRemoteLoader({
       if (canPublish) {
         if (data.status === 'published') {
           actions.push({
-            ...actionProps,
-            data,
-            onSuccess,
+            ...omitBizUnitActionProps(actionProps),
             children: formatMessage({ id: 'action.unpublish' }),
             onClick: () => handleSetStatus(data.id, 'draft', onSuccess)
           });
         } else {
           actions.push({
-            ...actionProps,
-            data,
-            onSuccess,
+            ...omitBizUnitActionProps(actionProps),
             children: formatMessage({ id: 'action.publish' }),
             onClick: () => handleSetStatus(data.id, 'published', onSuccess)
           });
@@ -249,9 +245,7 @@ const Position = createWithRemoteLoader({
         const assessmentStatus = data.assessmentStatus || 'pending';
         if (assessmentStatus === 'pending') {
           actions.push({
-            ...actionProps,
-            data,
-            onSuccess,
+            ...omitBizUnitActionProps(actionProps),
             children: formatMessage({ id: 'position.readinessStart' }),
             onClick: () =>
               openStartReadiness({
@@ -266,9 +260,7 @@ const Position = createWithRemoteLoader({
         }
         if (assessmentStatus === 'interviews_in_progress') {
           actions.push({
-            ...actionProps,
-            data,
-            onSuccess,
+            ...omitBizUnitActionProps(actionProps),
             children: formatMessage({ id: 'position.readinessCancel' }),
             onClick: () => {
               Modal.confirm({
@@ -293,9 +285,7 @@ const Position = createWithRemoteLoader({
         // 已完成 / 失败：岗位重建（失败流程已 canceled，可直接新建）
         if (assessmentStatus === 'completed' || assessmentStatus === 'error') {
           actions.push({
-            ...actionProps,
-            data,
-            onSuccess,
+            ...omitBizUnitActionProps(actionProps),
             children: formatMessage({ id: 'position.readinessRebuild' }),
             onClick: () =>
               openStartReadiness({

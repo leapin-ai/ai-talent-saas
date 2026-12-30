@@ -8,6 +8,7 @@ import { Page } from '@kne/system-layout';
 import withLocale from './withLocale';
 import { StatusTag } from './common';
 import { BIZ_UNIT_FILTER, filterValueOf, formatDateTime, localPage } from './constants';
+import omitBizUnitActionProps from '../../commons/omitBizUnitActionProps';
 import style from './style.module.scss';
 
 const AiBadge = () => (
@@ -72,9 +73,9 @@ const ModelTable = ({ remoteModules, data, baseUrl }) => {
   ];
 
   const getActionList = ({ data: item, ...actionProps }) => [
-    { ...actionProps, data: item, children: formatMessage({ id: 'viewDetail' }), onClick: () => navigate(`${baseUrl}/models/${item.id}`) },
-    { ...actionProps, data: item, children: formatMessage({ id: item.status === 'closed' ? 'modelEnable' : 'modelDisable' }), disabled: true, title: readonlyTip },
-    { ...actionProps, data: item, children: formatMessage({ id: 'delete' }), disabled: true, title: readonlyTip }
+    { ...omitBizUnitActionProps(actionProps), children: formatMessage({ id: 'viewDetail' }), onClick: () => navigate(`${baseUrl}/models/${item.id}`) },
+    { ...omitBizUnitActionProps(actionProps), children: formatMessage({ id: item.status === 'closed' ? 'modelEnable' : 'modelDisable' }), disabled: true, title: readonlyTip },
+    { ...omitBizUnitActionProps(actionProps), children: formatMessage({ id: 'delete' }), disabled: true, title: readonlyTip }
   ];
 
   return (
