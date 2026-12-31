@@ -109,10 +109,26 @@ const setup = async ({ candidate = { name: '张三', email: 'c@x.test' }, stage 
       humanInterviewMailProps: async ({ candidateName, jobName }) => ({ candidateName, jobName, companyName: '公司' })
     }
   };
+  const createdTasks = [];
   const fastify = {
-    talent: { models: { taInterview, taApplication: { findOne: async () => application } }, services },
+    talent: { models: { taInterview, taApplication: { findOne: async () => application }, taCandidate: {}, taJob: {} }, services },
     config: { ORIGIN: 'https://app.test' },
     log: { warn: () => {} },
+    task: {
+      models: {
+        task: {
+          findOne: async ({ where }) =>
+            createdTasks.find(item => item.type === where.type && item.targetType === where.targetType && String(item.targetId) === String(where.targetId) && ['pending', 'running', 'waiting'].includes(item.status)) || null
+        }
+      },
+      services: {
+        create: async values => {
+          const task = Object.assign({ id: `task${createdTasks.length + 1}`, status: 'pending' }, values);
+          createdTasks.push(task);
+          return task;
+        }
+      }
+    },
     tenant: { services: { user: { detail: async ({ id }) => (id === 'u1' ? { name: '李经理', email: 'li@x.test' } : { name: '无邮箱' }) } } },
     shorten: {
       services: {
@@ -142,7 +158,7 @@ const setup = async ({ candidate = { name: '张三', email: 'c@x.test' }, stage 
     }
   };
   await taInterviewPlugin(fastify, { name: 'talent' });
-  return { service: services.taInterview, rows, mails, logs, codes, application, state };
+  return { service: services.taInterview, rows, mails, logs, codes, application, state, createdTasks };
 };
 
 const later = minutes => new Date(Date.now() + minutes * 60000).toISOString();
@@ -197,6 +213,27 @@ test('reminder goes out once within the hour before start', async () => {
   assert.deepEqual(await Promise.all([service.sendReminders(), service.sendReminders()]).then(list => list.reduce((sum, item) => sum + item.sent, 0)), 1);
   assert.equal((await service.sendReminders()).sent, 0);
   assert.equal(mails.filter(item => item.code.startsWith('TAINTERVIEWREMIND')).length, 1);
+});
+
+test('enqueue creates one reminder task only when an interview is due', async () => {
+  const { service, rows, createdTasks } = await setup();
+  await arrange(service);
+  assert.deepEqual(await service.enqueueDueReminders(), { due: 0, created: 0 });
+  assert.equal(createdTasks.length, 0);
+  rows[0].startAt = new Date(Date.now() + 50 * 60000);
+  assert.deepEqual(await service.enqueueDueReminders(), { due: 1, created: 1 });
+  assert.equal(createdTasks.length, 1);
+  assert.equal(createdTasks[0].type, 'ta-interview-remind');
+  assert.equal(createdTasks[0].targetType, 'taInterview');
+  assert.equal(createdTasks[0].targetId, 'i1');
+  assert.equal(createdTasks[0].input.interviewId, 'i1');
+  assert.equal(createdTasks[0].input.tenantId, 't1');
+  assert.match(createdTasks[0].input.name, /张三/);
+  assert.deepEqual(await service.enqueueDueReminders(), { due: 1, created: 0 });
+  assert.equal(createdTasks.length, 1);
+  assert.deepEqual(await service.sendReminderTask({ interviewId: 'i1', tenantId: 't1' }), { skipped: false, sent: 1, interviewId: 'i1', reminderStatus: 'sent' });
+  createdTasks[0].status = 'success';
+  assert.deepEqual(await service.enqueueDueReminders(), { due: 0, created: 0 });
 });
 
 test('reminder retries up to three times and skips candidates who left the stage', async () => {

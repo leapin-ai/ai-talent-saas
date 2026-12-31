@@ -120,11 +120,15 @@ module.exports = fp(async (fastify, options) => {
     }
   };
 
+  const dueReminderWhere = (now = Date.now()) => ({
+    reminderStatus: 'pending',
+    feedbackAt: null,
+    startAt: { [Op.gt]: new Date(now), [Op.lte]: new Date(now + REMIND_BEFORE_MS) }
+  });
+
   const sendReminders = async () => {
     const now = Date.now();
-    const rows = await models.taInterview.findAll({
-      where: { reminderStatus: 'pending', feedbackAt: null, startAt: { [Op.gt]: new Date(now), [Op.lte]: new Date(now + REMIND_BEFORE_MS) } }
-    });
+    const rows = await models.taInterview.findAll({ where: dueReminderWhere(now) });
     let sent = 0;
     for (const interview of rows) {
       if (await sendReminder(interview, now)) {
@@ -132,6 +136,57 @@ module.exports = fp(async (fastify, options) => {
       }
     }
     return { due: rows.length, sent };
+  };
+
+  /** 只给进入提醒窗口、且还没有未完成提醒任务的面试各建一条任务 */
+  const enqueueDueReminders = async () => {
+    const rows = await models.taInterview.findAll({ where: dueReminderWhere() });
+    let created = 0;
+    for (const interview of rows) {
+      const existing = await fastify.task.models.task.findOne({
+        where: {
+          type: 'ta-interview-remind',
+          targetType: 'taInterview',
+          targetId: String(interview.id),
+          status: { [Op.in]: ['pending', 'running', 'waiting'] }
+        }
+      });
+      if (existing) {
+        continue;
+      }
+      const application = await models.taApplication.findOne({
+        where: { id: interview.applicationId, tenantId: interview.tenantId },
+        include: [models.taCandidate]
+      });
+      const candidateName = application?.taCandidate?.name || '';
+      await fastify.task.services.create({
+        type: 'ta-interview-remind',
+        targetType: 'taInterview',
+        targetId: String(interview.id),
+        runnerType: 'system',
+        maxRetries: 0,
+        input: {
+          name: candidateName ? `面试提醒 ${candidateName}` : `面试提醒 ${interview.id}`,
+          interviewId: String(interview.id),
+          tenantId: String(interview.tenantId)
+        }
+      });
+      created += 1;
+    }
+    return { due: rows.length, created };
+  };
+
+  const sendReminderTask = async ({ interviewId, tenantId }) => {
+    const where = interviewId ? { id: String(interviewId) } : null;
+    if (where && tenantId) {
+      where.tenantId = String(tenantId);
+    }
+    const interview = where ? await models.taInterview.findOne({ where }) : null;
+    if (!interview) {
+      return { skipped: true, sent: 0 };
+    }
+    const sent = await sendReminder(interview, Date.now());
+    return { skipped: false, sent: sent ? 1 : 0, interviewId: String(interview.id), reminderStatus: interview.reminderStatus };
   };
 
   const logFeedback = async ({ interview, actor }) => {
@@ -242,6 +297,6 @@ module.exports = fp(async (fastify, options) => {
   };
 
   Object.assign(fastify[options.name].services, {
-    taInterview: { schedule, resendInvitation, sendReminders, saveFeedback, requestFeedback, publicFeedbackDetail, publicSubmitFeedback }
+    taInterview: { schedule, resendInvitation, sendReminders, enqueueDueReminders, sendReminderTask, saveFeedback, requestFeedback, publicFeedbackDetail, publicSubmitFeedback }
   });
 });
