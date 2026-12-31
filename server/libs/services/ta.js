@@ -40,7 +40,7 @@ const {
   resumeDraftOf
 } = require('../utils/ta-pipeline');
 const { normalizeInvitePhone } = require('../utils/invite-phone');
-const { canInviteJob, hasActiveInvite, batchActionOf } = require('../utils/ta-batch');
+const { canInviteJob, hasActiveInvite, batchActionOf, batchParseErrorOf } = require('../utils/ta-batch');
 
 const SCENE = 'interview';
 
@@ -1347,13 +1347,13 @@ module.exports = fp(async (fastify, options) => {
 
   const parseResume = async ({ id }) => parseResumeFile(id);
 
-  /** 批量核对用：失败时返回原因，由每一行自己展示 */
+  /** 批量核对用：失败只返回原因码，堆栈留在服务端日志 */
   const parseBatchResume = async ({ id, force }) => {
     try {
       return { resume: await readResumeFile(id, { force }) };
     } catch (e) {
-      fastify.log.warn(`TA batch resume parse: ${e.message}`);
-      return { error: e.message };
+      fastify.log.warn(`TA batch resume parse: ${e.stack || e.message}`);
+      return { error: batchParseErrorOf(e) };
     }
   };
 

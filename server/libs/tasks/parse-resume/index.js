@@ -1,12 +1,22 @@
 const dayjs = require('dayjs');
 const get = require('lodash/get');
 const transform = require('lodash/transform');
+const { resumeParseBodyOf } = require('../../utils/resume-parse-request');
 
 const runner = async (fastify, options, { task }) => {
   const resumeParseUrl = fastify.config.RESUME_PARSE_URL;
   const resumeParseKey = fastify.config.RESUME_PARSE_KEY;
   const { fileId, needAvatar = 1 } = task.input;
   const { filename, buffer, hash: md5 } = await fastify.fileManager.services.fileRecord.getFileBlob({ id: fileId });
+  // 大文件的 base64 会超过阿里云请求体上限，改传可供对方下载的文件链接
+  const parseBody = await resumeParseBodyOf({
+    fileId,
+    filename,
+    buffer,
+    needAvatar,
+    origin: fastify.config.ORIGIN,
+    getFileUrl: id => fastify.fileManager.services.getFileUrl({ id })
+  });
 
   const response = await fetch(resumeParseUrl, {
     method: 'POST', // 指定请求方法为POST
@@ -14,11 +24,7 @@ const runner = async (fastify, options, { task }) => {
       'Content-Type': 'application/json',
       Authorization: `APPCODE ${resumeParseKey}`
     },
-    body: JSON.stringify({
-      file_cont: buffer.toString('base64'),
-      file_name: filename,
-      need_avatar: needAvatar
-    })
+    body: JSON.stringify(parseBody)
   });
 
   if (response.status !== 200) {

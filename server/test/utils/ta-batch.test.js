@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { canInviteJob, hasActiveInvite, batchActionOf } = require('../../libs/utils/ta-batch');
+const { canInviteJob, hasActiveInvite, batchActionOf, batchParseErrorOf } = require('../../libs/utils/ta-batch');
 
 test('batch invite needs an active job with a project and the AI interview stage', () => {
   assert.equal(canInviteJob({ status: 'active', projectId: 'p1' }), true);
@@ -20,6 +20,14 @@ test('only invites that still work count as already invited', () => {
 test('screening failure in this batch is separate from an earlier archive', () => {
   assert.equal(batchActionOf({ stage: 'archived', created: true, sendInvite: true }), 'screeningFailed');
   assert.equal(batchActionOf({ stage: 'archived', created: false, sendInvite: true }), 'archived');
+});
+
+test('batch parse failure returns a reason code instead of the server stack', () => {
+  const stack = 'Error: resume parse failed: 413 Request Entity Too Large\n    at runner (/server/libs/tasks/parse-resume/index.js:25:11)';
+  assert.equal(batchParseErrorOf(new Error(stack)), 'resumeTooLarge');
+  assert.equal(batchParseErrorOf(new Error('resume file too large')), 'resumeTooLarge');
+  assert.equal(batchParseErrorOf(new Error('resume parse failed: 500 Internal Server Error')), 'parseFailed');
+  assert.equal(batchParseErrorOf('任务失败'), 'parseFailed');
 });
 
 test('batch only sends an invite when asked, not yet invited, and not past the AI interview', () => {

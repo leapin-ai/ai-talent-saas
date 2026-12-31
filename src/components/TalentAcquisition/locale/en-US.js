@@ -97,6 +97,7 @@ const enUS = {
   batchUploadFailedHint: 'Please retry',
   batchParseFailed: 'Parsing failed',
   batchParseFailedHint: '. Retry or fill in the details',
+  batchParseTooLarge: 'The resume file is too large',
   batchParseEmpty: 'Nothing could be read',
   batchNeedInfo: 'Incomplete',
   batchNeedAll: 'Enter a name and a contact',
