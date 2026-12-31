@@ -56,8 +56,10 @@ const reasonOf = (row, formatMessage) => {
   switch (row.status) {
     case 'needInfo':
       return formatMessage({ id: missingOf(row) });
-    case 'parseFailed':
-      return `${row.parseError}${formatMessage({ id: 'batchParseFailedHint' })}`;
+    case 'parseFailed': {
+      const parseMessage = row.parseError === 'resumeTooLarge' ? 'batchParseTooLarge' : row.parseError === 'parseEmpty' ? 'batchParseEmpty' : 'batchParseFailed';
+      return `${formatMessage({ id: parseMessage })}${formatMessage({ id: 'batchParseFailedHint' })}`;
+    }
     case 'uploadFailed':
       return row.uploadError;
     case 'duplicate':
@@ -240,7 +242,7 @@ const BatchUpload = createWithRemoteLoader({
     const result = await parseResume({ id: fileId, force }).catch(() => null);
     const resume = result?.resume;
     if (!hasContent(resume)) {
-      patchRow(key, { phase: 'ready', parseError: result?.error || formatMessage({ id: 'batchParseEmpty' }), parseEmpty: !!resume });
+      patchRow(key, { phase: 'ready', parseError: result?.error === 'resumeTooLarge' ? 'resumeTooLarge' : result?.error ? 'parseFailed' : 'parseEmpty', parseEmpty: !!resume });
       return;
     }
     const current = rowsRef.current.find(row => row.key === key) || {};

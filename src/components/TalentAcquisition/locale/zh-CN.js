@@ -97,6 +97,7 @@ const zhCN = {
   batchUploadFailedHint: '请重试',
   batchParseFailed: '解析失败',
   batchParseFailedHint: '，可重试或手动填写',
+  batchParseTooLarge: '简历文件过大',
   batchParseEmpty: '没有识别出内容',
   batchNeedInfo: '需补充',
   batchNeedAll: '请填写姓名和联系方式',

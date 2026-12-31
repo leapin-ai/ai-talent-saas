@@ -24,4 +24,13 @@ const batchActionOf = ({ stage, created, sendInvite, invited, pipeline }) => {
   return current === 'ai_interview' || canMove(current, 'ai_interview', pipeline) ? 'invite' : 'laterStage';
 };
 
-module.exports = { canInviteJob, hasActiveInvite, batchActionOf };
+/** 批量解析失败只回传页面能展示的原因码，不把任务堆栈交给前端 */
+const batchParseErrorOf = error => {
+  const text = String(error?.message || error || '');
+  if (/\b413\b/.test(text) || /request entity too large/i.test(text) || /resume file too large/i.test(text)) {
+    return 'resumeTooLarge';
+  }
+  return 'parseFailed';
+};
+
+module.exports = { canInviteJob, hasActiveInvite, batchActionOf, batchParseErrorOf };
