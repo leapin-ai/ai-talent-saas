@@ -727,6 +727,36 @@ const createServer = () => {
     })
   );
 
+  // 人工面试提醒：按分钟扫描，只有进入提醒窗口的面试才各建一条任务，空扫描不写队列。
+  fastify.register(
+    require('fastify-plugin')(async fastify => {
+      if (!fastify.config.TA_INTERVIEW_REMIND_CRON) {
+        return;
+      }
+      fastify.addHook('onReady', async () => {
+        const planModel = fastify.task?.models?.schedulePlan;
+        if (planModel) {
+          await planModel.update({ status: 'ended', nextRunAt: null, endedAt: new Date(), pausedAt: null, pausedUserId: null }, { where: { type: 'ta-interview-remind', status: ['running', 'paused'] } });
+        }
+        const taskModel = fastify.task?.models?.task;
+        if (taskModel) {
+          await taskModel.update({ status: 'canceled' }, { where: { type: 'ta-interview-remind', targetType: 'system', status: ['pending', 'waiting'] } });
+        }
+      });
+      fastify.cron.createJob({
+        cronTime: fastify.config.TA_INTERVIEW_REMIND_CRON,
+        onTick: async () => {
+          try {
+            await fastify[options.name].services.taInterview.enqueueDueReminders();
+          } catch (e) {
+            fastify.log.warn(`TA interview reminder failed: ${e.message}`);
+          }
+        },
+        start: true
+      });
+    })
+  );
+
   // 未接 app-runtime：手写鉴权 GET /open-api.json（登录用户可读，供 Signature 作用域选择）
   fastify.register(
     require('fastify-plugin')(async fastify => {

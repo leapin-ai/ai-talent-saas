@@ -26,12 +26,23 @@ const enUS = {
   'enumLoader.recruitAdultEdu': 'Adult Education',
   'enumLoader.recruitCorrespondence': 'Correspondence',
   'enumLoader.taskTypeSyncOrg': 'Org Sync',
+  'enumLoader.taskTypeSyncOrgSendMessage': 'Org Sync Message',
   'enumLoader.taskTypeParseResume': 'Resume Parsing',
   'enumLoader.taskTypeInviteVideoAsr': 'Aliyun ASR',
   'enumLoader.taskTypeReadiness': 'Readiness Flow',
   'enumLoader.taskTypeReadinessPublish': 'Readiness Survey Publish',
   'enumLoader.taskTypeReadinessRoleApply': 'Readiness Role Writeback',
-  'enumLoader.taskTypeTaOfferSend': 'Send Offer'
+  'enumLoader.taskTypeReadinessAnswerSync': 'Readiness Answer Sync',
+  'enumLoader.taskTypeReadinessVideoAsr': 'Readiness Video ASR',
+  'enumLoader.taskTypeTaOfferSend': 'Send Offer',
+  'enumLoader.taskTypeTaInterviewSync': 'Interview Progress Sync',
+  'enumLoader.taskTypeTaInterviewRemind': 'TA Interview Reminder',
+  'enumLoader.taskTypeTaOwnerDigest': 'TA Owner Digest',
+  'enumLoader.taskTypePositionAiAnalysis': 'AI Position Analysis',
+  'enumLoader.taskTypePositionAnalysisReview': 'Position Analysis Review',
+  'enumLoader.taskTypeAssessmentProfileReview': 'Assessment Profile Review',
+  'enumLoader.taskTypeSms': 'SMS',
+  'enumLoader.taskTypeSearch': 'Employee Search'
 };
 
 export default enUS;
