@@ -26,12 +26,23 @@ const zhCN = {
   'enumLoader.recruitAdultEdu': '成教',
   'enumLoader.recruitCorrespondence': '函授',
   'enumLoader.taskTypeSyncOrg': '组织同步',
+  'enumLoader.taskTypeSyncOrgSendMessage': '组织同步消息',
   'enumLoader.taskTypeParseResume': '简历解析',
   'enumLoader.taskTypeInviteVideoAsr': '阿里ASR转写',
   'enumLoader.taskTypeReadiness': '就绪度流程',
   'enumLoader.taskTypeReadinessPublish': '就绪度问卷发布',
   'enumLoader.taskTypeReadinessRoleApply': '就绪度岗位写回',
-  'enumLoader.taskTypeTaOfferSend': '发送 Offer'
+  'enumLoader.taskTypeReadinessAnswerSync': '就绪度答卷同步',
+  'enumLoader.taskTypeReadinessVideoAsr': '就绪度视频转写',
+  'enumLoader.taskTypeTaOfferSend': '发送 Offer',
+  'enumLoader.taskTypeTaInterviewSync': '同步面试进度',
+  'enumLoader.taskTypeTaInterviewRemind': 'TA 面试提醒',
+  'enumLoader.taskTypeTaOwnerDigest': 'TA 负责人日报',
+  'enumLoader.taskTypePositionAiAnalysis': 'AI岗位分析',
+  'enumLoader.taskTypePositionAnalysisReview': '完善岗位分析',
+  'enumLoader.taskTypeAssessmentProfileReview': '完善档案生成审核',
+  'enumLoader.taskTypeSms': '短信',
+  'enumLoader.taskTypeSearch': '员工搜索'
 };
 
 export default zhCN;

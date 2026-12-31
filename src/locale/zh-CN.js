@@ -22,7 +22,11 @@ const zhCN = {
   'app.profileEmail': '邮箱',
   'app.profilePhone': '手机号',
   'app.profileDescription': '描述',
-  'app.profileSaveSuccess': '保存成功'
+  'app.profileSaveSuccess': '保存成功',
+  'app.adminForbiddenTitle': '无法进入平台管理后台',
+  'app.adminForbiddenDesc': '当前账号没有超级管理员权限',
+  'app.adminForbiddenBackTenant': '回到租户首页',
+  'app.adminForbiddenRelogin': '重新登录换账号'
 };
 
 export default zhCN;

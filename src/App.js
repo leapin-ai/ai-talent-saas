@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import RemoteLoader, { createWithRemoteLoader } from '@kne/remote-loader';
 import AppChildrenRouter from '@kne/app-children-router';
 import TenantAdmin from '@components/TenantAdmin';
+import SuperAdminGate from '@components/Admin/SuperAdminGate';
 import CompleteProfile from '@components/TenantAdmin/CompleteProfile';
 import RootHomeRedirect from '@components/TenantAdmin/RootHomeRedirect';
 import TenantPortal from '@components/TenantPortal';
@@ -132,37 +133,39 @@ const AppContent = withLocale(({ baseUrl, appManagerEnabled, AfterUserLoginLayou
           title: 'Admin',
           element: (
             <Protected>
-              <AdminLayout
-                baseUrl={`${baseUrl}/admin`}
-                defaultTitle="AI Talent SaaS"
-                indexPath="tenant"
-                mcpServerName="ai-talent-saas"
-                navigation={{
-                  list: [
+              <SuperAdminGate tenantHome={`${baseUrl}/tenant`.replace(/\/{2,}/g, '/') || '/tenant'}>
+                <AdminLayout
+                  baseUrl={`${baseUrl}/admin`}
+                  defaultTitle="AI Talent SaaS"
+                  indexPath="tenant"
+                  mcpServerName="ai-talent-saas"
+                  navigation={{
+                    list: [
+                      {
+                        key: 'task',
+                        title: formatMessage({ id: 'app.TaskManagement' }),
+                        path: `${baseUrl}/admin/task`
+                      },
+                      {
+                        key: 'tenant',
+                        title: formatMessage({ id: 'app.TenantManagement' }),
+                        path: `${baseUrl}/admin/tenant`
+                      }
+                    ]
+                  }}
+                  list={[
                     {
-                      key: 'task',
-                      title: formatMessage({ id: 'app.TaskManagement' }),
-                      path: `${baseUrl}/admin/task`
+                      path: 'tenant/*',
+                      title: formatMessage({ id: 'app.TenantManagement' }),
+                      element: <RemoteLoader module="components-admin:TenantAdmin" baseUrl={`${baseUrl}/admin`} />
                     },
                     {
-                      key: 'tenant',
-                      title: formatMessage({ id: 'app.TenantManagement' }),
-                      path: `${baseUrl}/admin/tenant`
+                      path: 'task/*',
+                      element: <RemoteLoader module="components-admin:Task" baseUrl={`${baseUrl}/admin`} getManualTaskAction={getManualTaskAction} />
                     }
-                  ]
-                }}
-                list={[
-                  {
-                    path: 'tenant/*',
-                    title: formatMessage({ id: 'app.TenantManagement' }),
-                    element: <RemoteLoader module="components-admin:TenantAdmin" baseUrl={`${baseUrl}/admin`} />
-                  },
-                  {
-                    path: 'task/*',
-                    element: <RemoteLoader module="components-admin:Task" baseUrl={`${baseUrl}/admin`} getManualTaskAction={getManualTaskAction} />
-                  }
-                ]}
-              />
+                  ]}
+                />
+              </SuperAdminGate>
             </Protected>
           )
         },

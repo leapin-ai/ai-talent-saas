@@ -22,7 +22,11 @@ const enUS = {
   'app.profileEmail': 'Email',
   'app.profilePhone': 'Phone',
   'app.profileDescription': 'Description',
-  'app.profileSaveSuccess': 'Saved successfully'
+  'app.profileSaveSuccess': 'Saved successfully',
+  'app.adminForbiddenTitle': 'Cannot open the platform admin console',
+  'app.adminForbiddenDesc': 'This account does not have super administrator permission',
+  'app.adminForbiddenBackTenant': 'Back to tenant home',
+  'app.adminForbiddenRelogin': 'Sign in with another account'
 };
 
 export default enUS;
