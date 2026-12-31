@@ -11,12 +11,28 @@ import style from './style.module.scss';
 
 const TAGS = ['urgent', 'campus', 'remote', 'backfill', 'confidential', 'growth'];
 export const EXPERIENCE = [
+  { value: 0, labelKey: 'eduAny' },
   { value: 1, label: '1 年+' },
   { value: 3, label: '3 年+' },
   { value: 5, label: '5 年+' },
   { value: 8, label: '8 年+' },
   { value: 10, label: '10 年+' }
 ];
+
+export const experienceSelectOptions = formatMessage =>
+  EXPERIENCE.map(item => ({
+    value: item.value,
+    label: item.labelKey ? formatMessage({ id: item.labelKey }) : item.label
+  }));
+
+// 0 表示不限；只有没填时才回落到默认 3 年
+export const experienceYearsOf = value => {
+  if (value === '' || value == null) {
+    return 3;
+  }
+  const years = Number(value);
+  return Number.isFinite(years) ? years : 3;
+};
 export const EDUCATION = [
   { value: '大专', labelKey: 'eduCollege' },
   { value: '本科', labelKey: 'eduBachelor' },
@@ -164,7 +180,7 @@ export const splitKeywords = value =>
 
 export const criterionSummary = (item, formatMessage) => {
   if (item.type === 'experience') {
-    return `≥ ${item.value || 0} ${formatMessage({ id: 'yearUnit' })}`;
+    return Number(item.value) ? `≥ ${item.value} ${formatMessage({ id: 'yearUnit' })}` : formatMessage({ id: 'eduAny' });
   }
   if (item.type === 'aiSignal') {
     return `${formatMessage({ id: 'criterionScore' })} ≥ ${item.value || 0}`;
@@ -179,7 +195,7 @@ export const criterionSummary = (item, formatMessage) => {
 export const recommendedCriteria = data => {
   const skills = splitKeywords(data.requirements).slice(0, 3);
   return [
-    { id: 'experience', type: 'experience', mode: 'hard', value: data.experience || 3 },
+    { id: 'experience', type: 'experience', mode: 'hard', value: experienceYearsOf(data.experience) },
     { id: 'location', type: 'location', mode: 'hard', value: [selectText(data.location), '远程'].filter(Boolean).join(', ') },
     { id: 'skills', type: 'skills', mode: 'weighted', weight: 40, value: skills.join(', ') || data.requirements || '' }
   ];
@@ -187,7 +203,7 @@ export const recommendedCriteria = data => {
 
 export const createCriterion = (type, data) => {
   const defaults = {
-    experience: { mode: 'hard', value: data.experience || 3 },
+    experience: { mode: 'hard', value: experienceYearsOf(data.experience) },
     location: { mode: 'hard', value: selectText(data.location) },
     education: { mode: 'hard', value: data.education || '本科' },
     school: { mode: 'weighted', weight: 20, value: '' },
@@ -534,10 +550,46 @@ export const OwnerSelect = createWithRemoteLoader({
   return render(TenantUserSelect.Input.Field);
 });
 
+const StepBridge = ({ currentStep, onStepChange, getStepCache, useFormContext, bridgeRef, onStep }) => {
+  const { openApi } = useFormContext();
+  bridgeRef.current = { openApi, currentStep, onStepChange, getStepCache };
+  useEffect(() => {
+    onStep(currentStep);
+  }, [currentStep, onStep]);
+  return null;
+};
+
+const LaterStagesFields = ({ FormSwitch }) => {
+  const { formatMessage } = useIntl();
+  const rows = [
+    { name: 'offerEnabled', label: 'offer', hint: 'offerStageHint' },
+    { name: 'hiredEnabled', label: 'hired', hint: 'hiredStageHint' }
+  ];
+  return (
+    <div className={style.wizardCard}>
+      <div className={style.wizardCardHead}>
+        <div>
+          <h3>{formatMessage({ id: 'laterStages' })}</h3>
+          <p>{formatMessage({ id: 'laterStagesHint' })}</p>
+        </div>
+      </div>
+      {rows.map(item => (
+        <div key={item.name} className={style.setupStage}>
+          <div>
+            <strong>{formatMessage({ id: item.label })}</strong>
+            <span>{formatMessage({ id: item.hint })}</span>
+          </div>
+          <FormSwitch name={item.name} />
+        </div>
+      ))}
+    </div>
+  );
+};
+
 const JobCreateWizard = createWithRemoteLoader({
-  modules: ['components-core:Global@usePreset', 'components-core:FormInfo']
+  modules: ['components-core:Global@usePreset', 'components-core:FormInfo', 'components-core:Modal']
 })(({ remoteModules, open, onClose, onCreated }) => {
-  const [usePreset, FormInfo] = remoteModules;
+  const [usePreset, FormInfo, Modal] = remoteModules;
   const { FormStepModal, useFormContext } = FormInfo;
   const { Input: FormInput, TextArea, Select: FormSelect, DatePicker, Switch: FormSwitch, InputNumber: FormInputNumber, RadioGroup, CheckboxGroup, FunctionSelect, AddressSelect } = FormInfo.fields;
   const { ajax, apis } = usePreset();
@@ -557,6 +609,10 @@ const JobCreateWizard = createWithRemoteLoader({
   const [questionIds, setQuestionIds] = useState([]);
   const [oralQuestionIds, setOralQuestionIds] = useState([]);
   const collectedRef = useRef({});
+  const bridgeRef = useRef(null);
+  const draftIdRef = useRef(null);
+  const [currentStep, setCurrentStep] = useState(0);
+  const [savingDraft, setSavingDraft] = useState(false);
 
   const modelOptions = optionList(models);
   const digitalOptions = (digitals?.pageData || digitals?.list || []).map(item => ({
@@ -577,6 +633,10 @@ const JobCreateWizard = createWithRemoteLoader({
       setQuestionIds([]);
       setOralQuestionIds([]);
       collectedRef.current = {};
+      bridgeRef.current = null;
+      draftIdRef.current = null;
+      setCurrentStep(0);
+      setSavingDraft(false);
     }
   }, [open]);
 
@@ -641,12 +701,12 @@ const JobCreateWizard = createWithRemoteLoader({
         screening: !!screeningEnabled && activeCriteria.length > 0,
         aiInterview: true,
         interview: true,
-        offer: !!data.offerEnabled,
-        hired: !!data.hiredEnabled
+        offer: data.offerEnabled !== false,
+        hired: data.hiredEnabled !== false
       },
       screeningRules: {
         enabled: !!screeningEnabled && activeCriteria.length > 0,
-        minYears: Number(experienceRule?.value || data.experience) || 0,
+        minYears: Number(experienceRule ? experienceRule.value : data.experience) || 0,
         requiredKeywords: keywords,
         education: educationRule?.value || data.education || '',
         passToAi: !!passToAi && activeCriteria.length > 0,
@@ -659,9 +719,9 @@ const JobCreateWizard = createWithRemoteLoader({
         language: 'zh-CN',
         answerOrder: data.answerOrder === 'questionnaire' ? 'video_first' : 'video',
         abilityMix: mix,
-        autoSendPersonalReport: !!data.autoSendPersonalReport,
-        ownerDigest: data.digestFrequency !== 'never',
-        digestFrequency: data.digestFrequency,
+        autoSendPersonalReport: data.autoSendPersonalReport !== false,
+        ownerDigest: (data.digestFrequency || 'daily') !== 'never',
+        digestFrequency: data.digestFrequency || 'daily',
         questionIds,
         oralQuestionIds: oralIds
       },
@@ -671,23 +731,51 @@ const JobCreateWizard = createWithRemoteLoader({
         html: data.humanHtml
       },
       offerHired: {
-        offerEnabled: !!data.offerEnabled,
-        hiredEnabled: !!data.hiredEnabled
+        offerEnabled: data.offerEnabled !== false,
+        hiredEnabled: data.hiredEnabled !== false
       }
     };
   };
 
-  const createJob = async (data, activate) => {
+  const snapshotStep = () => {
+    const bridge = bridgeRef.current;
+    const live = bridge?.openApi?.getFormData?.() || {};
+    const cache = bridge?.getStepCache?.();
+    const step = bridge?.currentStep;
+    if (cache && step != null) {
+      if (!cache[step]) {
+        cache[step] = {};
+      }
+      cache[step].formData = Object.assign({}, live);
+    }
+    const merged = Object.assign({}, collectedRef.current, mergeStepCache(cache), live);
+    collectedRef.current = merged;
+    return merged;
+  };
+
+  const persistJob = async (data, activate, { close = true } = {}) => {
     if (!String(data.name || '').trim() || !ownerNameOf(data.ownerName)) {
       message.error(formatMessage({ id: 'createNeedNameOwner' }));
       return false;
     }
-    const { data: created } = await ajax(Object.assign({}, apis.talentSaas.tenant.ta.jobCreate, { data: payloadOf(data) }));
-    if (created.code !== 0) {
-      // ajax errorHandler 已提示，勿再 toast
-      return false;
+    const payload = payloadOf(data);
+    let job;
+    if (draftIdRef.current) {
+      const { data: saved } = await ajax(Object.assign({}, apis.talentSaas.tenant.ta.jobSave, { data: Object.assign({ id: draftIdRef.current }, payload) }));
+      if (saved.code !== 0) {
+        // ajax errorHandler 已提示，勿再 toast
+        return false;
+      }
+      job = saved.data;
+    } else {
+      const { data: created } = await ajax(Object.assign({}, apis.talentSaas.tenant.ta.jobCreate, { data: payload }));
+      if (created.code !== 0) {
+        // ajax errorHandler 已提示，勿再 toast
+        return false;
+      }
+      job = created.data;
+      draftIdRef.current = job.id;
     }
-    let job = created.data;
     if (activate) {
       if (!(data.questionModelId || questionModelId) || !(data.digitalId || digitalId)) {
         message.error(formatMessage({ id: 'createNeedInterview' }));
@@ -704,9 +792,11 @@ const JobCreateWizard = createWithRemoteLoader({
       }
       job = opened.data || job;
     }
-    message.success(formatMessage({ id: 'save' }));
+    message.success(formatMessage({ id: activate || close ? 'save' : 'saved' }));
     onCreated?.(job, { activate });
-    onClose?.();
+    if (close) {
+      onClose?.();
+    }
     return true;
   };
 
@@ -723,6 +813,24 @@ const JobCreateWizard = createWithRemoteLoader({
     return moved.concat(questions.filter(item => !questionOrder.includes(questionKey(item))));
   }, [questionOrder, questions]);
 
+  const saveDraft = async () => {
+    const data = snapshotStep();
+    setSavingDraft(true);
+    try {
+      await persistJob(data, false, { close: false });
+    } finally {
+      setSavingDraft(false);
+    }
+  };
+
+  const goPrev = () => {
+    snapshotStep();
+    const bridge = bridgeRef.current;
+    if (bridge?.currentStep > 0) {
+      bridge.onStepChange(bridge.currentStep - 1);
+    }
+  };
+
   // 各步 children 必须用函数：直接传 JSX 会被 FormStepModal 深拷贝，父组件一更新当前步就重新挂载，已填内容丢失
   return (
     <FormStepModal
@@ -733,8 +841,32 @@ const JobCreateWizard = createWithRemoteLoader({
       completeText={formatMessage({ id: 'createAndOpen' })}
       autoClose={false}
       onClose={onClose}
+      renderModal={host => (
+        <Modal
+          open={host.open}
+          title={host.title}
+          size={host.size || 'large'}
+          onClose={host.onCancel}
+          footerButtons={[]}
+          bodyScroll
+          modalRender={host.modalRender}
+          footer={
+            <div className={style.wizardFooter}>
+              <Button loading={savingDraft} onClick={saveDraft}>
+                {formatMessage({ id: 'saveDraft' })}
+              </Button>
+              <Flex gap={8} align="center">
+                {currentStep > 0 ? <Button onClick={goPrev}>{formatMessage({ id: 'prevStep' })}</Button> : null}
+                {typeof host.footer === 'function' ? host.footer() : host.footer}
+              </Flex>
+            </div>
+          }
+        >
+          {host.children}
+        </Modal>
+      )}
       onComplete={async cache => {
-        await createJob(Object.assign({}, collectedRef.current, mergeStepCache(cache)), true);
+        await persistJob(Object.assign({}, collectedRef.current, mergeStepCache(cache), snapshotStep()), true);
         return false;
       }}
       items={[
@@ -746,8 +878,9 @@ const JobCreateWizard = createWithRemoteLoader({
               collectedRef.current = Object.assign({}, collectedRef.current, data);
             }
           },
-          children: () => (
+          children: step => (
             <Flex vertical gap={16}>
+              <StepBridge {...step} useFormContext={useFormContext} bridgeRef={bridgeRef} onStep={setCurrentStep} />
               <div className={style.wizardHint}>{formatMessage({ id: 'createStepJdHint' })}</div>
               <FormInfo
                 title={
@@ -769,7 +902,7 @@ const JobCreateWizard = createWithRemoteLoader({
                 column={2}
                 list={[
                   <FormInput name="name" label={formatMessage({ id: 'name' })} rule="REQ" placeholder={formatMessage({ id: 'namePlaceholder' })} block />,
-                  <FunctionSelect name="department" label={formatMessage({ id: 'jobFunction' })} single />,
+                  <FunctionSelect name="department" label={formatMessage({ id: 'jobFunction' })} single isPopup={false} />,
                   <AddressSelect name="location" label={formatMessage({ id: 'location' })} single />,
                   <TextArea name="responsibilities" label={formatMessage({ id: 'responsibilitiesOnly' })} placeholder={formatMessage({ id: 'responsibilitiesPlaceholder' })} block />
                 ]}
@@ -787,7 +920,7 @@ const JobCreateWizard = createWithRemoteLoader({
                 title={formatMessage({ id: 'requirementsSection' })}
                 column={2}
                 list={[
-                  <FormSelect name="experience" label={formatMessage({ id: 'experienceYears' })} options={EXPERIENCE} />,
+                  <FormSelect name="experience" label={formatMessage({ id: 'experienceYears' })} options={experienceSelectOptions(formatMessage)} />,
                   <FormSelect name="education" label={formatMessage({ id: 'educationShort' })} options={EDUCATION.map(item => ({ value: item.value, label: formatMessage({ id: item.labelKey }) }))} />,
                   <TextArea name="requirements" label={formatMessage({ id: 'requirementsOnly' })} placeholder={formatMessage({ id: 'requirementsPlaceholder' })} block />
                 ]}
@@ -803,10 +936,11 @@ const JobCreateWizard = createWithRemoteLoader({
               collectedRef.current = Object.assign({}, collectedRef.current, data);
             }
           },
-          children: ({ getStepCache }) => (
+          children: step => (
             <Flex vertical gap={16}>
+              <StepBridge {...step} useFormContext={useFormContext} bridgeRef={bridgeRef} onStep={setCurrentStep} />
               <div className={style.wizardHint}>{formatMessage({ id: 'createStepScreenHint' })}</div>
-              <ScreeningPanel getStepCache={getStepCache} useFormContext={useFormContext} criteria={criteria} setCriteria={setCriteria} setScreeningEnabled={setScreeningEnabled} addCriterion={addCriterion} />
+              <ScreeningPanel getStepCache={step.getStepCache} useFormContext={useFormContext} criteria={criteria} setCriteria={setCriteria} setScreeningEnabled={setScreeningEnabled} addCriterion={addCriterion} />
               {criteria.length ? (
                 <div className={style.wizardCard}>
                   <div className={style.wizardCardHead}>
@@ -836,8 +970,9 @@ const JobCreateWizard = createWithRemoteLoader({
               collectedRef.current = Object.assign({}, collectedRef.current, data);
             }
           },
-          children: () => (
+          children: step => (
             <Flex vertical gap={16}>
+              <StepBridge {...step} useFormContext={useFormContext} bridgeRef={bridgeRef} onStep={setCurrentStep} />
               <div className={style.wizardHint}>{formatMessage({ id: 'createStepAiHint' })}</div>
               <FormInfo
                 title={formatMessage({ id: 'aiVideoInterview' })}
@@ -921,12 +1056,13 @@ const JobCreateWizard = createWithRemoteLoader({
               collectedRef.current = Object.assign({}, collectedRef.current, data);
             }
           },
-          children: ({ currentStep, isLastStep, getStepCache }) => (
+          children: step => (
             <Flex vertical gap={16}>
+              <StepBridge {...step} useFormContext={useFormContext} bridgeRef={bridgeRef} onStep={setCurrentStep} />
               <div className={style.wizardHint}>{formatMessage({ id: 'createStepProcessHint' })}</div>
               <FormInfo title={formatMessage({ id: 'humanTemplate' })} column={1} list={[]} />
-              <MailTemplateEditor language="zh-CN" jobName={mergeStepCache(getStepCache?.()).name} />
-              <FormInfo title={formatMessage({ id: 'laterStages' })} column={1} list={[<FormSwitch name="offerEnabled" label={formatMessage({ id: 'offer' })} />, <FormSwitch name="hiredEnabled" label={formatMessage({ id: 'hired' })} />]} />
+              <MailTemplateEditor language="zh-CN" jobName={mergeStepCache(step.getStepCache?.()).name} />
+              <LaterStagesFields FormSwitch={FormSwitch} />
             </Flex>
           )
         }

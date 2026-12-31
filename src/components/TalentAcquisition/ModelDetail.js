@@ -231,7 +231,24 @@ const ModelDetail = createWithRemoteLoader({
               {
                 name: 'answerTime',
                 title: formatMessage({ id: 'answerDuration' }),
-                getValueOf: item => (item.answerType === 'video' && item.answerMaxTime ? formatMessage({ id: 'answerTimeRange' }, { min: item.answerMinTime || 0, max: item.answerMaxTime }) : '-')
+                getValueOf: item => {
+                  const duration = item.answerType === 'video' && item.answerMaxTime ? formatMessage({ id: 'answerTimeRange' }, { min: item.answerMinTime || 0, max: item.answerMaxTime }) : '';
+                  const followUp = item.answerType === 'video' && item.hasProbe ? formatMessage({ id: 'aiFollowUp' }) : '';
+                  return [duration, followUp].filter(Boolean).join(' ') || '-';
+                },
+                render: (_value, { dataSource: item }) => {
+                  const duration = item.answerType === 'video' && item.answerMaxTime ? formatMessage({ id: 'answerTimeRange' }, { min: item.answerMinTime || 0, max: item.answerMaxTime }) : '';
+                  const followUp = item.answerType === 'video' && item.hasProbe;
+                  if (!duration && !followUp) {
+                    return '-';
+                  }
+                  return (
+                    <span className={style.modelQuestionSide}>
+                      {duration ? <span>{duration}</span> : null}
+                      {followUp ? <span>{formatMessage({ id: 'aiFollowUp' })}</span> : null}
+                    </span>
+                  );
+                }
               }
             ]}
           />

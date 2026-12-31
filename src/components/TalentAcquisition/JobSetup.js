@@ -11,7 +11,7 @@ import { jobStatusText, optionList, screeningActionsOf } from './constants';
 import {
   DIGESTS,
   EDUCATION,
-  EXPERIENCE,
+  experienceSelectOptions,
   OwnerSelect,
   QuestionPanel,
   ScreeningActions,
@@ -243,11 +243,11 @@ const ProfileFields = createWithRemoteLoader({
       column={2}
       list={[
         <FormInput name="name" label={formatMessage({ id: 'name' })} rule="REQ LEN-0-100" block />,
-        <FunctionSelect name="department" label={formatMessage({ id: 'jobFunction' })} single />,
+        <FunctionSelect name="department" label={formatMessage({ id: 'jobFunction' })} single isPopup={false} />,
         <AddressSelect name="location" label={formatMessage({ id: 'location' })} single />,
         <OwnerSelect name="ownerName" label={formatMessage({ id: 'owner' })} rule="REQ" placeholder={formatMessage({ id: 'ownerPlaceholder' })} />,
         <DatePicker name="deadline" label={formatMessage({ id: 'deadline' })} interceptor="date-string" />,
-        <Select name="experience" label={formatMessage({ id: 'experienceYears' })} options={EXPERIENCE} />,
+        <Select name="experience" label={formatMessage({ id: 'experienceYears' })} options={experienceSelectOptions(formatMessage)} />,
         <Select name="education" label={formatMessage({ id: 'educationShort' })} options={EDUCATION.map(item => ({ value: item.value, label: formatMessage({ id: item.labelKey }) }))} />,
         <TextArea name="responsibilities" label={formatMessage({ id: 'responsibilitiesOnly' })} block />,
         <TextArea name="requirements" label={formatMessage({ id: 'requirementsOnly' })} block />
@@ -623,7 +623,7 @@ const JobSetup = createWithRemoteLoader({
         location: job.location || undefined,
         ownerName: job.ownerName ? { id: job.ownerEmail || job.ownerName, name: job.ownerName, email: job.ownerEmail } : undefined,
         deadline: formatDeadline(job.deadline),
-        experience: profile.experience || undefined,
+        experience: profile.experience,
         education: profile.education,
         responsibilities: profile.responsibilities,
         requirements: profile.requirements
